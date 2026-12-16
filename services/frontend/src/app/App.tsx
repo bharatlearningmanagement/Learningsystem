@@ -13,8 +13,9 @@ export default function App() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<LoginPage />} />
 
-      <Route element={<ProtectedRoute allow={<StudentShell />} />}>
-        <Route path="/student/*" element={<DashboardPlaceholder title="Student Dashboard" />} />
+  
+      <Route element={<ProtectedRoute allow={["STUDENT"]} />}>
+        <Route path="/student/*" element={<StudentShell />} />
       </Route>
       <Route element={<ProtectedRoute allow={["DEPARTMENT"]} />}>
         <Route path="/department/*" element={<DashboardPlaceholder title="Exam Department Dashboard" />} />
@@ -24,9 +25,6 @@ export default function App() {
       </Route>
        <Route element={<ProtectedRoute allow={["TEAMLEADER"]} />}>
         <Route path="/teamleader/*" element={<DashboardPlaceholder title="Team Leader Dashboard" />} />
-      </Route>
-      <Route element={<ProtectedRoute allow={["VENDOR"]} />}>
-        <Route path="/vendor/*" element={<DashboardPlaceholder title="Vendor Dashboard" />} />
       </Route>
       <Route element={<ProtectedRoute allow={["ADMIN"]} />}>
         <Route path="/admin/*" element={<DashboardPlaceholder title="Admin Dashboard" />} />

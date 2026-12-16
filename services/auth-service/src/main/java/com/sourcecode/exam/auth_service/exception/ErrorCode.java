@@ -1,0 +1,16 @@
+package com.sourcecode.exam.auth_service.exception;
+
+public enum ErrorCode {
+    VALIDATION_FAILED,
+    MALFORMED_REQUEST,
+    INVALID_CREDENTIALS,
+    UNAUTHENTICATED,
+    ACCESS_DENIED,
+    EMAIL_ALREADY_EXISTS,
+    RESOURCE_NOT_FOUND,
+    DATA_CONFLICT,
+    INTERNAL_ERROR,
+    ALREADY_LOGGED_IN,
+    SESSION_EXPIRED,
+    SESSION_REPLACED
+}

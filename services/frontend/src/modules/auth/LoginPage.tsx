@@ -1,0 +1,114 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Navigate, useSearchParams } from "react-router-dom";
+import {
+  Alert, Box, Button, Checkbox, CircularProgress, Container,
+  FormControlLabel, Paper, TextField, Typography,
+} from "@mui/material";
+import { login } from "./authApi";
+import { useAuthStore, useIsAuthenticated } from "../../shared/authStore";
+import { ROLE_HOME } from "../../shared/roles";
+import { messageFor } from "../../shared/errorMessages";
+import type { ApiError } from "../../shared/api";
+
+const schema = z.object({
+  email: z.string().trim().min(1, "Email is required").email("Enter a valid email address"),
+  // Login only requires a value. The password policy is not revealed here.
+  password: z.string().min(1, "Password is required"),
+});
+type FormValues = z.infer<typeof schema>;
+
+export default function LoginPage() {
+  const [params] = useSearchParams();
+  const [formError, setFormError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+
+  const authed = useIsAuthenticated();
+  const role = useAuthStore((s) => s.role);
+  const setSession = useAuthStore((s) => s.setSession);
+
+  const {
+    register, handleSubmit, setError, formState: { errors, isSubmitting },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  // MUI inputs need "inputRef" instead of "ref"
+  const field = (name: keyof FormValues) => {
+    const { ref, ...rest } = register(name);
+    return { inputRef: ref, ...rest };
+  };
+
+  // Already signed in: go straight to the role's home page
+  if (authed && role) return <Navigate to={ROLE_HOME[role]} replace />;
+
+  // Fixed texts only, so the URL can never inject a message
+  const reason = params.get("reason");
+  const reasonText =
+  reason === "expired" ? "Your session has expired. Please log in again."
+  : reason === "replaced" ? "You were signed out because this account was used to log in somewhere else."
+  : reason === "refreshed" ? "You were signed out because the page was refreshed. Please log in again."
+  : null;
+
+  const onSubmit = async (values: FormValues) => {
+    setFormError(null);
+    try {
+      const { token } = await login(values.email, values.password);
+      if (!setSession(token)) {
+        setFormError("The server sent an unexpected response. Please try again.");
+      }
+      // On success the store updates and the <Navigate> above redirects by role
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.fieldErrors) {
+        for (const [key, msg] of Object.entries(err.fieldErrors)) {
+          if (key === "email" || key === "password") setError(key, { message: msg });
+        }
+      }
+      const trace = err.traceId && (err.status ?? 0) >= 500 ? ` (Reference: ${err.traceId})` : "";
+      setFormError(messageFor(err) + trace);
+    }
+  };
+
+  return (
+    <Container maxWidth="xs">
+      <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center" }}>
+        <Paper elevation={3} sx={{ p: 4, width: "100%" }}>
+          <Typography variant="h5" component="h1" gutterBottom>Exam Platform</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Sign in to continue
+          </Typography>
+
+          {reasonText && <Alert severity="info" sx={{ mb: 2 }}>{reasonText}</Alert>}
+          {formError && <Alert severity="error" role="alert" sx={{ mb: 2 }}>{formError}</Alert>}
+
+          <Box component="form" noValidate onSubmit={handleSubmit(onSubmit)}>
+            <TextField
+              {...field("email")}
+              label="Email" type="email" autoComplete="username" autoFocus
+              fullWidth margin="normal"
+              error={!!errors.email} helperText={errors.email?.message}
+            />
+            <TextField
+              {...field("password")}
+              label="Password" type={showPassword ? "text" : "password"}
+              autoComplete="current-password" fullWidth margin="normal"
+              error={!!errors.password} helperText={errors.password?.message}
+            />
+            <FormControlLabel
+              control={<Checkbox checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />}
+              label="Show password"
+            />
+            <Button type="submit" variant="contained" size="large" fullWidth
+                    disabled={isSubmitting} sx={{ mt: 2 }}>
+              {isSubmitting ? <CircularProgress size={24} /> : "Sign in"}
+            </Button>
+          </Box>
+        </Paper>
+      </Box>
+    </Container>
+  );
+}

@@ -1,0 +1,61 @@
+server:
+  port: 8081
+  
+
+spring:
+  application:
+    name: auth-service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      password: ${REDIS_PASSWORD:examProject@1987}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${DB_USER:postgres}
+    password: ENC(PnVEG3PweSGFYN6OVGMoO64jFK/CA06fJHLYDfbAxJuZp3QnnMR/xBsCiRVka47TQQn3kSw/tI8y/VuUM29Wrg==)
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    error:   
+      include-message: never
+      include-stacktrace: never
+      include-binding-errors: never
+      include-exception: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiry-minutes: 60
+  crypto:
+    data-key: ${DATA_ENCRYPTION_KEY}
+    hash-key: ${HASH_KEY}
+  session:
+    idle-timeout-seconds: ${SESSION_IDLE_SECONDS:180}
+
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+        
+         # standard Spring exceptions also use the Problem format
+
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{requestId:-}]"

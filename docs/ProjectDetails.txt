@@ -1,0 +1,22 @@
+1- First Key-DATA_ENCRYPTION_KEY = M5BYJchCHaNbon5qgQ/C3yAAQ1lJ0g8cm44f/dXocDE=
+2- Second Key-HASH_KEY = 17Nl5CBlbMtvcJ/u9e2jP5p5ZiwDNGPCye6UuJh6yNc=
+3- Third Key-JWT_SECRET = pdF8Nu4T1+BAT6UblE1nUS4yhNCstaLKmMb7p6httLQ=
+JASYPT_ENCRYPTOR_PASSWORD = "river-Latin@Patter"
+
+
+DB User -  postgres
+
+DB Password -- examProject@1987
+
+
+DB Password - PnVEG3PweSGFYN6OVGMoO64jFK/CA06fJHLYDfbAxJuZp3QnnMR/xBsCiRVka47TQQn3kSw/tI8y/VuUM29Wrg==
+
+
+setx DATA_ENCRYPTION_KEY "M5BYJchCHaNbon5qgQ/C3yAAQ1lJ0g8cm44f/dXocDE="
+setx HASH_KEY "17Nl5CBlbMtvcJ/u9e2jP5p5ZiwDNGPCye6UuJh6yNc="
+setx JWT_SECRET "pdF8Nu4T1+BAT6UblE1nUS4yhNCstaLKmMb7p6httLQ="
+setx JASYPT_ENCRYPTOR_PASSWORD "river-Latin@Patter"
+
+
+
+Property 'server.error.include-message' is Deprecated: Use 'spring.web.error.include-message' instead.

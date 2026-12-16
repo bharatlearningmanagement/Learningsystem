@@ -1,0 +1,49 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      password: ${REDIS_PASSWORD:examProject@1987}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 30s
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+          routes:
+            - id: auth-service
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**
+              filters:
+                - StripPrefix=1
+            - id: exam-service
+              uri: ${EXAM_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/exam/**
+              filters:
+                - StripPrefix=1
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  session:
+    idle-timeout-seconds: ${SESSION_IDLE_SECONDS:180}
+  cors:
+    allowed-origin: ${CORS_ORIGIN:http://localhost:5173}
+  rate-limit:
+    login-per-minute: ${LOGIN_RATE_LIMIT:30}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

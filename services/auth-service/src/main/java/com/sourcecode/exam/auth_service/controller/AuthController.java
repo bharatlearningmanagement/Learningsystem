@@ -3,11 +3,13 @@ package com.sourcecode.exam.auth_service.controller;
 import com.sourcecode.exam.auth_service.crypto.CryptoService;
 import com.sourcecode.exam.auth_service.entity.Role;
 import com.sourcecode.exam.auth_service.entity.User;
+import com.sourcecode.exam.auth_service.entity.CandidateGroup;
 import com.sourcecode.exam.auth_service.exception.ApiException;
 import com.sourcecode.exam.auth_service.exception.ErrorCode;
 import com.sourcecode.exam.auth_service.repository.UserRepository;
 import com.sourcecode.exam.auth_service.security.JwtService;
 import com.sourcecode.exam.auth_service.security.SessionService;
+import com.sourcecode.exam.auth_service.service.CandidateGroupService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -24,7 +26,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import io.jsonwebtoken.JwtException;
 
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
 @Tag(name = "Authentication", description = "Register and log in")
 @RestController
 @RequestMapping("/auth")
@@ -36,6 +44,7 @@ public class AuthController {
     private final JwtService jwt;
     private final CryptoService crypto;
     private final SessionService sessions;
+    private final CandidateGroupService candidateGroups;
 
     public record RegisterRequest(@NotBlank String fullName,
                                   @Email @NotBlank String email,
@@ -46,6 +55,108 @@ public class AuthController {
                                @NotBlank String password) {}
 
     public record TokenResponse(String token, String role) {}
+    public record StudentResponse(UUID id, String fullName, String email) {}
+    public record CandidateEligibilityResponse(UUID candidateId, boolean eligible) {}
+    public record CandidateGroupRequest(@NotBlank @Size(max = 150) String name) {}
+    public record CandidateGroupMembersRequest(
+            @NotNull @Size(max = 500) List<@NotNull UUID> candidateIds) {}
+    public record CandidateGroupResponse(UUID id, String name, int memberCount) {}
+
+    private static final List<Role> EXAM_MANAGEMENT_ROLES =
+            List.of(Role.DEPARTMENT, Role.CONSULTANT, Role.TEAMLEADER, Role.EXAMINER,
+                    Role.ADMIN, Role.SUPER_ADMIN);
+
+    @GetMapping("/students")
+    public List<StudentResponse> listStudents(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        requireExamManager(authorization);
+        return users.findAllByRoleAndActiveTrue(Role.STUDENT).stream()
+                .map(user -> new StudentResponse(user.getId(), user.getFullName(), user.getEmail()))
+                .sorted(Comparator.comparing(StudentResponse::fullName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @GetMapping("/candidates/{candidateId}/eligibility")
+    public CandidateEligibilityResponse candidateEligibility(
+            @PathVariable UUID candidateId,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        requireExamManager(authorization);
+        boolean eligible = users.findByIdAndRoleAndActiveTrue(candidateId, Role.STUDENT).isPresent();
+        return new CandidateEligibilityResponse(candidateId, eligible);
+    }
+
+    @GetMapping("/groups")
+    public List<CandidateGroupResponse> listCandidateGroups(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        requireExamManager(authorization);
+        UUID organisationId = organisationId(authorization);
+        return candidateGroups.list(organisationId).stream()
+                .map(group -> new CandidateGroupResponse(
+                        group.getId(), group.getName(), group.getMemberIds().size()))
+                .toList();
+    }
+
+    @PostMapping("/groups")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CandidateGroupResponse createCandidateGroup(
+            @Valid @RequestBody CandidateGroupRequest request,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        requireExamManager(authorization);
+        CandidateGroup group = candidateGroups.create(organisationId(authorization),
+                userId(authorization), request.name());
+        return new CandidateGroupResponse(group.getId(), group.getName(), 0);
+    }
+
+    @PutMapping("/groups/{groupId}/members")
+    public CandidateGroupResponse replaceCandidateGroupMembers(
+            @PathVariable UUID groupId,
+            @Valid @RequestBody CandidateGroupMembersRequest request,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        requireExamManager(authorization);
+        CandidateGroup group = candidateGroups.replaceMembers(
+                organisationId(authorization), groupId, request.candidateIds());
+        return new CandidateGroupResponse(group.getId(), group.getName(), group.getMemberIds().size());
+    }
+
+    @GetMapping("/groups/{groupId}/students")
+    public List<StudentResponse> listCandidateGroupStudents(
+            @PathVariable UUID groupId,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        requireExamManager(authorization);
+        return candidateGroups.students(organisationId(authorization), groupId).stream()
+                .map(user -> new StudentResponse(user.getId(), user.getFullName(), user.getEmail()))
+                .toList();
+    }
+
+    private void requireExamManager(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw ApiException.unauthorized("Authentication required");
+        }
+        try {
+            String role = jwt.role(authorization.substring("Bearer ".length()));
+            if (EXAM_MANAGEMENT_ROLES.stream().noneMatch(value -> value.name().equals(role))) {
+                throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                        "This account cannot manage examination candidate groups or assignments");
+            }
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
+    }
+
+    private UUID organisationId(String authorization) {
+        try {
+            return jwt.organisationId(authorization.substring("Bearer ".length()));
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
+    }
+
+    private UUID userId(String authorization) {
+        try {
+            return jwt.userId(authorization.substring("Bearer ".length()));
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
+    }
 
     // Development only. Later, restrict to ADMIN and stop accepting role from the caller.
     @Operation(summary = "Register a new user",
@@ -58,6 +169,55 @@ public class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public void register(@Valid @RequestBody RegisterRequest r) {
+        if (r.role() != Role.STUDENT) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                    "Public registration is limited to student accounts");
+        }
+        createUser(r);
+    }
+
+    @Operation(summary = "Create a user with a privileged role")
+    @PostMapping("/admin/users")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void createManagedUser(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody RegisterRequest request) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw ApiException.unauthorized("Administrator bearer token is required");
+        }
+        String actorRole;
+        User actor;
+        try {
+            String token = authorization.substring("Bearer ".length());
+            actorRole = jwt.role(token);
+            actor = users.findById(jwt.userId(token)).filter(User::isActive)
+                    .orElseThrow(() -> ApiException.unauthorized("Administrator account is inactive"));
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
+        if (!actor.getRole().name().equals(actorRole)) {
+            throw ApiException.unauthorized("Administrator token no longer matches the account role");
+        }
+        if (!"ADMIN".equals(actorRole) && !"SUPER_ADMIN".equals(actorRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                    "Only administrators can provision managed accounts");
+        }
+        if (request.role() == Role.ADMIN || request.role() == Role.SUPER_ADMIN) {
+            if (!"SUPER_ADMIN".equals(actorRole)) {
+                throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                        "Only a super administrator can provision administrator accounts");
+            }
+        } else if (request.role() != Role.STUDENT
+                && request.role() != Role.EXAMINER && request.role() != Role.PROCTOR
+                && request.role() != Role.DEPARTMENT && request.role() != Role.CONSULTANT
+                && request.role() != Role.TEAMLEADER && request.role() != Role.VENDOR) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
+                    "Unsupported account role");
+        }
+        createUser(request);
+    }
+
+    private void createUser(RegisterRequest r) {
         String email = r.email().trim().toLowerCase();
         String emailHash = crypto.blindIndex(email);
         if (users.findByEmailHash(emailHash).isPresent()) {
@@ -80,11 +240,26 @@ public class AuthController {
     })
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest r) {
-        User u = users.findByEmailHash(crypto.blindIndex(r.email()))
+        String email = r.email().trim().toLowerCase();
+        User u = users.findByEmailHash(crypto.blindIndex(email))
                 .filter(User::isActive)
                 .filter(x -> encoder.matches(r.password(), x.getPasswordHash()))
                 .orElseThrow(() -> ApiException.unauthorized("Invalid email or password"));
         String sid = sessions.start(u.getId());
         return new TokenResponse(jwt.generate(u, sid), u.getRole().name());
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw ApiException.unauthorized("Authentication required");
+        }
+        String token = authorization.substring("Bearer ".length());
+        try {
+            sessions.end(jwt.userId(token), jwt.sessionId(token));
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
     }
 }

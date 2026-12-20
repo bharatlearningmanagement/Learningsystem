@@ -37,12 +37,26 @@ server:
 app:
   jwt:
     secret: ${JWT_SECRET}
+    issuer: ${JWT_ISSUER:auth-service}
+    audience: ${JWT_AUDIENCE:examination-service}
 
 user-service:
-  base-url: ${USER_SERVICE_BASE_URL:}
+  base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
 
 question-bank:
   base-url: ${QUESTION_BANK_BASE_URL:}
+  grading-path: ${QUESTION_BANK_GRADING_PATH:/api/v1/question-attempts/grade}
+  candidate-view-path: ${QUESTION_BANK_CANDIDATE_VIEW_PATH:/api/v1/question-versions/{questionVersionId}/candidate-view}
+  service-token: ${QUESTION_BANK_SERVICE_TOKEN:}
+
+external-http:
+  connect-timeout: ${EXTERNAL_HTTP_CONNECT_TIMEOUT:2s}
+  read-timeout: ${EXTERNAL_HTTP_READ_TIMEOUT:5s}
+
+exam:
+  attempts:
+    auto-submit-enabled: ${EXAM_AUTO_SUBMIT_ENABLED:false}
+    auto-submit-interval: ${EXAM_AUTO_SUBMIT_INTERVAL:30s}
 
 springdoc:
   swagger-ui:

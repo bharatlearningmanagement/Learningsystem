@@ -10,6 +10,7 @@ public record PaperSnapshotResponse(
         UUID examId,
         int version,
         String contentHash,
+        String selectionCriteria,
         PaperSnapshotStatus status,
         UUID createdBy,
         Instant createdAt,

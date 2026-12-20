@@ -1,0 +1,548 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  CircularProgress,
+  Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  InputLabel,
+  ListItemText,
+  MenuItem,
+  Select,
+  Stack,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import { useNavigate } from "react-router-dom";
+import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { decodeToken } from "../../shared/jwt";
+import { logoutOnServer } from "../auth/authApi";
+
+type Exam = {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+};
+
+type Student = {
+  id: string;
+  fullName: string;
+  email: string;
+};
+
+type CandidateGroup = {
+  id: string;
+  name: string;
+  memberCount: number;
+};
+
+type ExamPage = {
+  content: Exam[];
+};
+
+type BulkAssignmentResult = {
+  requestedCount: number;
+  assignedCount: number;
+  rejectedCount: number;
+  rejected: { candidateId: string; reason: string }[];
+};
+
+export default function ExamAssignmentDashboard() {
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [groups, setGroups] = useState<CandidateGroup[]>([]);
+  const [examId, setExamId] = useState("");
+  const [studentIds, setStudentIds] = useState<string[]>([]);
+  const [maxAttempts, setMaxAttempts] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [examLoadFailed, setExamLoadFailed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [studentError, setStudentError] = useState("");
+  const [groupError, setGroupError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [rejections, setRejections] = useState<BulkAssignmentResult["rejected"]>([]);
+  const [groupId, setGroupId] = useState("");
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [editingGroupId, setEditingGroupId] = useState("");
+  const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
+  const role = useAuthStore((state) => state.role);
+  const token = useAuthStore((state) => state.token);
+  const logout = useAuthStore((state) => state.logout);
+  const navigate = useNavigate();
+  const missingOrganisationClaim = !decodeToken(token ?? "")?.organisationId;
+
+  const loadOptions = useCallback(async () => {
+    try {
+      const [examResult, studentResult, groupResult] = await Promise.allSettled([
+        api.get<ExamPage>("/v1/exams", {
+          params: { status: "PUBLISHED", page: 0, size: 100, sort: "name", direction: "ASC" },
+        }),
+        api.get<Student[]>("/auth/students"),
+        api.get<CandidateGroup[]>("/auth/groups"),
+      ]);
+      setError("");
+      setStudentError("");
+      setGroupError("");
+      if (examResult.status === "fulfilled") {
+        setExamLoadFailed(false);
+        setExams(examResult.value.data.content);
+      } else {
+        setExamLoadFailed(true);
+        setExams([]);
+        const apiError = examResult.reason as ApiError;
+        setError(
+          missingOrganisationClaim
+            ? "This login token has no organisation ID. Restart Auth Service, log out, and sign in again."
+            : apiError.message || "Could not load published examinations.",
+        );
+      }
+      if (studentResult.status === "fulfilled") {
+        setStudents(studentResult.value.data);
+      } else {
+        const apiError = studentResult.reason as ApiError;
+        setStudentError(
+          apiError.status === 404
+            ? "Student listing is unavailable in the running Auth Service. Restart it with the latest code, then refresh."
+            : apiError.message || "Could not load active students.",
+        );
+      }
+      if (groupResult.status === "fulfilled") {
+        setGroups(groupResult.value.data);
+      } else {
+        setGroups([]);
+        const apiError = groupResult.reason as ApiError;
+        setGroupError(
+          apiError.status === 404
+            ? "Group management is unavailable in the running Auth Service. Restart it with the latest code."
+            : apiError.message || "Could not load candidate groups.",
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [missingOrganisationClaim]);
+
+  useEffect(() => {
+    void loadOptions();
+  }, [loadOptions]);
+
+  const assignExam = async () => {
+    if (!examId || studentIds.length === 0) {
+      setError("Choose a published examination and at least one student.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    setSuccess("");
+    setRejections([]);
+    try {
+      const { data } = await api.post<BulkAssignmentResult>(`/v1/exams/${examId}/assignments/bulk`, {
+        candidateIds: studentIds,
+        maxAttempts,
+      });
+      const exam = exams.find((item) => item.id === examId);
+      setSuccess(
+        `${exam?.name ?? "Examination"} assigned to ${data.assignedCount} of ${data.requestedCount} selected student(s).`,
+      );
+      setRejections(data.rejected);
+    } catch (reason) {
+      const apiError = reason as ApiError;
+      setError(apiError.message || "The examination could not be assigned.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const assignGroup = async () => {
+    if (!examId || !groupId) {
+      setError("Choose a published examination and a candidate group.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    setSuccess("");
+    setRejections([]);
+    try {
+      const { data } = await api.post<BulkAssignmentResult>(
+        `/v1/exams/${examId}/assignments/groups`,
+        { groupId, maxAttempts },
+      );
+      const group = groups.find((item) => item.id === groupId);
+      const exam = exams.find((item) => item.id === examId);
+      setSuccess(
+        `${exam?.name ?? "Examination"} assigned to ${data.assignedCount} of ${data.requestedCount} student(s) in ${group?.name ?? "the group"}.`,
+      );
+      setRejections(data.rejected);
+    } catch (reason) {
+      const apiError = reason as ApiError;
+      setError(apiError.message || "The examination could not be assigned to this group.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const createGroup = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api.post<CandidateGroup>("/auth/groups", { name: groupName });
+      setGroups((current) => [...current, data].sort((a, b) => a.name.localeCompare(b.name)));
+      setEditingGroupId(data.id);
+      setGroupMemberIds([]);
+      setGroupName("");
+    } catch (reason) {
+      const apiError = reason as ApiError;
+      setError(apiError.message || "The candidate group could not be created.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selectGroupForEditing = async (selectedGroupId: string) => {
+    setEditingGroupId(selectedGroupId);
+    setGroupMemberIds([]);
+    if (!selectedGroupId) return;
+    try {
+      const { data } = await api.get<Student[]>(`/auth/groups/${selectedGroupId}/students`);
+      setGroupMemberIds(data.map((student) => student.id));
+    } catch (reason) {
+      const apiError = reason as ApiError;
+      setError(apiError.message || "Group members could not be loaded.");
+    }
+  };
+
+  const saveGroupMembers = async () => {
+    if (!editingGroupId) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api.put<CandidateGroup>(`/auth/groups/${editingGroupId}/members`, {
+        candidateIds: groupMemberIds,
+      });
+      setGroups((current) => current.map((group) => group.id === data.id ? data : group));
+      setSuccess(`Members saved for ${data.name}.`);
+    } catch (reason) {
+      const apiError = reason as ApiError;
+      setError(apiError.message || "Group members could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const signOut = async () => {
+    await logoutOnServer();
+    logout();
+    navigate("/login", { replace: true });
+  };
+
+  return (
+    <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
+      <Box component="header" sx={{
+        position: "sticky", top: 0, zIndex: 1100, borderBottom: 1,
+        borderColor: "rgba(255,255,255,.12)", bgcolor: "primary.dark", color: "common.white",
+        boxShadow: "0 4px 18px rgba(23,54,83,.18)",
+      }}>
+        <Container maxWidth="lg" sx={{ py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", flexGrow: 1 }}>
+            <Box sx={{
+              width: 34, height: 34, borderRadius: 2, display: "grid", placeItems: "center",
+              bgcolor: "secondary.main", color: "white", fontWeight: 800, fontSize: 16,
+            }}>E</Box>
+            <Typography variant="h6">Examination Management</Typography>
+          </Stack>
+          <Chip size="small" variant="outlined" label={role ?? "User"} sx={{
+            color: "white", borderColor: "rgba(255,255,255,.28)",
+            bgcolor: "rgba(255,255,255,.08)",
+          }} />
+          <Tooltip title="Sign out of Examination Management">
+            <Button onClick={() => void signOut()} color="inherit"
+              sx={{ "&:hover": { bgcolor: "rgba(255,255,255,.1)" } }}>Log out</Button>
+          </Tooltip>
+        </Container>
+      </Box>
+      <Container maxWidth="md" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1 }}>
+        <Stack spacing={3}>
+          <Box sx={{
+            p: { xs: 2.5, sm: 3.5 }, borderRadius: 4,
+            background: "linear-gradient(112deg, #E6F0F9 0%, #F2F7FC 58%, #E6F4F1 100%)",
+            border: "1px solid #D9E6F1",
+          }}>
+            <Chip size="small" label="CANDIDATE ASSIGNMENTS" sx={{
+              mb: 1, bgcolor: "rgba(35,74,114,.09)", color: "primary.dark",
+              fontWeight: 750, letterSpacing: ".07em", fontSize: 10,
+            }} />
+            <Typography variant="h4" component="h1">Assign an examination</Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+              Select a published assessment, then assign it to students individually or by group.
+            </Typography>
+          </Box>
+
+          {error && !missingOrganisationClaim && <Alert severity="error">{error}</Alert>}
+          {studentError && !missingOrganisationClaim && <Alert severity="error">{studentError}</Alert>}
+          {groupError && !missingOrganisationClaim && <Alert severity="warning">{groupError}</Alert>}
+          {missingOrganisationClaim && (
+            <Alert severity="warning">
+              This session was issued without an organisation ID. Restart Auth Service with the latest code, then log out
+              and sign in again. The updated Auth Service also provides the student directory used for assignments.
+            </Alert>
+          )}
+          {success && <Alert severity="success">{success}</Alert>}
+          {rejections.length > 0 && (
+            <Alert severity="warning">
+              <Typography variant="subtitle2">Some students were not assigned:</Typography>
+              {rejections.map((rejection, index) => {
+                const student = students.find((item) => item.id === rejection.candidateId);
+                return (
+                  <Typography key={`${rejection.candidateId}-${index}`} variant="body2">
+                    {student ? `${student.fullName} (${student.email})` : rejection.candidateId}: {rejection.reason}
+                  </Typography>
+                );
+              })}
+            </Alert>
+          )}
+
+          {loading ? (
+            <Box role="status" sx={{ py: 4, display: "flex", justifyContent: "center" }}>
+              <CircularProgress />
+            </Box>
+          ) : (
+            <Stack spacing={2}>
+            <Box sx={{
+              p: { xs: 2, sm: 3 }, border: 1, borderColor: "divider",
+              borderRadius: 3, bgcolor: "background.paper", boxShadow: "0 4px 16px rgba(30,41,59,.04)",
+            }}>
+            <Stack spacing={2}>
+              <Box>
+                <Typography variant="h6">Assign to students</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Choose an exam and one or more active students.
+                </Typography>
+              </Box>
+              <FormControl fullWidth>
+                <InputLabel id="exam-select-label">Published examination</InputLabel>
+                <Select
+                  labelId="exam-select-label"
+                  value={examId}
+                  label="Published examination"
+                  onChange={(event) => setExamId(event.target.value)}
+                >
+                  {exams.map((exam) => (
+                    <MenuItem key={exam.id} value={exam.id}>
+                      {exam.code} — {exam.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              {!examLoadFailed && exams.length === 0 && (
+                <Alert severity="info">There are no published examinations available to assign.</Alert>
+              )}
+              <FormControl fullWidth>
+                <InputLabel id="student-select-label">Students</InputLabel>
+                <Select
+                  labelId="student-select-label"
+                  multiple
+                  value={studentIds}
+                  label="Students"
+                  renderValue={(selected) =>
+                    students
+                      .filter((student) => selected.includes(student.id))
+                      .map((student) => student.email)
+                      .join(", ")
+                  }
+                  onChange={(event) =>
+                    setStudentIds(typeof event.target.value === "string"
+                      ? event.target.value.split(",")
+                      : event.target.value)
+                  }
+                >
+                  {students.map((student) => (
+                    <MenuItem key={student.id} value={student.id}>
+                      <Checkbox checked={studentIds.includes(student.id)} />
+                      <ListItemText primary={student.fullName} secondary={student.email} />
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              {!studentError && students.length === 0 && (
+                <Alert severity="info">No active student accounts were found.</Alert>
+              )}
+              <TextField
+                type="number"
+                label="Maximum attempts"
+                value={maxAttempts}
+                onChange={(event) => setMaxAttempts(Math.max(1, Number(event.target.value)))}
+                slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                fullWidth
+              />
+              <Stack direction="row" spacing={1}>
+                <Tooltip title="Assign the selected published examination to every selected student">
+                <span><Button
+                  variant="contained"
+                  onClick={assignExam}
+                  disabled={submitting || examLoadFailed || !!studentError
+                    || exams.length === 0 || students.length === 0 || studentIds.length === 0}
+                >
+                  {submitting ? <CircularProgress size={20} color="inherit" /> : "Assign to selected students"}
+                </Button></span>
+                </Tooltip>
+                <Tooltip title="Reload published exams, students and groups">
+                <span><Button onClick={() => {
+                  setLoading(true);
+                  setError("");
+                  setStudentError("");
+                  void loadOptions();
+                }} disabled={loading || submitting}>
+                  Refresh
+                </Button></span>
+                </Tooltip>
+              </Stack>
+            </Stack>
+            </Box>
+            <Box sx={{
+                p: { xs: 2, sm: 3 }, border: 1, borderColor: "divider",
+                borderRadius: 3, bgcolor: "background.paper", boxShadow: "0 4px 16px rgba(30,41,59,.04)",
+              }}>
+                <Stack spacing={2}>
+                  <Box>
+                    <Typography variant="h6">Assign by group</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Apply the assessment to all eligible students in a managed group.
+                    </Typography>
+                  </Box>
+                  <FormControl fullWidth>
+                    <InputLabel id="candidate-group-label">Candidate group</InputLabel>
+                    <Select
+                      labelId="candidate-group-label"
+                      value={groupId}
+                      label="Candidate group"
+                      onChange={(event) => setGroupId(event.target.value)}
+                    >
+                      {groups.map((group) => (
+                        <MenuItem key={group.id} value={group.id}>
+                          {group.name} ({group.memberCount} students)
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                  <Stack direction="row" spacing={1}>
+                    <Tooltip title="Assign this exam to eligible students in the selected group">
+                    <span><Button
+                      variant="contained"
+                      onClick={assignGroup}
+                      disabled={submitting || examLoadFailed || !!groupError || !examId || !groupId}
+                    >
+                      {submitting ? <CircularProgress size={20} color="inherit" /> : "Assign to group"}
+                    </Button></span>
+                    </Tooltip>
+                    <Tooltip title="Create groups or update their student membership">
+                      <Button onClick={() => setGroupDialogOpen(true)}>Manage groups</Button>
+                    </Tooltip>
+                  </Stack>
+                </Stack>
+              </Box>
+            </Stack>
+          )}
+        </Stack>
+      </Container>
+
+      <Dialog open={groupDialogOpen} onClose={() => setGroupDialogOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Manage candidate groups</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {groupError && <Alert severity="warning">{groupError}</Alert>}
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField
+              label="New group name"
+              value={groupName}
+              onChange={(event) => setGroupName(event.target.value)}
+              slotProps={{ htmlInput: { maxLength: 150 } }}
+            />
+            <Button onClick={() => void createGroup()} disabled={saving || !groupName.trim() || !!groupError}>
+              Create group
+            </Button>
+            <FormControl fullWidth>
+              <InputLabel id="edit-group-label">Group to manage</InputLabel>
+              <Select
+                labelId="edit-group-label"
+                value={editingGroupId}
+                label="Group to manage"
+                onChange={(event) => void selectGroupForEditing(event.target.value)}
+              >
+                {groups.map((group) => (
+                  <MenuItem key={group.id} value={group.id}>{group.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            {editingGroupId && (
+              <>
+                <FormControl fullWidth>
+                  <InputLabel id="group-members-label">Students</InputLabel>
+                  <Select
+                    labelId="group-members-label"
+                    multiple
+                    value={groupMemberIds}
+                    label="Students"
+                    renderValue={(selected) =>
+                      students.filter((student) => selected.includes(student.id))
+                        .map((student) => student.email).join(", ")
+                    }
+                    onChange={(event) => setGroupMemberIds(
+                      typeof event.target.value === "string"
+                        ? event.target.value.split(",")
+                        : event.target.value,
+                    )}
+                  >
+                    {students.map((student) => (
+                      <MenuItem key={student.id} value={student.id}>
+                        <Checkbox checked={groupMemberIds.includes(student.id)} />
+                        <ListItemText primary={student.fullName} secondary={student.email} />
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <Button
+                  variant="contained"
+                  onClick={() => void saveGroupMembers()}
+                  disabled={saving || !!studentError}
+                >
+                  {saving ? <CircularProgress size={20} /> : "Save group members"}
+                </Button>
+              </>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setGroupDialogOpen(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+      <Box component="footer" sx={{
+        mt: "auto", borderTop: 1, borderColor: "rgba(255,255,255,.14)",
+        bgcolor: "primary.dark", color: "white",
+      }}>
+        <Container maxWidth="lg" sx={{
+          py: 2, display: "flex", alignItems: "center", justifyContent: "space-between",
+          gap: 1, flexWrap: "wrap",
+        }}>
+          <Typography variant="body2" sx={{ color: "rgba(255,255,255,.72)" }}>
+            Examination Management · Candidate Assignments
+          </Typography>
+          <Button size="small" color="inherit"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>Back to top</Button>
+        </Container>
+      </Box>
+    </Box>
+  );
+}

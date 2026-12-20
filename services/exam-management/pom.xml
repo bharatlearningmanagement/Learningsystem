@@ -14,7 +14,7 @@
 	<name>examination-service</name>
 	<description>Examination Management Microservice</description>
 	<properties>
-		<java.version>17</java.version>
+		<java.version>21</java.version>
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<springdoc.version>3.0.2</springdoc.version>
 		<testcontainers.version>1.21.4</testcontainers.version>

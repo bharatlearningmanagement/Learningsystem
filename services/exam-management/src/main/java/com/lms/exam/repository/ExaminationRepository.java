@@ -5,11 +5,13 @@ import com.lms.exam.domain.ExamStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.Optional;
 import java.util.UUID;
 
-public interface ExaminationRepository extends JpaRepository<Examination, UUID> {
+public interface ExaminationRepository extends JpaRepository<Examination, UUID>,
+        JpaSpecificationExecutor<Examination> {
     Optional<Examination> findByIdAndOrganisationId(UUID id, UUID organisationId);
 
     Page<Examination> findByOrganisationId(UUID organisationId, Pageable pageable);

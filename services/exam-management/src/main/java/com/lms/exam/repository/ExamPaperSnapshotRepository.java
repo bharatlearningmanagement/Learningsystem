@@ -11,6 +11,8 @@ import java.util.UUID;
 public interface ExamPaperSnapshotRepository extends JpaRepository<ExamPaperSnapshot, UUID> {
     List<ExamPaperSnapshot> findByExamIdOrderByVersionNoDesc(UUID examId);
     Optional<ExamPaperSnapshot> findByIdAndExamId(UUID id, UUID examId);
+    Optional<ExamPaperSnapshot> findByIdAndExamIdAndStatus(
+            UUID id, UUID examId, PaperSnapshotStatus status);
     Optional<ExamPaperSnapshot> findFirstByExamIdAndStatusOrderByVersionNoDesc(
             UUID examId, PaperSnapshotStatus status);
 }

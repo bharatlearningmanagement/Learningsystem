@@ -1,11 +1,15 @@
 package com.lms.exam.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.SettingsService;
 import com.lms.exam.entity.ExamSettings;
+import com.lms.exam.entity.ExamAuditLog;
 import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.domain.LateEntryPolicy;
+import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExamSettingsRepository;
 import com.lms.exam.repository.ExaminationRepository;
 import org.springframework.http.HttpStatus;
@@ -19,10 +23,16 @@ import java.util.UUID;
 public class SettingsServiceImpl implements SettingsService {
     private final ExamSettingsRepository settings;
     private final ExaminationRepository examinations;
+    private final ExamAuditLogRepository auditLogs;
+    private final ObjectMapper objectMapper;
 
-    public SettingsServiceImpl(ExamSettingsRepository settings, ExaminationRepository examinations) {
+    public SettingsServiceImpl(
+            ExamSettingsRepository settings, ExaminationRepository examinations,
+            ExamAuditLogRepository auditLogs, ObjectMapper objectMapper) {
         this.settings = settings;
         this.examinations = examinations;
+        this.auditLogs = auditLogs;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -42,11 +52,14 @@ public class SettingsServiceImpl implements SettingsService {
         validate(command);
         ExamSettings entity = settings.findByExamId(examId)
                 .orElseThrow(() -> ApiException.notFound("Examination settings"));
+        ObjectNode oldValues = values(entity);
         entity.update(command.shuffleQuestions(), command.shuffleOptions(), command.negativeMarking(),
                 command.allowBackNavigation(), command.allowMarkForReview(), command.autoSubmit(),
                 command.maxAttempts(), command.webcamRequired(), command.screenSharingRequired(),
                 command.tabChangeMonitoring(), command.resultVisibility(), command.lateEntryPolicy(),
                 command.lateEntryGraceMinutes(), command.sessionRecoveryPolicy());
+        auditLogs.save(ExamAuditLog.create(examId, "EXAM_SETTINGS_UPDATED", actorId,
+                oldValues, values(entity), null));
         return entity;
     }
 
@@ -66,6 +79,14 @@ public class SettingsServiceImpl implements SettingsService {
         }
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public void validateForExam(UUID organisationId, UUID examId, UUID actorId,
+                                boolean administrator, SettingsCommand command) {
+        findExam(organisationId, examId, actorId, administrator);
+        validate(command);
+    }
+
     private Examination findExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
@@ -73,5 +94,23 @@ public class SettingsServiceImpl implements SettingsService {
             throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
         }
         return exam;
+    }
+
+    private ObjectNode values(ExamSettings entity) {
+        return objectMapper.createObjectNode()
+                .put("shuffleQuestions", entity.isShuffleQuestions())
+                .put("shuffleOptions", entity.isShuffleOptions())
+                .put("negativeMarking", entity.isNegativeMarking())
+                .put("allowBackNavigation", entity.isAllowBackNavigation())
+                .put("allowMarkForReview", entity.isAllowMarkForReview())
+                .put("autoSubmit", entity.isAutoSubmit())
+                .put("maxAttempts", entity.getMaxAttempts())
+                .put("webcamRequired", entity.isWebcamRequired())
+                .put("screenSharingRequired", entity.isScreenSharingRequired())
+                .put("tabChangeMonitoring", entity.isTabChangeMonitoring())
+                .put("resultVisibility", entity.getResultVisibility().name())
+                .put("lateEntryPolicy", entity.getLateEntryPolicy().name())
+                .put("lateEntryGraceMinutes", entity.getLateEntryGraceMinutes())
+                .put("sessionRecoveryPolicy", entity.getSessionRecoveryPolicy().name());
     }
 }

@@ -14,7 +14,9 @@ type ProblemBody = {
   code?: string;
   detail?: string;
   fieldErrors?: Record<string, string>;
+  errors?: Record<string, string>;
   traceId?: string;
+  correlationId?: string;
 };
 
 export const api = axios.create({
@@ -48,8 +50,8 @@ api.interceptors.response.use(
       status,
       code: body?.code ?? (status === null ? "NETWORK_ERROR" : "UNKNOWN_ERROR"),
       message: body?.detail ?? (status === null ? "Cannot reach the server" : "Something went wrong"),
-      fieldErrors: body?.fieldErrors,
-      traceId: body?.traceId,
+      fieldErrors: body?.fieldErrors ?? body?.errors,
+      traceId: body?.traceId ?? body?.correlationId,
     };
     return Promise.reject(apiError);
   }

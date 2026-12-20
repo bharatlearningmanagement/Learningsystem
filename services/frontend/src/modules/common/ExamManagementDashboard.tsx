@@ -1,0 +1,1607 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Container,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormControl,
+  FormControlLabel,
+  InputLabel,
+  MenuItem,
+  Pagination,
+  Select,
+  Stack,
+  Step,
+  StepLabel,
+  Stepper,
+  TextField,
+  Tooltip,
+  Typography,
+  Checkbox,
+} from "@mui/material";
+import { useNavigate } from "react-router-dom";
+import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { logoutOnServer } from "../auth/authApi";
+
+type ExamStatus =
+  | "DRAFT"
+  | "READY_FOR_REVIEW"
+  | "APPROVED"
+  | "PUBLISHED"
+  | "CLOSED"
+  | "CANCELLED"
+  | "ARCHIVED";
+
+type Exam = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  categoryId: string;
+  type: "OBJECTIVE" | "DESCRIPTIVE" | "MIXED" | "CODING";
+  mode: "ONLINE" | "OFFLINE" | "HYBRID";
+  durationMinutes: number;
+  passingMarks: number;
+  passingPercentage: number | null;
+  instructions: string | null;
+  status: ExamStatus;
+  version: number;
+};
+
+type Category = { id: string; code: string; name: string; description: string | null };
+type Schedule = {
+  id: string;
+  startTime: string;
+  endTime: string;
+  timeZone: string;
+  lateEntryAllowed: boolean;
+  status: string;
+};
+type Section = {
+  id: string;
+  name: string;
+  description: string | null;
+  sequence: number;
+  durationMinutes: number | null;
+  negativeMarking: boolean;
+  questionCount: number;
+  totalMarks: number;
+};
+type PaperItem = {
+  id: string;
+  sectionId: string;
+  questionVersionId: string;
+  sequence: number;
+  difficulty: "EASY" | "MEDIUM" | "HARD" | null;
+  questionType: string | null;
+  marks: number;
+  negativeMarks: number | null;
+};
+type PaperSnapshot = {
+  id: string;
+  version: number;
+  status: "DRAFT" | "PUBLISHED" | "RETIRED";
+  contentHash: string;
+  selectionCriteria: string;
+  createdAt: string;
+  publishedAt: string | null;
+};
+type PaperValidation = { valid: boolean; errors: string[] };
+type Page<T> = { content: T[]; totalPages: number; totalElements: number };
+type QuestionBankQuestion = {
+  questionVersionId: string;
+  difficulty: "EASY" | "MEDIUM" | "HARD" | null;
+  questionType: string | null;
+};
+type ExamSettings = {
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  negativeMarking: boolean;
+  allowBackNavigation: boolean;
+  allowMarkForReview: boolean;
+  autoSubmit: boolean;
+  maxAttempts: number;
+  webcamRequired: boolean;
+  screenSharingRequired: boolean;
+  tabChangeMonitoring: boolean;
+  resultVisibility: "AFTER_SUBMISSION" | "AFTER_PUBLICATION" | "ADMIN_ONLY";
+  lateEntryPolicy: "ALLOW" | "ALLOW_WITH_GRACE" | "DENY";
+  lateEntryGraceMinutes: number;
+  sessionRecoveryPolicy: "RESUME" | "RESTART" | "DENY";
+};
+type AuditLog = {
+  id: string;
+  action: string;
+  performedBy: string;
+  oldValues: unknown;
+  newValues: unknown;
+  createdAt: string;
+};
+
+type ExamForm = {
+  code: string;
+  name: string;
+  description: string;
+  categoryId: string;
+  type: Exam["type"];
+  mode: Exam["mode"];
+  durationMinutes: number;
+  passingMarks: number;
+  passingPercentage: string;
+  instructions: string;
+};
+
+const EMPTY_FORM: ExamForm = {
+  code: "",
+  name: "",
+  description: "",
+  categoryId: "",
+  type: "OBJECTIVE",
+  mode: "ONLINE",
+  durationMinutes: 60,
+  passingMarks: 0,
+  passingPercentage: "",
+  instructions: "",
+};
+
+const EXAM_STATUSES: ExamStatus[] = [
+  "DRAFT", "READY_FOR_REVIEW", "APPROVED", "PUBLISHED", "CLOSED", "CANCELLED", "ARCHIVED",
+];
+const EXAM_SETUP_STEPS = [
+  "Exam details",
+  "Sections",
+  "Question paper",
+  "Settings",
+  "Schedule",
+  "Review and publish",
+];
+
+function messageFrom(reason: unknown, fallback: string): string {
+  const error = reason as Partial<ApiError>;
+  return error.message || fallback;
+}
+
+export default function ExamManagementDashboard() {
+  const role = useAuthStore((state) => state.role);
+  const logout = useAuthStore((state) => state.logout);
+  const navigate = useNavigate();
+  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
+  const canCreateCategory = isAdmin;
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [typeFilter, setTypeFilter] = useState("ALL");
+  const [modeFilter, setModeFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Exam | null>(null);
+  const [form, setForm] = useState<ExamForm>(EMPTY_FORM);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const [categoryForm, setCategoryForm] = useState({ code: "", name: "", description: "" });
+  const [scheduleExam, setScheduleExam] = useState<Exam | null>(null);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [scheduleStart, setScheduleStart] = useState("");
+  const [scheduleEnd, setScheduleEnd] = useState("");
+  const [lateEntryAllowed, setLateEntryAllowed] = useState(false);
+  const [sectionExam, setSectionExam] = useState<Exam | null>(null);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [sectionName, setSectionName] = useState("");
+  const [sectionDescription, setSectionDescription] = useState("");
+  const [editingSectionId, setEditingSectionId] = useState("");
+  const [sectionSequence, setSectionSequence] = useState(1);
+  const [sectionDuration, setSectionDuration] = useState("");
+  const [sectionNegativeMarking, setSectionNegativeMarking] = useState(false);
+  const [paperExam, setPaperExam] = useState<Exam | null>(null);
+  const [paperSections, setPaperSections] = useState<Section[]>([]);
+  const [paperSnapshots, setPaperSnapshots] = useState<PaperSnapshot[]>([]);
+  const [paperSnapshot, setPaperSnapshot] = useState<PaperSnapshot | null>(null);
+  const [paperItems, setPaperItems] = useState<PaperItem[]>([]);
+  const [paperValidation, setPaperValidation] = useState<PaperValidation | null>(null);
+  const [questionVersionId, setQuestionVersionId] = useState("");
+  const [paperSectionId, setPaperSectionId] = useState("");
+  const [questionMarks, setQuestionMarks] = useState(1);
+  const [questionNegativeMarks, setQuestionNegativeMarks] = useState(0);
+  const [questionDifficulty, setQuestionDifficulty] = useState("");
+  const [questionCategoryId, setQuestionCategoryId] = useState("");
+  const [questionType, setQuestionType] = useState("");
+  const [questionCount, setQuestionCount] = useState(5);
+  const [bankQuestions, setBankQuestions] = useState<QuestionBankQuestion[]>([]);
+  const [settingsExam, setSettingsExam] = useState<Exam | null>(null);
+  const [settingsForm, setSettingsForm] = useState<ExamSettings | null>(null);
+  const [auditExam, setAuditExam] = useState<Exam | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [editingCategoryId, setEditingCategoryId] = useState("");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [examResponse, categoryResponse] = await Promise.all([
+        api.get<Page<Exam>>("/v1/exams", {
+          params: {
+            page, size: 20, sort: "createdAt", direction: "DESC",
+            status: statusFilter === "ALL" ? undefined : statusFilter,
+            type: typeFilter === "ALL" ? undefined : typeFilter,
+            mode: modeFilter === "ALL" ? undefined : modeFilter,
+            categoryId: categoryFilter === "ALL" ? undefined : categoryFilter,
+            q: search.trim() || undefined,
+          },
+        }),
+        api.get<Page<Category>>("/v1/exam-categories", { params: { page: 0, size: 100 } }),
+      ]);
+      setExams(examResponse.data.content);
+      setTotalPages(examResponse.data.totalPages);
+      setCategories(categoryResponse.data.content);
+    } catch (reason) {
+      setError(messageFrom(reason, "Examinations could not be loaded."));
+    } finally {
+      setLoading(false);
+    }
+  }, [page, statusFilter, typeFilter, modeFilter, categoryFilter, search]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadData(), search.trim() ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData]);
+
+  const visibleExams = useMemo(() => exams, [exams]);
+
+  const startCreate = () => {
+    setEditing(null);
+    setForm({ ...EMPTY_FORM, categoryId: categories[0]?.id ?? "" });
+    setFormOpen(true);
+    setError("");
+  };
+
+  const startEdit = (exam: Exam) => {
+    setEditing(exam);
+    setForm({
+      code: exam.code,
+      name: exam.name,
+      description: exam.description ?? "",
+      categoryId: exam.categoryId,
+      type: exam.type,
+      mode: exam.mode,
+      durationMinutes: exam.durationMinutes,
+      passingMarks: exam.passingMarks,
+      passingPercentage: exam.passingPercentage?.toString() ?? "",
+      instructions: exam.instructions ?? "",
+    });
+    setFormOpen(true);
+    setError("");
+  };
+
+  const saveExam = async () => {
+    setSaving(true);
+    setError("");
+    setSuccess("");
+    const payload = {
+      ...form,
+      description: form.description || null,
+      passingPercentage: form.passingPercentage === "" ? null : Number(form.passingPercentage),
+      instructions: form.instructions || null,
+    };
+    try {
+      if (editing) {
+        await api.put(`/v1/exams/${editing.id}`, payload, {
+          headers: { "If-Match": String(editing.version) },
+        });
+        setSuccess(`${form.name} was updated.`);
+      } else {
+        await api.post("/v1/exams", payload);
+        setSuccess(`${form.name} was created as a draft.`);
+      }
+      setFormOpen(false);
+      await loadData();
+    } catch (reason) {
+      setError(messageFrom(reason, "The examination could not be saved."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const performAction = async (exam: Exam, action: string, confirmation?: string) => {
+    if (confirmation && !window.confirm(confirmation)) return;
+    setError("");
+    setSuccess("");
+    try {
+      if (action === "delete") {
+        await api.delete(`/v1/exams/${exam.id}`);
+      } else if (action === "publish") {
+        await api.post(`/v1/exams/${exam.id}/publish`);
+      } else {
+        await api.post(`/v1/exams/${exam.id}/${action}`, {});
+      }
+      setSuccess(action === "delete" ? `${exam.name} was deleted.` : `${exam.name} status was updated.`);
+      await loadData();
+    } catch (reason) {
+      setError(messageFrom(reason, "The requested examination action failed."));
+    }
+  };
+
+  const openSchedules = async (exam: Exam) => {
+    setScheduleExam(exam);
+    setSchedules([]);
+    setError("");
+    try {
+      const response = await api.get<Schedule[]>(`/v1/exams/${exam.id}/schedules`);
+      setSchedules(response.data);
+    } catch (reason) {
+      setError(messageFrom(reason, "Schedules could not be loaded."));
+    }
+  };
+
+  const createSchedule = async () => {
+    if (!scheduleExam || !scheduleStart || !scheduleEnd) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await api.post<Schedule>(`/v1/exams/${scheduleExam.id}/schedules`, {
+        startTime: new Date(scheduleStart).toISOString(),
+        endTime: new Date(scheduleEnd).toISOString(),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        lateEntryAllowed,
+      });
+      setSchedules((current) => [...current, response.data]);
+      setScheduleStart("");
+      setScheduleEnd("");
+      setSuccess("The examination schedule was created.");
+    } catch (reason) {
+      setError(messageFrom(reason, "The schedule could not be created."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelSchedule = async (schedule: Schedule) => {
+    if (!scheduleExam || !window.confirm("Cancel this schedule?")) return;
+    try {
+      const response = await api.post<Schedule>(
+        `/v1/exams/${scheduleExam.id}/schedules/${schedule.id}/cancel`,
+        {},
+      );
+      setSchedules((current) => current.map((item) => item.id === schedule.id ? response.data : item));
+    } catch (reason) {
+      setError(messageFrom(reason, "The schedule could not be cancelled."));
+    }
+  };
+
+  const createCategory = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const response = editingCategoryId
+        ? await api.put<Category>(`/v1/exam-categories/${editingCategoryId}`, categoryForm)
+        : await api.post<Category>("/v1/exam-categories", categoryForm);
+      setCategories((current) => editingCategoryId
+        ? current.map((category) => category.id === response.data.id ? response.data : category)
+        : [...current, response.data]);
+      setForm((current) => ({ ...current, categoryId: response.data.id }));
+      setCategoryOpen(false);
+      setEditingCategoryId("");
+      setCategoryForm({ code: "", name: "", description: "" });
+      setSuccess(editingCategoryId ? "Examination category updated." : "Examination category created.");
+    } catch (reason) {
+      setError(messageFrom(reason, "The category could not be created."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deactivateCategory = async (category: Category) => {
+    if (!window.confirm(`Deactivate category "${category.name}"? Existing examinations will retain it.`)) return;
+    try {
+      await api.delete(`/v1/exam-categories/${category.id}`);
+      setCategories((current) => current.filter((item) => item.id !== category.id));
+      if (form.categoryId === category.id) setForm((current) => ({ ...current, categoryId: "" }));
+      setSuccess("Category deactivated.");
+    } catch (reason) {
+      setError(messageFrom(reason, "The category could not be deactivated."));
+    }
+  };
+
+  const openSections = async (exam: Exam) => {
+    setSectionExam(exam);
+    setError("");
+    try {
+      const response = await api.get<Section[]>(`/v1/exams/${exam.id}/sections`);
+      setSections(response.data);
+      setEditingSectionId("");
+      setSectionSequence(response.data.length + 1);
+    } catch (reason) {
+      setError(messageFrom(reason, "Exam sections could not be loaded."));
+    }
+  };
+
+  const saveSection = async () => {
+    if (!sectionExam || !sectionName.trim()) return;
+    setSaving(true);
+    setError("");
+    const payload = {
+      name: sectionName.trim(),
+      description: sectionDescription || null,
+      sequence: sectionSequence,
+      durationMinutes: sectionDuration ? Number(sectionDuration) : null,
+      negativeMarking: sectionNegativeMarking,
+    };
+    try {
+      const response = editingSectionId
+        ? await api.put<Section>(`/v1/exams/${sectionExam.id}/sections/${editingSectionId}`, payload)
+        : await api.post<Section>(`/v1/exams/${sectionExam.id}/sections`, payload);
+      setSections((current) => editingSectionId
+        ? current.map((section) => section.id === response.data.id ? response.data : section)
+        : [...current, response.data].sort((a, b) => a.sequence - b.sequence));
+      setEditingSectionId("");
+      setSectionName("");
+      setSectionDescription("");
+      setSectionSequence(sections.length + 2);
+      setSectionDuration("");
+      setSectionNegativeMarking(false);
+    } catch (reason) {
+      setError(messageFrom(reason, "The section could not be created."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const editSection = (section: Section) => {
+    setEditingSectionId(section.id);
+    setSectionName(section.name);
+    setSectionDescription(section.description ?? "");
+    setSectionSequence(section.sequence);
+    setSectionDuration(section.durationMinutes?.toString() ?? "");
+    setSectionNegativeMarking(section.negativeMarking);
+  };
+
+  const moveSection = async (section: Section, offset: number) => {
+    if (!sectionExam) return;
+    const ordered = [...sections].sort((a, b) => a.sequence - b.sequence);
+    const currentIndex = ordered.findIndex((item) => item.id === section.id);
+    const targetIndex = currentIndex + offset;
+    if (targetIndex < 0 || targetIndex >= ordered.length) return;
+    [ordered[currentIndex], ordered[targetIndex]] = [ordered[targetIndex], ordered[currentIndex]];
+    try {
+      await api.put(`/v1/exams/${sectionExam.id}/sections/order`, {
+        sectionIds: ordered.map((item) => item.id),
+      });
+      setSections(ordered.map((item, index) => ({ ...item, sequence: index + 1 })));
+    } catch (reason) {
+      setError(messageFrom(reason, "Section order could not be saved."));
+    }
+  };
+
+  const deleteSection = async (section: Section) => {
+    if (!sectionExam || !window.confirm(`Delete section "${section.name}"?`)) return;
+    try {
+      await api.delete(`/v1/exams/${sectionExam.id}/sections/${section.id}`);
+      setSections((current) => current.filter((item) => item.id !== section.id));
+    } catch (reason) {
+      setError(messageFrom(reason, "The section could not be deleted."));
+    }
+  };
+
+  const openPaper = async (exam: Exam) => {
+    setPaperExam(exam);
+    setPaperSnapshot(null);
+    setPaperItems([]);
+    setPaperValidation(null);
+    setBankQuestions([]);
+    setError("");
+    setSuccess("");
+    try {
+      const [sectionsResponse, snapshotsResponse] = await Promise.all([
+        api.get<Section[]>(`/v1/exams/${exam.id}/sections`),
+        api.get<PaperSnapshot[]>(`/v1/exams/${exam.id}/paper/snapshots`),
+      ]);
+      setPaperSections(sectionsResponse.data);
+      setPaperSectionId(sectionsResponse.data[0]?.id ?? "");
+      setPaperSnapshots(snapshotsResponse.data);
+      const current = snapshotsResponse.data.find((snapshot) => snapshot.status === "DRAFT")
+        ?? snapshotsResponse.data[0]
+        ?? null;
+      setPaperSnapshot(current);
+      if (current) {
+        const { data } = await api.get<PaperItem[]>(
+          `/v1/exams/${exam.id}/paper/snapshots/${current.id}/preview`,
+        );
+        setPaperItems(data);
+      }
+    } catch (reason) {
+      setError(messageFrom(reason, "Paper sections could not be loaded."));
+    }
+  };
+
+  const selectPaperSnapshot = async (snapshotId: string) => {
+    if (!paperExam) return;
+    const snapshot = paperSnapshots.find((item) => item.id === snapshotId) ?? null;
+    setPaperSnapshot(snapshot);
+    setPaperValidation(null);
+    if (!snapshot) {
+      setPaperItems([]);
+      return;
+    }
+    try {
+      const { data } = await api.get<PaperItem[]>(
+        `/v1/exams/${paperExam.id}/paper/snapshots/${snapshot.id}/preview`,
+      );
+      setPaperItems(data);
+    } catch (reason) {
+      setError(messageFrom(reason, "The selected paper version could not be loaded."));
+    }
+  };
+
+  const createPaperSnapshot = async () => {
+    if (!paperExam) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await api.post<PaperSnapshot>(`/v1/exams/${paperExam.id}/paper/snapshots`);
+      setPaperSnapshots((current) => [response.data, ...current]);
+      setPaperSnapshot(response.data);
+      setPaperItems([]);
+      setPaperValidation(null);
+    } catch (reason) {
+      setError(messageFrom(reason, "The question paper draft could not be created."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const refreshPaperPreview = async () => {
+    if (!paperExam || !paperSnapshot) return;
+    try {
+      const response = await api.get<PaperItem[]>(
+        `/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/preview`,
+      );
+      setPaperItems(response.data);
+      setPaperValidation(null);
+    } catch (reason) {
+      setError(messageFrom(reason, "The paper preview could not be loaded."));
+    }
+  };
+
+  const addPaperItem = async () => {
+    if (!paperExam || !paperSnapshot || !paperSectionId || !questionVersionId.trim()) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api.post(`/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/items`, {
+        sectionId: paperSectionId,
+        questionVersionId: questionVersionId.trim(),
+        sequence: paperItems.filter((item) => item.sectionId === paperSectionId)
+          .reduce((max, item) => Math.max(max, item.sequence), 0) + 1,
+        difficulty: questionDifficulty || null,
+        questionType: questionType.trim() || null,
+        marks: questionMarks,
+        negativeMarks: questionNegativeMarks,
+      });
+      setQuestionVersionId("");
+      setPaperValidation(null);
+      await refreshPaperPreview();
+    } catch (reason) {
+      setError(messageFrom(reason, "The question could not be added to this paper."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removePaperItem = async (item: PaperItem) => {
+    if (!paperExam || !paperSnapshot) return;
+    try {
+      await api.delete(
+        `/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/items/${item.id}`,
+      );
+      setPaperValidation(null);
+      await refreshPaperPreview();
+    } catch (reason) {
+      setError(messageFrom(reason, "The question could not be removed from this paper."));
+    }
+  };
+
+  const searchQuestionBank = async () => {
+    if (!paperExam) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api.get<QuestionBankQuestion[]>(
+        `/v1/exams/${paperExam.id}/paper/question-bank/search`,
+        { params: {
+          difficulty: questionDifficulty || undefined,
+          categoryId: questionCategoryId || undefined,
+          questionType: questionType.trim() || undefined,
+          size: 100,
+        } },
+      );
+      setBankQuestions(data);
+      if (data.length === 0) setSuccess("No published question versions matched those filters.");
+    } catch (reason) {
+      setError(messageFrom(reason, "Questions could not be searched in the Question Bank."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const autoSelectQuestions = async () => {
+    if (!paperExam || !paperSnapshot || !paperSectionId) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api.post<PaperItem[]>(
+        `/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/auto-select`,
+        {
+          sectionId: paperSectionId,
+          questionCount,
+          difficulty: questionDifficulty || null,
+          questionCategoryId: questionCategoryId || null,
+          questionType: questionType.trim() || null,
+          marks: questionMarks,
+          negativeMarks: questionNegativeMarks,
+        },
+      );
+      setSuccess(`${data.length} questions added from the filtered Question Bank results.`);
+      setPaperValidation(null);
+      await refreshPaperPreview();
+    } catch (reason) {
+      setError(messageFrom(reason, "Filtered questions could not be added."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const validatePaper = async () => {
+    if (!paperExam || !paperSnapshot) return;
+    setSaving(true);
+    setError("");
+    setPaperValidation(null);
+    try {
+      const { data } = await api.post<PaperValidation>(
+        `/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/validate`,
+      );
+      setPaperValidation(data);
+    } catch (reason) {
+      setError(messageFrom(reason, "The question paper could not be validated."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openSettings = async (exam: Exam) => {
+    setSettingsExam(exam);
+    setSettingsForm(null);
+    setError("");
+    try {
+      const { data } = await api.get<ExamSettings>(`/v1/exams/${exam.id}/settings`);
+      setSettingsForm(data);
+    } catch (reason) {
+      setError(messageFrom(reason, "Examination settings could not be loaded."));
+    }
+  };
+
+  const saveSettings = async () => {
+    if (!settingsExam || !settingsForm) return;
+    setSaving(true);
+    setError("");
+    try {
+      const validation = await api.post<{ valid: boolean; errors: string[] }>(
+        `/v1/exams/${settingsExam.id}/settings/validate`, settingsForm,
+      );
+      if (!validation.data.valid) {
+        setError(validation.data.errors.join(", "));
+        return;
+      }
+      await api.put(`/v1/exams/${settingsExam.id}/settings`, settingsForm);
+      setSuccess("Examination settings saved.");
+      setSettingsExam(null);
+    } catch (reason) {
+      setError(messageFrom(reason, "Settings could not be saved."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openAudit = async (exam: Exam) => {
+    setAuditExam(exam);
+    setAuditLogs([]);
+    setError("");
+    try {
+      const { data } = await api.get<Page<AuditLog>>(`/v1/exams/${exam.id}/audit-logs`, {
+        params: { page: 0, size: 50 },
+      });
+      setAuditLogs(data.content);
+    } catch (reason) {
+      setError(messageFrom(reason, "Audit history could not be loaded."));
+    }
+  };
+
+  const signOut = async () => {
+    await logoutOnServer();
+    logout();
+    navigate("/login", { replace: true });
+  };
+
+  const updateForm = <K extends keyof ExamForm>(key: K, value: ExamForm[K]) =>
+    setForm((current) => ({ ...current, [key]: value }));
+
+  return (
+    <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
+      <Box component="header" sx={{
+        position: "sticky", top: 0, zIndex: 1100, borderBottom: 1, borderColor: "rgba(255,255,255,.12)",
+        bgcolor: "primary.dark", color: "common.white",
+        boxShadow: "0 4px 18px rgba(23,54,83,.18)",
+      }}>
+        <Container sx={{ py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
+          <Button color="inherit" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            sx={{ flexGrow: 1, justifyContent: "flex-start", textTransform: "none", p: 0 }}>
+            <Stack direction="row" spacing={1.25} sx={{ alignItems: "center" }}>
+              <Box sx={{
+                width: 34, height: 34, borderRadius: 2, display: "grid", placeItems: "center",
+                bgcolor: "secondary.main", color: "white", fontWeight: 800, fontSize: 16,
+              }}>E</Box>
+              <Box component="span" sx={{ fontSize: "1.1rem", fontWeight: 700, lineHeight: 1.6 }}>
+                Examination Management
+              </Box>
+            </Stack>
+          </Button>
+          <Chip size="small" variant="outlined" label={role ?? "User"} sx={{
+            color: "white", borderColor: "rgba(255,255,255,.28)",
+            bgcolor: "rgba(255,255,255,.08)",
+          }} />
+          <Tooltip title="Sign out of Examination Management">
+            <Button onClick={() => void signOut()} color="inherit"
+              sx={{ "&:hover": { bgcolor: "rgba(255,255,255,.1)" } }}>Log out</Button>
+          </Tooltip>
+        </Container>
+      </Box>
+      <Container maxWidth="lg" sx={{ py: 4, flexGrow: 1 }}>
+        <Stack spacing={3}>
+          <Box sx={{
+            position: "relative", overflow: "hidden", p: { xs: 2.5, sm: 3.5 },
+            borderRadius: 4, color: "primary.dark",
+            background: "linear-gradient(112deg, #E6F0F9 0%, #F2F7FC 58%, #E6F4F1 100%)",
+            border: "1px solid #D9E6F1",
+            "&::after": {
+              content: '""', position: "absolute", width: 260, height: 260, borderRadius: "50%",
+              right: { xs: -140, sm: 100 }, top: -160,
+              bgcolor: "rgba(15,118,110,.07)", pointerEvents: "none",
+            },
+          }}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}
+              sx={{ position: "relative", zIndex: 1, alignItems: { sm: "center" } }}>
+              <Box sx={{ flexGrow: 1 }}>
+                <Chip size="small" label="ASSESSMENT WORKSPACE" sx={{
+                  mb: 1, bgcolor: "rgba(35,74,114,.09)", color: "primary.dark",
+                  fontWeight: 750, letterSpacing: ".07em", fontSize: 10,
+                }} />
+                <Typography variant="h4" component="h1">Examinations</Typography>
+                <Typography color="text.secondary" sx={{ mt: 0.5, maxWidth: 520 }}>
+                  Build, review and publish secure assessments—all from one workspace.
+                </Typography>
+              </Box>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                <Tooltip title="Create and organize reusable examination categories">
+                  <Button variant="outlined" onClick={() => {
+                    setEditingCategoryId("");
+                    setCategoryForm({ code: "", name: "", description: "" });
+                    setCategoryOpen(true);
+                  }}>Manage categories</Button>
+                </Tooltip>
+                <Tooltip title="Start a new examination draft">
+                  <Button variant="contained" color="secondary" onClick={startCreate}>+ Create examination</Button>
+                </Tooltip>
+              </Stack>
+            </Stack>
+          </Box>
+
+          {error && <Alert severity="error">{error}</Alert>}
+          {success && <Alert severity="success">{success}</Alert>}
+
+          <Box id="exam-setup-guide" sx={{
+            p: { xs: 2, sm: 2.5 }, border: 1, borderColor: "divider",
+            borderRadius: 3, bgcolor: "background.paper", boxShadow: "0 4px 16px rgba(30,41,59,.035)",
+          }}>
+            <Stack spacing={1.5}>
+              <Box>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Box sx={{
+                    width: 30, height: 30, borderRadius: 2, display: "grid", placeItems: "center",
+                    bgcolor: "secondary.light", color: "secondary.dark", fontWeight: 800,
+                  }}>✦</Box>
+                  <Typography variant="h6">Create an examination in 6 steps</Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary">
+                  Start with a draft, then complete each setup area before sending it for review.
+                </Typography>
+              </Box>
+              <Stepper alternativeLabel activeStep={-1} sx={{
+                overflowX: "auto", px: { xs: 0, sm: 1 },
+                "& .MuiStepLabel-label": { typography: "caption", mt: 0.5 },
+                "& .MuiStepIcon-root": { color: "#B8C9D9" },
+                "& .MuiStepIcon-root.Mui-active, & .MuiStepIcon-root.Mui-completed": { color: "secondary.main" },
+                "& .MuiStepConnector-line": { borderColor: "#DCE5EE" },
+              }}>
+                {EXAM_SETUP_STEPS.map((step, index) => (
+                  <Step key={step}>
+                    <Tooltip title={[
+                      "Enter the exam name, code, category, duration and passing marks.",
+                      "Break the exam into ordered sections such as topics or subjects.",
+                      "Choose published questions from the Question Bank and set marks.",
+                      "Configure attempts, navigation, proctoring and result visibility.",
+                      "Set the date, time zone and late-entry policy.",
+                      "Submit for approval. An administrator can then publish the exam.",
+                    ][index]}>
+                      <StepLabel>{step}</StepLabel>
+                    </Tooltip>
+                  </Step>
+                ))}
+              </Stepper>
+            </Stack>
+          </Box>
+
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+            {[
+              { label: "Visible exams", value: exams.length, status: "ALL" },
+              { label: "Drafts on page", value: exams.filter((exam) => exam.status === "DRAFT").length, status: "DRAFT" },
+              { label: "Published on page", value: exams.filter((exam) => exam.status === "PUBLISHED").length, status: "PUBLISHED" },
+            ].map((item) => (
+              <Button key={item.status} variant="outlined" color="inherit"
+                onClick={() => { setPage(0); setStatusFilter(item.status); }}
+                aria-label={`Show ${item.label.toLowerCase()}: ${item.value}`}
+                sx={{
+                  justifyContent: "space-between", flex: 1, px: 2, py: 1.5,
+                  borderColor: statusFilter === item.status ? "primary.light" : "divider",
+                  bgcolor: statusFilter === item.status ? "#EDF4FA" : "background.paper",
+                  boxShadow: "0 3px 12px rgba(30,41,59,.035)",
+                  "&:hover": { borderColor: "secondary.main", bgcolor: "#F0F8F6", transform: "translateY(-1px)" },
+                  transition: "all .18s ease",
+                }}>
+                <Typography variant="body2" color="text.secondary">{item.label}</Typography>
+                <Typography variant="h6" color="text.primary">{item.value}</Typography>
+              </Button>
+            ))}
+          </Stack>
+
+          <Stack direction={{ xs: "column", lg: "row" }} spacing={1.5}>
+            <TextField
+              label="Search by name or code"
+              size="small"
+              value={search}
+              onChange={(event) => { setPage(0); setSearch(event.target.value); }}
+              fullWidth
+            />
+            <FormControl size="small" sx={{ minWidth: 200 }}>
+              <InputLabel id="admin-exam-status-label">Status</InputLabel>
+              <Select
+                labelId="admin-exam-status-label"
+                label="Status"
+                value={statusFilter}
+                onChange={(event) => { setPage(0); setStatusFilter(event.target.value); }}
+              >
+                <MenuItem value="ALL">All statuses</MenuItem>
+                {EXAM_STATUSES.map((status) => <MenuItem key={status} value={status}>{status.replaceAll("_", " ")}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel id="exam-type-filter">Type</InputLabel>
+              <Select labelId="exam-type-filter" label="Type" value={typeFilter}
+                onChange={(event) => { setPage(0); setTypeFilter(event.target.value); }}>
+                <MenuItem value="ALL">All types</MenuItem>
+                {["OBJECTIVE", "DESCRIPTIVE", "MIXED", "CODING"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 140 }}>
+              <InputLabel id="exam-mode-filter">Mode</InputLabel>
+              <Select labelId="exam-mode-filter" label="Mode" value={modeFilter}
+                onChange={(event) => { setPage(0); setModeFilter(event.target.value); }}>
+                <MenuItem value="ALL">All modes</MenuItem>
+                {["ONLINE", "OFFLINE", "HYBRID"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 190 }}>
+              <InputLabel id="exam-category-filter">Category</InputLabel>
+              <Select labelId="exam-category-filter" label="Category" value={categoryFilter}
+                onChange={(event) => { setPage(0); setCategoryFilter(event.target.value); }}>
+                <MenuItem value="ALL">All categories</MenuItem>
+                {categories.map((category) => <MenuItem key={category.id} value={category.id}>{category.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            <Tooltip title="Reload examinations and categories">
+              <span>
+                <Button onClick={() => { setError(""); setLoading(true); void loadData(); }} disabled={loading}>
+                  Refresh
+                </Button>
+              </span>
+            </Tooltip>
+          </Stack>
+
+          {loading ? (
+            <Box role="status" sx={{ py: 5, display: "flex", justifyContent: "center" }}>
+              <CircularProgress />
+            </Box>
+          ) : visibleExams.length === 0 ? (
+            <Alert severity="info">No examinations match this view. Create an examination to get started.</Alert>
+          ) : (
+            <Stack spacing={1.5}>
+              {visibleExams.map((exam) => (
+                <Box key={exam.id} sx={{
+                  position: "relative", overflow: "hidden", border: 1, borderColor: "divider",
+                  borderRadius: 3, p: 2.25, bgcolor: "background.paper",
+                  boxShadow: "0 3px 12px rgba(30,41,59,.035)",
+                  transition: "all .18s ease",
+                  "&::before": {
+                    content: '""', position: "absolute", inset: "0 auto 0 0", width: 4,
+                    bgcolor: exam.status === "PUBLISHED" ? "success.main"
+                      : exam.status === "DRAFT" ? "primary.light"
+                        : exam.status === "CANCELLED" ? "error.main" : "secondary.main",
+                  },
+                  "&:hover": { boxShadow: "0 10px 24px rgba(30,41,59,.09)", transform: "translateY(-2px)" },
+                }}>
+                  <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ alignItems: { md: "center" } }}>
+                    <Box sx={{ flexGrow: 1, minWidth: 200 }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                        <Typography variant="h6">{exam.name}</Typography>
+                        <Chip size="small" color={exam.status === "PUBLISHED" ? "success"
+                          : exam.status === "DRAFT" ? "default"
+                            : exam.status === "CANCELLED" ? "error" : "primary"}
+                          label={exam.status.replaceAll("_", " ")}
+                          sx={{ fontWeight: 700, letterSpacing: ".02em" }} />
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        {exam.code} · {exam.type} · {exam.mode} · {exam.durationMinutes} min · Pass: {exam.passingMarks}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", justifyContent: { md: "flex-end" } }}>
+                      {exam.status === "DRAFT" && (
+                        <>
+                            <Tooltip title="Step 1: edit exam details">
+                              <Button size="small" onClick={() => startEdit(exam)}>Edit details</Button>
+                            </Tooltip>
+                            <Tooltip title="Step 2: add and order exam sections">
+                              <Button size="small" onClick={() => void openSections(exam)}>Sections</Button>
+                            </Tooltip>
+                            <Tooltip title="Step 3: select published questions and build the paper">
+                              <Button size="small" onClick={() => void openPaper(exam)}>Question paper</Button>
+                            </Tooltip>
+                            <Tooltip title="Step 4: configure attempts, proctoring and candidate experience">
+                              <Button size="small" onClick={() => void openSettings(exam)}>Settings</Button>
+                            </Tooltip>
+                            <Tooltip title="Step 5: set when candidates can take the exam">
+                              <Button size="small" onClick={() => void openSchedules(exam)}>Schedule</Button>
+                            </Tooltip>
+                            <Tooltip title="Step 6: send this draft for administrator review">
+                              <Button size="small" variant="contained"
+                                onClick={() => void performAction(exam, "submit-review")}>Submit for review</Button>
+                            </Tooltip>
+                            {isAdmin && (
+                              <Tooltip title="Permanently delete this draft">
+                                <Button size="small" color="error" onClick={() =>
+                                  void performAction(exam, "delete", `Delete draft "${exam.name}"?`)
+                                }>Delete</Button>
+                              </Tooltip>
+                            )}
+                            <Tooltip title="View examination change history">
+                              <Button size="small" onClick={() => void openAudit(exam)}>Audit</Button>
+                            </Tooltip>
+                        </>
+                      )}
+                        {exam.status === "READY_FOR_REVIEW" && isAdmin && (
+                          <Tooltip title="Approve this examination so it can be published">
+                            <Button size="small" variant="contained" onClick={() => void performAction(exam, "approve")}>
+                              Approve
+                            </Button>
+                          </Tooltip>
+                      )}
+                        {exam.status === "APPROVED" && (
+                          <Tooltip title="Review or update the exam schedule">
+                            <Button size="small" onClick={() => void openSchedules(exam)}>Schedules</Button>
+                          </Tooltip>
+                        )}
+                        {exam.status === "PUBLISHED" && isAdmin && (
+                          <>
+                            <Tooltip title="Stop accepting attempts and close this examination">
+                              <Button size="small" color="warning" onClick={() =>
+                                void performAction(exam, "close", `Close "${exam.name}"?`)
+                              }>Close</Button>
+                            </Tooltip>
+                            <Tooltip title="Cancel this published examination">
+                              <Button size="small" color="error" onClick={() =>
+                                void performAction(exam, "cancel", `Cancel "${exam.name}"?`)
+                              }>Cancel</Button>
+                            </Tooltip>
+                          </>
+                        )}
+                        {exam.status === "APPROVED" && (
+                          isAdmin && <Tooltip title="Validate the exam and make it available to assigned candidates">
+                            <Button size="small" variant="contained"
+                              onClick={() => void performAction(exam, "publish",
+                                `Publish "${exam.name}"? The paper will be validated before publishing.`)}>
+                              Publish exam
+                            </Button>
+                          </Tooltip>
+                        )}
+                      </Stack>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          )}
+          {totalPages > 1 && (
+            <Pagination count={totalPages} page={page + 1}
+              onChange={(_, selectedPage) => setPage(selectedPage - 1)} color="primary" />
+          )}
+        </Stack>
+      </Container>
+
+      <Box component="footer" sx={{
+        borderTop: 1, borderColor: "rgba(255,255,255,.14)", bgcolor: "primary.dark", color: "white",
+      }}>
+        <Container maxWidth="lg" sx={{
+          py: 2, display: "flex", alignItems: "center", justifyContent: "space-between",
+          gap: 1, flexWrap: "wrap",
+        }}>
+          <Typography variant="body2" sx={{ color: "rgba(255,255,255,.72)" }}>
+            Examination Management · Build, review and publish assessments
+          </Typography>
+          <Stack direction="row" spacing={1}>
+            <Button size="small" color="inherit" onClick={() =>
+              document.getElementById("exam-setup-guide")?.scrollIntoView({ behavior: "smooth" })
+            }>View setup steps</Button>
+            <Button size="small" color="inherit" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+              Back to top
+            </Button>
+          </Stack>
+        </Container>
+      </Box>
+
+      <Dialog open={formOpen} onClose={() => setFormOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>{editing ? "Edit draft examination" : "Create examination"}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField required label="Exam code" value={form.code} onChange={(event) => updateForm("code", event.target.value)} />
+            <TextField required label="Exam name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} />
+            <TextField label="Description" multiline minRows={2} value={form.description} onChange={(event) => updateForm("description", event.target.value)} />
+            <FormControl required fullWidth>
+              <InputLabel id="exam-category-label">Category</InputLabel>
+              <Select
+                labelId="exam-category-label"
+                label="Category"
+                value={form.categoryId}
+                onChange={(event) => updateForm("categoryId", event.target.value)}
+              >
+                {categories.map((category) => <MenuItem key={category.id} value={category.id}>{category.name}</MenuItem>)}
+              </Select>
+            </FormControl>
+            {categories.length === 0 && (
+              <Alert severity="warning">Create an examination category before creating an exam.</Alert>
+            )}
+            <Stack direction="row" spacing={2}>
+              <FormControl fullWidth>
+                <InputLabel id="exam-type-label">Type</InputLabel>
+                <Select labelId="exam-type-label" label="Type" value={form.type}
+                  onChange={(event) => updateForm("type", event.target.value as Exam["type"])}>
+                  {["OBJECTIVE", "DESCRIPTIVE", "MIXED", "CODING"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+                </Select>
+              </FormControl>
+              <FormControl fullWidth>
+                <InputLabel id="exam-mode-label">Mode</InputLabel>
+                <Select labelId="exam-mode-label" label="Mode" value={form.mode}
+                  onChange={(event) => updateForm("mode", event.target.value as Exam["mode"])}>
+                  {["ONLINE", "OFFLINE", "HYBRID"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </Stack>
+            <Stack direction="row" spacing={2}>
+              <TextField required type="number" label="Duration (minutes)" value={form.durationMinutes}
+                onChange={(event) => updateForm("durationMinutes", Number(event.target.value))}
+                slotProps={{ htmlInput: { min: 1 } }} fullWidth />
+              <TextField required type="number" label="Passing marks" value={form.passingMarks}
+                onChange={(event) => updateForm("passingMarks", Number(event.target.value))}
+                slotProps={{ htmlInput: { min: 0, step: 0.01 } }} fullWidth />
+            </Stack>
+            <TextField type="number" label="Passing percentage (optional)" value={form.passingPercentage}
+              onChange={(event) => updateForm("passingPercentage", event.target.value)}
+              slotProps={{ htmlInput: { min: 0, max: 100, step: 0.01 } }} />
+            <TextField label="Instructions" multiline minRows={3} value={form.instructions}
+              onChange={(event) => updateForm("instructions", event.target.value)} />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setFormOpen(false)}>Cancel</Button>
+          <Button variant="contained" onClick={() => void saveExam()}
+            disabled={saving || !form.code.trim() || !form.name.trim() || !form.categoryId
+              || form.durationMinutes < 1 || form.passingMarks < 0}>
+            {saving ? <CircularProgress size={20} /> : editing ? "Save changes" : "Create draft"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={categoryOpen} onClose={() => setCategoryOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Examination categories</DialogTitle>
+        <DialogContent>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          <Stack spacing={1} sx={{ mb: 3, mt: 1 }}>
+            {categories.map((category) => (
+              <Stack key={category.id} direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Typography variant="body2" sx={{ flexGrow: 1 }}>{category.code} — {category.name}</Typography>
+                {canCreateCategory && <>
+                  <Button size="small" onClick={() => {
+                    setEditingCategoryId(category.id);
+                    setCategoryForm({ code: category.code, name: category.name, description: category.description ?? "" });
+                  }}>Edit</Button>
+                  <Button size="small" color="error" onClick={() => void deactivateCategory(category)}>Deactivate</Button>
+                </>}
+              </Stack>
+            ))}
+            {categories.length === 0 && <Typography color="text.secondary">No categories created.</Typography>}
+          </Stack>
+          {!canCreateCategory ? (
+            <Alert severity="info">Only administrators can add categories.</Alert>
+          ) : (
+            <Stack spacing={2}>
+              <Typography variant="subtitle1">{editingCategoryId ? "Edit category" : "Add a category"}</Typography>
+              <TextField required label="Code" value={categoryForm.code}
+                onChange={(event) => setCategoryForm({ ...categoryForm, code: event.target.value })} />
+              <TextField required label="Name" value={categoryForm.name}
+                onChange={(event) => setCategoryForm({ ...categoryForm, name: event.target.value })} />
+              <TextField label="Description" value={categoryForm.description}
+                onChange={(event) => setCategoryForm({ ...categoryForm, description: event.target.value })} />
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCategoryOpen(false)}>Close</Button>
+          {canCreateCategory && (
+            <Button variant="contained" onClick={() => void createCategory()}
+              disabled={saving || !categoryForm.code.trim() || !categoryForm.name.trim()}>
+            {editingCategoryId ? "Save category" : "Create category"}
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!sectionExam} onClose={() => setSectionExam(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Sections — {sectionExam?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            {error && <Alert severity="error">{error}</Alert>}
+            {sections.map((section) => (
+              <Box key={section.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Box sx={{ flexGrow: 1 }}>
+                    <Typography>{section.sequence}. {section.name}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {section.questionCount} questions · {section.totalMarks} marks
+                      {section.durationMinutes ? ` · ${section.durationMinutes} min` : ""}
+                      {section.negativeMarking ? " · Negative marking" : ""}
+                    </Typography>
+                    {section.description && (
+                      <Typography variant="body2" color="text.secondary">{section.description}</Typography>
+                    )}
+                  </Box>
+                  <Tooltip title="Move this section earlier">
+                    <span><Button size="small" onClick={() => void moveSection(section, -1)}
+                      aria-label="Move section up">↑</Button></span>
+                  </Tooltip>
+                  <Tooltip title="Move this section later">
+                    <span><Button size="small" onClick={() => void moveSection(section, 1)}
+                      aria-label="Move section down">↓</Button></span>
+                  </Tooltip>
+                  <Tooltip title="Edit the section name, order or options">
+                    <Button size="small" onClick={() => editSection(section)}>Edit</Button>
+                  </Tooltip>
+                  <Tooltip title="Delete this section">
+                    <Button size="small" color="error" onClick={() => void deleteSection(section)}>Delete</Button>
+                  </Tooltip>
+                </Stack>
+              </Box>
+            ))}
+            {sections.length === 0 && <Typography color="text.secondary">Add at least one section before building the paper.</Typography>}
+            <Divider />
+            <Typography variant="subtitle1">{editingSectionId ? "Edit section" : "Add a section"}</Typography>
+            <TextField required label="Section name" value={sectionName}
+              onChange={(event) => setSectionName(event.target.value)} />
+            <TextField label="Description" value={sectionDescription}
+              onChange={(event) => setSectionDescription(event.target.value)} />
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+              <TextField required type="number" label="Sequence" value={sectionSequence}
+                onChange={(event) => setSectionSequence(Number(event.target.value))}
+                slotProps={{ htmlInput: { min: 1, step: 1 } }} />
+              <TextField type="number" label="Duration (minutes)" value={sectionDuration}
+                onChange={(event) => setSectionDuration(event.target.value)}
+                slotProps={{ htmlInput: { min: 1, step: 1 } }} />
+            </Stack>
+            <FormControlLabel control={<Checkbox checked={sectionNegativeMarking}
+              onChange={(event) => setSectionNegativeMarking(event.target.checked)} />}
+              label="Apply negative marking in this section" />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSectionExam(null)}>Close</Button>
+          <Button variant="contained" onClick={() => void saveSection()}
+            disabled={saving || !sectionName.trim() || sectionSequence < 1
+              || (sectionDuration !== "" && Number(sectionDuration) < 1)}>
+            {saving ? <CircularProgress size={20} /> : editingSectionId ? "Save section" : "Add section"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!paperExam} onClose={() => setPaperExam(null)} fullWidth maxWidth="md">
+        <DialogTitle>Question paper — {paperExam?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            {error && <Alert severity="error">{error}</Alert>}
+            {paperSections.length === 0 ? (
+              <Alert severity="warning">Create at least one section before creating a question paper.</Alert>
+            ) : (
+              <>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: "center" }}>
+                  {paperSnapshots.length > 0 && (
+                    <FormControl fullWidth>
+                      <InputLabel id="paper-version-label">Paper version</InputLabel>
+                      <Select labelId="paper-version-label" label="Paper version"
+                        value={paperSnapshot?.id ?? ""}
+                        onChange={(event) => void selectPaperSnapshot(event.target.value)}>
+                        {paperSnapshots.map((snapshot) => (
+                          <MenuItem key={snapshot.id} value={snapshot.id}>
+                            v{snapshot.version} · {snapshot.status}
+                            {snapshot.publishedAt ? ` · ${new Date(snapshot.publishedAt).toLocaleDateString()}` : ""}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                  )}
+                  <Button variant="outlined" onClick={() => void createPaperSnapshot()} disabled={saving}>
+                    {paperSnapshot ? "Create new version" : "Start paper draft"}
+                  </Button>
+                </Stack>
+                {paperSnapshot && (
+                  <Alert severity={paperSnapshot.status === "DRAFT" ? "info" : "success"}>
+                    Paper v{paperSnapshot.version} · {paperSnapshot.status}
+                    {paperSnapshot.status !== "DRAFT" && " · Published snapshots are immutable."}
+                    {paperSnapshot.status !== "DRAFT" && paperSnapshot.contentHash
+                      ? ` Content hash: ${paperSnapshot.contentHash}` : ""}
+                  </Alert>
+                )}
+                {paperValidation && (
+                  <Alert severity={paperValidation.valid ? "success" : "warning"}>
+                    {paperValidation.valid
+                      ? "Question paper validation passed. Publication also requires the exam to be approved and scheduled."
+                      : (
+                        <>
+                          <Typography variant="subtitle2">The question paper needs attention:</Typography>
+                          {paperValidation.errors.map((validationError) => (
+                            <Typography key={validationError} variant="body2">• {validationError}</Typography>
+                          ))}
+                        </>
+                      )}
+                  </Alert>
+                )}
+                {!paperSnapshot && (
+                  <Alert severity="info">Create a version to start adding questions.</Alert>
+                )}
+                {paperSnapshot && (
+                  <>
+                <FormControl fullWidth>
+                  <InputLabel id="paper-section-label">Section</InputLabel>
+                  <Select labelId="paper-section-label" label="Section" value={paperSectionId}
+                    onChange={(event) => setPaperSectionId(event.target.value)}>
+                    {paperSections.map((section) => (
+                      <MenuItem key={section.id} value={section.id}>{section.sequence}. {section.name}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <Divider />
+                <Typography variant="subtitle1">Question Bank selection</Typography>
+                <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
+                  <FormControl fullWidth>
+                    <InputLabel id="question-difficulty-label">Difficulty</InputLabel>
+                    <Select labelId="question-difficulty-label" label="Difficulty" value={questionDifficulty}
+                      onChange={(event) => setQuestionDifficulty(event.target.value)}>
+                      <MenuItem value="">Any difficulty</MenuItem>
+                      {["EASY", "MEDIUM", "HARD"].map((item) =>
+                        <MenuItem key={item} value={item}>{item}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <TextField label="Question category UUID" value={questionCategoryId}
+                    onChange={(event) => setQuestionCategoryId(event.target.value)}
+                    helperText="Optional Question Bank category filter" fullWidth />
+                  <TextField label="Question type" value={questionType}
+                    onChange={(event) => setQuestionType(event.target.value)} fullWidth />
+                </Stack>
+                <Button variant="outlined" onClick={() => void searchQuestionBank()} disabled={saving}>
+                  Search Question Bank
+                </Button>
+                {bankQuestions.length > 0 && (
+                  <Stack spacing={1}>
+                    <Typography variant="body2" color="text.secondary">
+                      {bankQuestions.length} published version(s) found. Select one manually or auto-select a filtered set.
+                    </Typography>
+                    {bankQuestions.slice(0, 10).map((question) => (
+                      <Box key={question.questionVersionId}
+                        sx={{ p: 1.25, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                          <Typography variant="body2" sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
+                            {question.questionVersionId} · {question.difficulty ?? "Unrated"}
+                            {question.questionType ? ` · ${question.questionType}` : ""}
+                          </Typography>
+                          <Button size="small" onClick={() => {
+                            setQuestionVersionId(question.questionVersionId);
+                            setQuestionDifficulty(question.difficulty ?? "");
+                            setQuestionType(question.questionType ?? "");
+                          }}>Use manually</Button>
+                        </Stack>
+                      </Box>
+                    ))}
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: "center" }}>
+                      <TextField type="number" label="Questions to select" value={questionCount}
+                        onChange={(event) => setQuestionCount(Number(event.target.value))}
+                        slotProps={{ htmlInput: { min: 1, max: 100 } }} />
+                      <Button variant="contained" onClick={() => void autoSelectQuestions()}
+                        disabled={saving || questionCount < 1 || questionCount > 100}>
+                        Auto-select {questionCount} questions
+                      </Button>
+                    </Stack>
+                  </Stack>
+                )}
+                <TextField label="Question version ID" value={questionVersionId}
+                  onChange={(event) => setQuestionVersionId(event.target.value)}
+                  helperText="Use a Question Bank search result or paste a published version UUID." />
+                <TextField type="number" label="Marks" value={questionMarks}
+                  onChange={(event) => setQuestionMarks(Number(event.target.value))}
+                  slotProps={{ htmlInput: { min: 0.01, step: 0.01 } }} />
+                <TextField type="number" label="Negative marks" value={questionNegativeMarks}
+                  onChange={(event) => setQuestionNegativeMarks(Number(event.target.value))}
+                  slotProps={{ htmlInput: { min: 0, step: 0.01 } }} />
+                <Button variant="outlined" onClick={() => void addPaperItem()}
+                  disabled={saving || paperSnapshot.status !== "DRAFT"
+                    || !questionVersionId.trim() || questionMarks <= 0 || questionNegativeMarks < 0}>
+                  {saving ? <CircularProgress size={20} /> : "Add question"}
+                </Button>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                  <Typography variant="subtitle1" sx={{ flexGrow: 1 }}>
+                    Paper preview ({paperItems.length} questions ·{" "}
+                    {paperItems.reduce((total, item) => total + Number(item.marks), 0)} marks)
+                  </Typography>
+                  <Button variant="outlined" onClick={() => void validatePaper()}
+                    disabled={saving || paperSnapshot.status !== "DRAFT"}>
+                    Validate paper
+                  </Button>
+                  <Button onClick={() => void refreshPaperPreview()} disabled={saving}>
+                    Refresh preview
+                  </Button>
+                </Stack>
+                {paperSections.map((section) => {
+                  const sectionItems = paperItems
+                    .filter((item) => item.sectionId === section.id)
+                    .sort((a, b) => a.sequence - b.sequence);
+                  const sectionMarks = sectionItems
+                    .reduce((total, item) => total + Number(item.marks), 0);
+                  return (
+                    <Box key={section.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5 }}>
+                      <Typography variant="subtitle2">
+                        {section.sequence}. {section.name} · {sectionItems.length} questions · {sectionMarks} marks
+                        {section.negativeMarking ? " · Negative marking" : ""}
+                      </Typography>
+                      <Stack spacing={1} sx={{ mt: 1 }}>
+                        {sectionItems.map((item) => (
+                          <Box key={item.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                              <Typography variant="body2" sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
+                                {item.sequence}. {item.questionVersionId} · {item.marks} marks
+                                {Number(item.negativeMarks) > 0 ? ` · −${item.negativeMarks} negative` : ""}
+                                {item.difficulty ? ` · ${item.difficulty}` : ""}
+                                {item.questionType ? ` · ${item.questionType}` : ""}
+                              </Typography>
+                              {paperSnapshot.status === "DRAFT" && (
+                                <Button size="small" color="error" onClick={() => void removePaperItem(item)}>
+                                  Remove
+                                </Button>
+                              )}
+                            </Stack>
+                          </Box>
+                        ))}
+                        {sectionItems.length === 0 && (
+                          <Typography variant="body2" color="text.secondary">No questions assigned.</Typography>
+                        )}
+                      </Stack>
+                  </Box>
+                  );
+                })}
+                  </>
+                )}
+              </>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPaperExam(null)}>Close</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!scheduleExam} onClose={() => setScheduleExam(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Schedules — {scheduleExam?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            {error && <Alert severity="error">{error}</Alert>}
+            {schedules.map((schedule) => (
+              <Box key={schedule.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
+                <Typography>{new Date(schedule.startTime).toLocaleString()} – {new Date(schedule.endTime).toLocaleString()}</Typography>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Chip size="small" label={schedule.status} />
+                  <Typography variant="caption">{schedule.timeZone}{schedule.lateEntryAllowed ? " · late entry allowed" : ""}</Typography>
+                  {schedule.status === "SCHEDULED" && (
+                    <Button size="small" color="error" onClick={() => void cancelSchedule(schedule)}>Cancel schedule</Button>
+                  )}
+                </Stack>
+              </Box>
+            ))}
+            <Typography variant="subtitle1">Add a schedule</Typography>
+            <TextField type="datetime-local" label="Start time" value={scheduleStart}
+              onChange={(event) => setScheduleStart(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+            <TextField type="datetime-local" label="End time" value={scheduleEnd}
+              onChange={(event) => setScheduleEnd(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+            <FormControl>
+              <InputLabel id="late-entry-label">Late entry</InputLabel>
+              <Select labelId="late-entry-label" label="Late entry" value={lateEntryAllowed ? "yes" : "no"}
+                onChange={(event) => setLateEntryAllowed(event.target.value === "yes")}>
+                <MenuItem value="no">Not allowed</MenuItem>
+                <MenuItem value="yes">Allowed</MenuItem>
+              </Select>
+            </FormControl>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setScheduleExam(null)}>Close</Button>
+          <Button variant="contained" onClick={() => void createSchedule()}
+            disabled={saving || !scheduleStart || !scheduleEnd || new Date(scheduleStart) >= new Date(scheduleEnd)}>
+            {saving ? <CircularProgress size={20} /> : "Add schedule"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!settingsExam} onClose={() => setSettingsExam(null)} fullWidth maxWidth="md">
+        <DialogTitle>Configuration — {settingsExam?.name}</DialogTitle>
+        <DialogContent>
+          {!settingsForm ? (
+            <Box role="status" sx={{ py: 4, display: "flex", justifyContent: "center" }}>
+              <CircularProgress />
+            </Box>
+          ) : (
+            <Stack spacing={2} sx={{ mt: 1 }}>
+              {settingsExam?.status !== "DRAFT" && (
+                <Alert severity="info">
+                  Settings are read-only after draft. Use an approved revision workflow before changing an approved or published examination.
+                </Alert>
+              )}
+              <Typography variant="subtitle2" color="text.secondary">Question behavior</Typography>
+              {([
+                ["shuffleQuestions", "Randomize question order"],
+                ["shuffleOptions", "Randomize multiple-choice options"],
+                ["negativeMarking", "Enable negative marking"],
+                ["allowBackNavigation", "Allow backward navigation"],
+                ["allowMarkForReview", "Allow marking questions for review"],
+                ["autoSubmit", "Automatically submit when time expires"],
+              ] as const).map(([field, label]) => (
+                <FormControlLabel key={field} label={label} disabled={settingsExam?.status !== "DRAFT"}
+                  control={<Checkbox checked={settingsForm[field]} disabled={settingsExam?.status !== "DRAFT"}
+                    onChange={(event) => setSettingsForm({ ...settingsForm, [field]: event.target.checked })} />} />
+              ))}
+              <TextField type="number" label="Maximum attempts" value={settingsForm.maxAttempts}
+                disabled={settingsExam?.status !== "DRAFT"}
+                onChange={(event) => setSettingsForm({ ...settingsForm, maxAttempts: Number(event.target.value) })}
+                slotProps={{ htmlInput: { min: 1, step: 1 } }} />
+              <Divider />
+              <Typography variant="subtitle2" color="text.secondary">Proctoring and recovery</Typography>
+              {([
+                ["webcamRequired", "Require webcam monitoring"],
+                ["screenSharingRequired", "Require screen sharing"],
+                ["tabChangeMonitoring", "Monitor tab changes"],
+              ] as const).map(([field, label]) => (
+                <FormControlLabel key={field} label={label} disabled={settingsExam?.status !== "DRAFT"}
+                  control={<Checkbox checked={settingsForm[field]} disabled={settingsExam?.status !== "DRAFT"}
+                    onChange={(event) => setSettingsForm({ ...settingsForm, [field]: event.target.checked })} />} />
+              ))}
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <FormControl fullWidth>
+                  <InputLabel id="result-visibility-label">Result visibility</InputLabel>
+                  <Select labelId="result-visibility-label" label="Result visibility"
+                    disabled={settingsExam?.status !== "DRAFT"}
+                    value={settingsForm.resultVisibility}
+                    onChange={(event) => setSettingsForm({ ...settingsForm,
+                      resultVisibility: event.target.value as ExamSettings["resultVisibility"] })}>
+                    <MenuItem value="AFTER_SUBMISSION">After submission</MenuItem>
+                    <MenuItem value="AFTER_PUBLICATION">After result publication</MenuItem>
+                    <MenuItem value="ADMIN_ONLY">Administrators only</MenuItem>
+                  </Select>
+                </FormControl>
+                <FormControl fullWidth>
+                  <InputLabel id="late-entry-label">Late entry policy</InputLabel>
+                  <Select labelId="late-entry-label" label="Late entry policy" value={settingsForm.lateEntryPolicy}
+                    disabled={settingsExam?.status !== "DRAFT"}
+                    onChange={(event) => setSettingsForm({ ...settingsForm,
+                      lateEntryPolicy: event.target.value as ExamSettings["lateEntryPolicy"] })}>
+                    <MenuItem value="DENY">Deny</MenuItem>
+                    <MenuItem value="ALLOW">Allow</MenuItem>
+                    <MenuItem value="ALLOW_WITH_GRACE">Allow with grace period</MenuItem>
+                  </Select>
+                </FormControl>
+              </Stack>
+              {settingsForm.lateEntryPolicy === "ALLOW_WITH_GRACE" && (
+                <TextField type="number" label="Late entry grace (minutes)"
+                  value={settingsForm.lateEntryGraceMinutes}
+                  disabled={settingsExam?.status !== "DRAFT"}
+                  onChange={(event) => setSettingsForm({ ...settingsForm,
+                    lateEntryGraceMinutes: Number(event.target.value) })}
+                  slotProps={{ htmlInput: { min: 1 } }} />
+              )}
+              <FormControl fullWidth>
+                <InputLabel id="recovery-policy-label">Session recovery</InputLabel>
+                <Select labelId="recovery-policy-label" label="Session recovery"
+                  value={settingsForm.sessionRecoveryPolicy}
+                  disabled={settingsExam?.status !== "DRAFT"}
+                  onChange={(event) => setSettingsForm({ ...settingsForm,
+                    sessionRecoveryPolicy: event.target.value as ExamSettings["sessionRecoveryPolicy"] })}>
+                  <MenuItem value="RESUME">Resume saved session</MenuItem>
+                  <MenuItem value="RESTART">Restart attempt</MenuItem>
+                  <MenuItem value="DENY">Do not allow recovery</MenuItem>
+                </Select>
+              </FormControl>
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSettingsExam(null)}>Close</Button>
+          {settingsExam?.status === "DRAFT" && (
+            <Button variant="contained" onClick={() => void saveSettings()}
+              disabled={saving || !settingsForm}>
+              {saving ? <CircularProgress size={20} /> : "Validate and save"}
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!auditExam} onClose={() => setAuditExam(null)} fullWidth maxWidth="md">
+        <DialogTitle>Audit history — {auditExam?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ mt: 1 }}>
+            {auditLogs.length === 0 ? (
+              <Alert severity="info">No audit entries are available for this examination.</Alert>
+            ) : auditLogs.map((entry) => (
+              <Box key={entry.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5 }}>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                  <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>{entry.action.replaceAll("_", " ")}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {new Date(entry.createdAt).toLocaleString()}
+                  </Typography>
+                </Stack>
+                <Typography variant="caption" color="text.secondary">Actor {entry.performedBy}</Typography>
+                {Boolean(entry.oldValues || entry.newValues) && (
+                  <Typography component="pre" variant="caption" sx={{
+                    whiteSpace: "pre-wrap", overflowWrap: "anywhere", mb: 0,
+                  }}>
+                    {JSON.stringify({ before: entry.oldValues, after: entry.newValues }, null, 2)}
+                  </Typography>
+                )}
+              </Box>
+            ))}
+          </Stack>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setAuditExam(null)}>Close</Button></DialogActions>
+      </Dialog>
+    </Box>
+  );
+}

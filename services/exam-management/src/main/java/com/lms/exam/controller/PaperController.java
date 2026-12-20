@@ -3,8 +3,10 @@ package com.lms.exam.controller;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.api.mapper.PaperMapper;
 import com.lms.exam.api.request.PaperItemRequest;
+import com.lms.exam.api.request.AutoPaperSelectionRequest;
 import com.lms.exam.api.response.PaperItemResponse;
 import com.lms.exam.api.response.PaperSnapshotResponse;
+import com.lms.exam.api.response.PaperValidationResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.PaperService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+import com.lms.exam.domain.QuestionDifficulty;
+import com.lms.exam.service.QuestionBankQuestionProvider;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}")
@@ -46,6 +50,15 @@ public class PaperController {
         var snapshot = service.createDraft(actorContext.organisationId(authentication), examId,
                 actorContext.userId(authentication), isAdministrator(authentication));
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(snapshot));
+    }
+
+    @GetMapping("/paper/snapshots")
+    @Operation(summary = "List immutable and draft question paper versions")
+    public List<PaperSnapshotResponse> listSnapshots(
+            @PathVariable UUID examId, JwtAuthenticationToken authentication) {
+        return service.listSnapshots(actorContext.organisationId(authentication), examId,
+                        actorContext.userId(authentication), isAdministrator(authentication)).stream()
+                .map(mapper::toResponse).toList();
     }
 
     @PostMapping("/paper/snapshots/{snapshotId}/items")
@@ -73,6 +86,44 @@ public class PaperController {
             @PathVariable UUID examId, @PathVariable UUID snapshotId, JwtAuthenticationToken authentication) {
         return service.preview(actorContext.organisationId(authentication), examId, snapshotId,
                 actorContext.userId(authentication), isAdministrator(authentication))
+                .stream().map(mapper::toResponse).toList();
+    }
+
+    @PostMapping("/paper/snapshots/{snapshotId}/validate")
+    @Operation(summary = "Validate a draft paper without publishing it")
+    public PaperValidationResponse validateDraft(
+            @PathVariable UUID examId, @PathVariable UUID snapshotId,
+            JwtAuthenticationToken authentication) {
+        return service.validateDraft(actorContext.organisationId(authentication), examId, snapshotId,
+                actorContext.userId(authentication), isAdministrator(authentication));
+    }
+
+    @GetMapping("/paper/question-bank/search")
+    @Operation(summary = "Search published Question Bank versions for paper assignment")
+    public List<QuestionBankQuestionProvider.Question> searchQuestionBank(
+            @PathVariable UUID examId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) QuestionDifficulty difficulty,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) UUID categoryId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String questionType,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size,
+            JwtAuthenticationToken authentication) {
+        return service.searchQuestionBank(actorContext.organisationId(authentication), examId,
+                actorContext.userId(authentication), isAdministrator(authentication),
+                new QuestionBankQuestionProvider.Filter(difficulty, categoryId, questionType, size),
+                authentication.getToken().getTokenValue());
+    }
+
+    @PostMapping("/paper/snapshots/{snapshotId}/auto-select")
+    @Operation(summary = "Select filtered Question Bank questions into a draft paper")
+    public List<PaperItemResponse> autoSelect(
+            @PathVariable UUID examId, @PathVariable UUID snapshotId,
+            @Valid @RequestBody AutoPaperSelectionRequest request, JwtAuthenticationToken authentication) {
+        return service.autoSelect(actorContext.organisationId(authentication), examId, snapshotId,
+                        actorContext.userId(authentication), isAdministrator(authentication),
+                        new PaperService.AutoPaperSelectionCommand(request.sectionId(), request.questionCount(),
+                                request.difficulty(), request.questionCategoryId(), request.questionType(),
+                                request.marks(), request.negativeMarks()),
+                        authentication.getToken().getTokenValue())
                 .stream().map(mapper::toResponse).toList();
     }
 

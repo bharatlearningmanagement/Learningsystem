@@ -2,10 +2,11 @@ import { Route, Routes } from "react-router-dom";
 import LoginPage from "../modules/auth/LoginPage";
 import ProtectedRoute from "./ProtectedRoute";
 import RootRedirect from "./RootRedirect";
-import DashboardPlaceholder from "../modules/common/DashboardPlaceholder";
 import ForbiddenPage from "../modules/common/ForbiddenPage";
 import NotFoundPage from "../modules/common/NotFoundPage";
 import StudentShell from "../modules/student/StudentShell";
+import ExamAssignmentDashboard from "../modules/common/ExamAssignmentDashboard";
+import ExamManagementDashboard from "../modules/common/ExamManagementDashboard";
 
 export default function App() {
   return (
@@ -18,16 +19,16 @@ export default function App() {
         <Route path="/student/*" element={<StudentShell />} />
       </Route>
       <Route element={<ProtectedRoute allow={["DEPARTMENT"]} />}>
-        <Route path="/department/*" element={<DashboardPlaceholder title="Exam Department Dashboard" />} />
+       <Route path="/department/*" element={<ExamAssignmentDashboard />} />
       </Route>
       <Route element={<ProtectedRoute allow={["CONSULTANT"]} />}>
-        <Route path="/consultant/*" element={<DashboardPlaceholder title="Consultant Dashboard" />} />
+       <Route path="/consultant/*" element={<ExamAssignmentDashboard />} />
       </Route>
        <Route element={<ProtectedRoute allow={["TEAMLEADER"]} />}>
-        <Route path="/teamleader/*" element={<DashboardPlaceholder title="Team Leader Dashboard" />} />
+       <Route path="/teamleader/*" element={<ExamAssignmentDashboard />} />
       </Route>
-      <Route element={<ProtectedRoute allow={["ADMIN"]} />}>
-        <Route path="/admin/*" element={<DashboardPlaceholder title="Admin Dashboard" />} />
+      <Route element={<ProtectedRoute allow={["SUPER_ADMIN", "ADMIN", "EXAMINER", "PROCTOR"]} />}>
+        <Route path="/admin/*" element={<ExamManagementDashboard />} />
       </Route>
 
       <Route path="/forbidden" element={<ForbiddenPage />} />

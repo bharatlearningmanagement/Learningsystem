@@ -45,8 +45,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in your environment}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to the same value used by auth-service and api-gateway}
-      USER_SERVICE_BASE_URL: ${USER_SERVICE_BASE_URL:-}
+      USER_SERVICE_BASE_URL: ${USER_SERVICE_BASE_URL:-http://host.docker.internal:8081}
       QUESTION_BANK_BASE_URL: ${QUESTION_BANK_BASE_URL:-}
+      QUESTION_BANK_CANDIDATE_VIEW_PATH: ${QUESTION_BANK_CANDIDATE_VIEW_PATH:-/api/v1/question-versions/{questionVersionId}/candidate-view}
     ports:
       - "5050:5050"
 

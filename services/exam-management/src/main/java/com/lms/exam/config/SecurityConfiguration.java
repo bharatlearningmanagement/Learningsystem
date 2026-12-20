@@ -9,7 +9,11 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -42,14 +46,27 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(@Value("${app.jwt.secret}") String secret) {
+    JwtDecoder jwtDecoder(
+            @Value("${app.jwt.secret}") String secret,
+            @Value("${app.jwt.issuer:auth-service}") String issuer,
+            @Value("${app.jwt.audience:examination-service}") String audience) {
         byte[] key = secret.getBytes(StandardCharsets.UTF_8);
         if (key.length < 32) {
             throw new IllegalStateException("JWT_SECRET must be at least 32 characters");
         }
-        return NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+        OAuth2TokenValidator<Jwt> issuerValidator = JwtValidators.createDefaultWithIssuer(issuer);
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience)
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(
+                        new OAuth2Error("invalid_token", "Required JWT audience is missing", null));
+        decoder.setJwtValidator(jwt -> {
+            OAuth2TokenValidatorResult issuerResult = issuerValidator.validate(jwt);
+            return issuerResult.hasErrors() ? issuerResult : audienceValidator.validate(jwt);
+        });
+        return decoder;
     }
 
     Converter<Jwt, ? extends AbstractAuthenticationToken> jwtAuthenticationConverter() {
@@ -82,7 +99,8 @@ public class SecurityConfiguration {
         }
         for (Object role : roles) {
             if (role instanceof String name
-                    && List.of("SUPER_ADMIN", "ADMIN", "EXAMINER", "PROCTOR", "CANDIDATE", "STUDENT")
+                    && List.of("SUPER_ADMIN", "ADMIN", "EXAMINER", "PROCTOR", "CANDIDATE", "STUDENT",
+                            "DEPARTMENT", "CONSULTANT", "TEAMLEADER")
                             .contains(name)) {
                 if (name.equals("STUDENT")) name = "CANDIDATE";
                 authorities.add(new org.springframework.security.core.authority.SimpleGrantedAuthority(

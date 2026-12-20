@@ -53,4 +53,13 @@ public class ExamAuditLog {
 
     @PrePersist
     void onCreate() { createdAt = Instant.now(); }
+
+    public UUID getId() { return id; }
+    public UUID getExamId() { return examId; }
+    public String getAction() { return action; }
+    public UUID getPerformedBy() { return performedBy; }
+    public JsonNode getOldValues() { return oldValues; }
+    public JsonNode getNewValues() { return newValues; }
+    public UUID getCorrelationId() { return correlationId; }
+    public Instant getCreatedAt() { return createdAt; }
 }

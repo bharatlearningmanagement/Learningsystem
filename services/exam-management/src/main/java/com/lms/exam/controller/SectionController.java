@@ -46,20 +46,23 @@ public class SectionController {
             JwtAuthenticationToken authentication) {
         ExamSection section = service.create(actorContext.organisationId(authentication), examId,
                 actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request));
-        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(section));
+        return ResponseEntity.status(HttpStatus.CREATED).body(response(service.summary(
+                actorContext.organisationId(authentication), examId, section.getId(),
+                actorContext.userId(authentication), isAdministrator(authentication))));
     }
 
     @GetMapping
     @Operation(summary = "List examination sections in sequence order")
     public List<SectionResponse> list(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
-        return service.list(actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
-                isAdministrator(authentication)).stream().map(mapper::toResponse).toList();
+        return service.summaries(actorContext.organisationId(authentication), examId,
+                        actorContext.userId(authentication), isAdministrator(authentication)).stream()
+                .map(this::response).toList();
     }
 
     @GetMapping("/{sectionId}")
     public SectionResponse get(
             @PathVariable UUID examId, @PathVariable UUID sectionId, JwtAuthenticationToken authentication) {
-        return mapper.toResponse(service.get(actorContext.organisationId(authentication), examId, sectionId,
+        return response(service.summary(actorContext.organisationId(authentication), examId, sectionId,
                 actorContext.userId(authentication), isAdministrator(authentication)));
     }
 
@@ -68,8 +71,10 @@ public class SectionController {
     public SectionResponse update(
             @PathVariable UUID examId, @PathVariable UUID sectionId,
             @Valid @RequestBody SectionRequest request, JwtAuthenticationToken authentication) {
-        return mapper.toResponse(service.update(actorContext.organisationId(authentication), examId, sectionId,
-                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request)));
+        service.update(actorContext.organisationId(authentication), examId, sectionId,
+                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request));
+        return response(service.summary(actorContext.organisationId(authentication), examId, sectionId,
+                actorContext.userId(authentication), isAdministrator(authentication)));
     }
 
     @DeleteMapping("/{sectionId}")
@@ -94,5 +99,12 @@ public class SectionController {
         return authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")
                         || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
+    }
+
+    private SectionResponse response(SectionService.SectionSummary summary) {
+        var section = summary.section();
+        return new SectionResponse(section.getId(), section.getExamId(), section.getName(), section.getDescription(),
+                section.getSequence(), section.getDurationMinutes(), section.isNegativeMarking(),
+                summary.questionCount(), summary.totalMarks());
     }
 }

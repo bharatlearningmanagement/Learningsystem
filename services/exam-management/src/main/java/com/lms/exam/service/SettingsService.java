@@ -12,6 +12,8 @@ public interface SettingsService {
     ExamSettings update(UUID organisationId, UUID examId, UUID actorId,
                         boolean administrator, SettingsCommand command);
     void validate(SettingsCommand command);
+    void validateForExam(UUID organisationId, UUID examId, UUID actorId,
+                         boolean administrator, SettingsCommand command);
 
     record SettingsCommand(
             boolean shuffleQuestions,

@@ -17,7 +17,13 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { listCandidateExams, type CandidateExam } from "./examinationApi";
+import {
+  listCandidateAttempts,
+  listCandidateExams,
+  type CandidateAttempt,
+  type CandidateExam,
+} from "./examinationApi";
+import CandidateExamPaperDialog from "./CandidateExamPaperDialog";
 import "./examination-management.css";
 
 type ScheduleState = "upcoming" | "live" | "past" | "unscheduled";
@@ -59,11 +65,14 @@ function messageForExamLoadError(reason: unknown): string {
 
 export default function ExaminationManagementTab() {
   const [exams, setExams] = useState<CandidateExam[] | null>(null);
+  const [attempts, setAttempts] = useState<CandidateAttempt[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [attemptError, setAttemptError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ExamFilter>("all");
   const [expandedExam, setExpandedExam] = useState<string | null>(null);
+  const [paperExam, setPaperExam] = useState<CandidateExam | null>(null);
   const [now, setNow] = useState(INITIAL_NOW);
   const loadedExams = exams ?? EMPTY_EXAMS;
   const loading = (exams === null && error === null) || refreshing;
@@ -77,18 +86,43 @@ export default function ExaminationManagementTab() {
     }
   }, []);
 
+  const loadAttempts = useCallback(async () => {
+    try {
+      setAttempts(await listCandidateAttempts());
+      setAttemptError(null);
+    } catch (reason) {
+      const failure = reason as { message?: string };
+      setAttemptError(failure.message ?? "Attempt history could not be loaded.");
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    listCandidateExams()
-      .then((result) => {
-        if (active) {
-          setExams(result);
-          setError(null);
-        }
-      })
-      .catch((reason: unknown) => {
-        if (active) setError(messageForExamLoadError(reason));
-      });
+    void Promise.all([
+      listCandidateExams()
+        .then((result) => {
+          if (active) {
+            setExams(result);
+            setError(null);
+          }
+        })
+        .catch((reason: unknown) => {
+          if (active) setError(messageForExamLoadError(reason));
+        }),
+      listCandidateAttempts()
+        .then((result) => {
+          if (active) {
+            setAttempts(result);
+            setAttemptError(null);
+          }
+        })
+        .catch((reason: unknown) => {
+          if (active) {
+            const failure = reason as { message?: string };
+            setAttemptError(failure.message ?? "Attempt history could not be loaded.");
+          }
+        }),
+    ]);
     return () => {
       active = false;
     };
@@ -97,7 +131,7 @@ export default function ExaminationManagementTab() {
   const refresh = () => {
     setRefreshing(true);
     setError(null);
-    void loadExams().finally(() => setRefreshing(false));
+    void Promise.all([loadExams(), loadAttempts()]).finally(() => setRefreshing(false));
   };
 
   useEffect(() => {
@@ -179,6 +213,11 @@ export default function ExaminationManagementTab() {
           sx={{ mb: 2 }}
         >
           {error}
+        </Alert>
+      )}
+      {attemptError && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {attemptError}
         </Alert>
       )}
 
@@ -267,14 +306,23 @@ export default function ExaminationManagementTab() {
                         <Chip variant="outlined" size="small" label={`${exam.maxAttempts} attempt${exam.maxAttempts === 1 ? "" : "s"}`} />
                       </Stack>
                     </Box>
-                    <Button
-                      variant={expanded ? "outlined" : "contained"}
-                      onClick={() => setExpandedExam(expanded ? null : exam.examId)}
-                      aria-expanded={expanded}
-                      aria-controls={`exam-details-${exam.examId}`}
-                    >
-                      {expanded ? "Hide details" : "View details"}
-                    </Button>
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                      <Button
+                        variant={state === "live" ? "contained" : "outlined"}
+                        onClick={() => setPaperExam(exam)}
+                        disabled={state !== "live"}
+                      >
+                        {state === "live" ? "View question paper" : "Paper opens during session"}
+                      </Button>
+                      <Button
+                        variant={expanded ? "outlined" : "text"}
+                        onClick={() => setExpandedExam(expanded ? null : exam.examId)}
+                        aria-expanded={expanded}
+                        aria-controls={`exam-details-${exam.examId}`}
+                      >
+                        {expanded ? "Hide details" : "View details"}
+                      </Button>
+                    </Stack>
                   </Box>
                   <Collapse in={expanded} timeout="auto" unmountOnExit>
                     <Box id={`exam-details-${exam.examId}`} className="exam-details">
@@ -311,10 +359,6 @@ export default function ExaminationManagementTab() {
                           </Box>
                         )}
                       </Box>
-                      <Alert severity="info" sx={{ mt: 2 }}>
-                        Examination launch is not available in this portal yet. Follow the published schedule and
-                        contact your administrator if you need access.
-                      </Alert>
                     </Box>
                   </Collapse>
                 </CardContent>
@@ -322,6 +366,42 @@ export default function ExaminationManagementTab() {
             );
           })}
         </Stack>
+      )}
+      {attempts.length > 0 && (
+        <Box sx={{ mt: 4 }}>
+          <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>Recent attempts and results</Typography>
+          <Stack spacing={1}>
+            {attempts.map((attempt) => {
+              const exam = loadedExams.find((item) => item.examId === attempt.examId);
+              return (
+                <Card key={attempt.attemptId}>
+                  <CardContent sx={{ display: "flex", justifyContent: "space-between", gap: 2 }}>
+                    <Box>
+                      <Typography variant="subtitle1">{exam?.name ?? "Examination"}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Attempt {attempt.attemptNumber} · {attempt.status.toLowerCase().replace("_", " ")}
+                        {attempt.submittedAt ? ` · ${formatDate(attempt.submittedAt, "UTC")}` : ""}
+                      </Typography>
+                    </Box>
+                    <Typography fontWeight={700} aria-label="Attempt score">
+                      {attempt.score === null
+                        ? attempt.gradingStatus === "PENDING" ? "Grading pending" : "Result not released"
+                        : `${attempt.score} / ${attempt.maximumScore}`}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </Stack>
+        </Box>
+      )}
+      {paperExam && (
+        <CandidateExamPaperDialog
+          examId={paperExam.examId}
+          examName={paperExam.name}
+          open
+          onClose={() => setPaperExam(null)}
+        />
       )}
     </Box>
   );

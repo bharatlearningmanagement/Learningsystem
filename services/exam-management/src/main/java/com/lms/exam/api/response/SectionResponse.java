@@ -1,6 +1,7 @@
 package com.lms.exam.api.response;
 
 import java.util.UUID;
+import java.math.BigDecimal;
 
 public record SectionResponse(
         UUID id,
@@ -9,5 +10,7 @@ public record SectionResponse(
         String description,
         int sequence,
         Integer durationMinutes,
-        boolean negativeMarking) {
+        boolean negativeMarking,
+        long questionCount,
+        BigDecimal totalMarks) {
 }

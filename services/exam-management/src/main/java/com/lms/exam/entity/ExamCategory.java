@@ -46,6 +46,16 @@ public class ExamCategory {
         return category;
     }
 
+    public void update(String code, String name, String description) {
+        this.code = code;
+        this.name = name;
+        this.description = description;
+    }
+
+    public void deactivate() {
+        this.active = false;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

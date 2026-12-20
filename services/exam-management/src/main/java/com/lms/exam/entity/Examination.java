@@ -77,6 +77,9 @@ public class Examination {
     @Column(name = "published_at")
     private Instant publishedAt;
 
+    @Column(name = "results_published_at")
+    private Instant resultsPublishedAt;
+
     @Column(name = "published_paper_snapshot_id")
     private UUID publishedPaperSnapshotId;
 
@@ -173,7 +176,12 @@ public class Examination {
     public UUID getPublishedBy() { return publishedBy; }
     public Instant getPublishedAt() { return publishedAt; }
     public UUID getPublishedPaperSnapshotId() { return publishedPaperSnapshotId; }
+    public Instant getResultsPublishedAt() { return resultsPublishedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public long getVersion() { return version; }
+
+    public void publishResults(Instant publishedAt) {
+        this.resultsPublishedAt = publishedAt;
+    }
 }

@@ -57,6 +57,13 @@ public class ExamPaperSnapshot {
         this.publishedAt = Instant.now();
     }
 
+    public void setSelectionCriteria(String selectionCriteria) {
+        if (status != PaperSnapshotStatus.DRAFT) {
+            throw new IllegalStateException("Published paper snapshot criteria are immutable");
+        }
+        this.selectionCriteria = selectionCriteria;
+    }
+
     @PrePersist
     void onCreate() { createdAt = Instant.now(); }
 
@@ -64,6 +71,7 @@ public class ExamPaperSnapshot {
     public UUID getExamId() { return examId; }
     public int getVersionNo() { return versionNo; }
     public String getContentHash() { return contentHash; }
+    public String getSelectionCriteria() { return selectionCriteria; }
     public PaperSnapshotStatus getStatus() { return status; }
     public UUID getCreatedBy() { return createdBy; }
     public Instant getCreatedAt() { return createdAt; }

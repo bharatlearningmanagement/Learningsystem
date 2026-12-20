@@ -1,0 +1,59 @@
+package com.lms.exam.controller;
+
+import com.lms.exam.api.response.ExamAuditResponse;
+import com.lms.exam.application.ActorContext;
+import com.lms.exam.application.ApiException;
+import com.lms.exam.repository.ExamAuditLogRepository;
+import com.lms.exam.repository.ExaminationRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/exams/{examId}/audit-logs")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+public class ExamAuditController {
+    private final ExaminationRepository examinations;
+    private final ExamAuditLogRepository auditLogs;
+    private final ActorContext actorContext;
+
+    public ExamAuditController(ExaminationRepository examinations, ExamAuditLogRepository auditLogs,
+                               ActorContext actorContext) {
+        this.examinations = examinations;
+        this.auditLogs = auditLogs;
+        this.actorContext = actorContext;
+    }
+
+    @GetMapping
+    public Page<ExamAuditResponse> list(@PathVariable UUID examId,
+                                        @RequestParam(defaultValue = "0") int page,
+                                        @RequestParam(defaultValue = "50") int size,
+                                        JwtAuthenticationToken authentication) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw ApiException.badRequest("page must be >= 0 and size must be from 1 to 100");
+        }
+        var exam = examinations.findByIdAndOrganisationId(examId, actorContext.organisationId(authentication))
+                .orElseThrow(() -> ApiException.notFound("Examination"));
+        boolean administrator = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
+                        || authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
+        if (!administrator && !exam.getCreatedBy().equals(actorContext.userId(authentication))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
+        }
+        return auditLogs.findByExamIdOrderByCreatedAtDesc(examId,
+                        PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")))
+                .map(log -> new ExamAuditResponse(log.getId(), log.getExamId(), log.getAction(),
+                        log.getPerformedBy(), log.getOldValues(), log.getNewValues(),
+                        log.getCorrelationId(), log.getCreatedAt()));
+    }
+}

@@ -10,6 +10,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.ExaminationService;
 import com.lms.exam.domain.ExamStatus;
+import com.lms.exam.domain.ExamType;
+import com.lms.exam.domain.ExamMode;
 import com.lms.exam.entity.Examination;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -41,7 +43,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/exams")
 @Tag(name = "Examinations")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER')")
 public class ExaminationController {
     private static final Set<String> SORTABLE_FIELDS = Set.of("createdAt", "updatedAt", "name", "code", "status");
 
@@ -57,6 +59,7 @@ public class ExaminationController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
     @Operation(summary = "Create a draft examination")
     public ResponseEntity<ExamResponse> create(
             @Valid @RequestBody CreateExamRequest request, JwtAuthenticationToken authentication) {
@@ -72,6 +75,10 @@ public class ExaminationController {
     @Operation(summary = "Search examinations in the authenticated organisation")
     public Page<ExamResponse> search(
             @RequestParam(required = false) ExamStatus status,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) ExamType type,
+            @RequestParam(required = false) ExamMode mode,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "createdAt") String sort,
@@ -84,9 +91,9 @@ public class ExaminationController {
             throw com.lms.exam.application.ApiException.badRequest("Unsupported sort field");
         }
         Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sort));
-        boolean administrator = isAdministrator(authentication);
+        boolean administrator = isAdministrator(authentication) || isExamManager(authentication);
         return service.search(actorContext.organisationId(authentication), actorContext.userId(authentication),
-                administrator, status, pageable).map(mapper::toResponse);
+                administrator, status, categoryId, type, mode, q, pageable).map(mapper::toResponse);
     }
 
     @GetMapping("/{examId}")
@@ -97,6 +104,7 @@ public class ExaminationController {
     }
 
     @PutMapping("/{examId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
     @Operation(summary = "Update a draft examination using optimistic concurrency")
     public ExamResponse update(
             @PathVariable UUID examId,
@@ -108,6 +116,7 @@ public class ExaminationController {
     }
 
     @DeleteMapping("/{examId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     @Operation(summary = "Delete a draft examination without related records")
     public ResponseEntity<Void> delete(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         service.delete(actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
@@ -116,6 +125,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/submit-review")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
     @Operation(summary = "Submit a draft examination for review")
     public ExamResponse submitReview(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -150,6 +160,36 @@ public class ExaminationController {
         return transition(examId, ExamStatus.CANCELLED, request, authentication, servletRequest, true);
     }
 
+    @PostMapping("/{examId}/return-to-draft")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+    @Operation(summary = "Return an examination awaiting review to draft")
+    public ExamResponse returnToDraft(
+            @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
+            JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
+        return transition(examId, ExamStatus.DRAFT, request, authentication, servletRequest, false);
+    }
+
+    @PostMapping("/{examId}/archive")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @Operation(summary = "Archive a closed examination")
+    public ExamResponse archive(
+            @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
+            JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
+        return transition(examId, ExamStatus.ARCHIVED, request, authentication, servletRequest, true);
+    }
+
+    @PostMapping("/{examId}/results/publish")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @Operation(summary = "Release graded examination results to candidates")
+    public ExamResponse publishResults(
+            @PathVariable UUID examId, JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
+        Object value = servletRequest.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
+        UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
+        return mapper.toResponse(service.publishResults(
+                actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
+                true, correlationId));
+    }
+
     private ExamResponse transition(
             UUID examId, ExamStatus target, TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest,
@@ -166,5 +206,11 @@ public class ExaminationController {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
                         || authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
+    }
+
+    private boolean isExamManager(JwtAuthenticationToken authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> Set.of("ROLE_DEPARTMENT", "ROLE_CONSULTANT", "ROLE_TEAMLEADER")
+                        .contains(authority.getAuthority()));
     }
 }

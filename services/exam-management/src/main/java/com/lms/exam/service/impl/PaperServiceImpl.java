@@ -3,15 +3,20 @@ package com.lms.exam.service.impl;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.PaperService;
 import com.lms.exam.service.QuestionPublicationVerifier;
+import com.lms.exam.service.QuestionBankQuestionProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.lms.exam.entity.ExamAuditLog;
 import com.lms.exam.entity.ExamPaperItem;
 import com.lms.exam.entity.ExamPaperSnapshot;
 import com.lms.exam.entity.ExamSettings;
+import com.lms.exam.api.response.PaperValidationResponse;
 import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.ExamStatusHistory;
 import com.lms.exam.entity.ExamSection;
+import com.lms.exam.entity.ExamSectionRule;
+import com.lms.exam.domain.SectionSelectionMode;
 import com.lms.exam.entity.ExamSchedule;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.entity.OutboxEvent;
@@ -22,6 +27,7 @@ import com.lms.exam.repository.ExamPaperItemRepository;
 import com.lms.exam.repository.ExamPaperSnapshotRepository;
 import com.lms.exam.repository.ExamScheduleRepository;
 import com.lms.exam.repository.ExamSectionRepository;
+import com.lms.exam.repository.ExamSectionRuleRepository;
 import com.lms.exam.repository.ExamSettingsRepository;
 import com.lms.exam.repository.ExamStatusHistoryRepository;
 import com.lms.exam.repository.ExaminationRepository;
@@ -36,6 +42,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -43,6 +51,7 @@ import java.util.UUID;
 public class PaperServiceImpl implements PaperService {
     private final ExaminationRepository examinations;
     private final ExamSectionRepository sections;
+    private final ExamSectionRuleRepository sectionRules;
     private final ExamSettingsRepository settings;
     private final ExamScheduleRepository schedules;
     private final ExamPaperSnapshotRepository snapshots;
@@ -51,11 +60,13 @@ public class PaperServiceImpl implements PaperService {
     private final ExamAuditLogRepository auditLogs;
     private final OutboxEventRepository outbox;
     private final QuestionPublicationVerifier questionVerifier;
+    private final QuestionBankQuestionProvider questionBank;
     private final ObjectMapper objectMapper;
 
     public PaperServiceImpl(
             ExaminationRepository examinations,
             ExamSectionRepository sections,
+            ExamSectionRuleRepository sectionRules,
             ExamSettingsRepository settings,
             ExamScheduleRepository schedules,
             ExamPaperSnapshotRepository snapshots,
@@ -64,9 +75,11 @@ public class PaperServiceImpl implements PaperService {
             ExamAuditLogRepository auditLogs,
             OutboxEventRepository outbox,
             QuestionPublicationVerifier questionVerifier,
+            QuestionBankQuestionProvider questionBank,
             ObjectMapper objectMapper) {
         this.examinations = examinations;
         this.sections = sections;
+        this.sectionRules = sectionRules;
         this.settings = settings;
         this.schedules = schedules;
         this.snapshots = snapshots;
@@ -75,6 +88,7 @@ public class PaperServiceImpl implements PaperService {
         this.auditLogs = auditLogs;
         this.outbox = outbox;
         this.questionVerifier = questionVerifier;
+        this.questionBank = questionBank;
         this.objectMapper = objectMapper;
     }
 
@@ -106,12 +120,25 @@ public class PaperServiceImpl implements PaperService {
             throw ApiException.conflict("Question version is already present in this paper snapshot");
         }
         try {
-            return items.saveAndFlush(ExamPaperItem.create(snapshotId, exam.getId(), command.sectionId(),
+            ExamPaperItem saved = items.saveAndFlush(ExamPaperItem.create(snapshotId, exam.getId(), command.sectionId(),
                     command.questionVersionId(), command.sequence(), command.difficulty(),
                     command.questionType(), command.marks(), command.negativeMarks()));
+            auditLogs.save(ExamAuditLog.create(examId, "EXAM_PAPER_ITEM_ADDED", actorId, null,
+                    objectMapper.createObjectNode().put("snapshotId", snapshotId.toString())
+                            .put("questionVersionId", command.questionVersionId().toString())
+                            .put("sectionId", command.sectionId().toString()), null));
+            return saved;
         } catch (DataIntegrityViolationException exception) {
             throw ApiException.conflict("Question order or question version conflicts with an existing paper item");
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ExamPaperSnapshot> listSnapshots(
+            UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
+        findExam(organisationId, examId, actorId, administrator);
+        return snapshots.findByExamIdOrderByVersionNoDesc(examId);
     }
 
     @Override
@@ -124,6 +151,10 @@ public class PaperServiceImpl implements PaperService {
                         && paperItem.getExamId().equals(examId))
                 .orElseThrow(() -> ApiException.notFound("Question paper item"));
         items.delete(item);
+        auditLogs.save(ExamAuditLog.create(examId, "EXAM_PAPER_ITEM_REMOVED", actorId,
+                objectMapper.createObjectNode().put("questionVersionId", item.getQuestionVersionId().toString())
+                        .put("sectionId", item.getSectionId().toString()),
+                objectMapper.createObjectNode().put("snapshotId", snapshotId.toString()), null));
     }
 
     @Override
@@ -138,6 +169,124 @@ public class PaperServiceImpl implements PaperService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PaperValidationResponse validateDraft(
+            UUID organisationId, UUID examId, UUID snapshotId, UUID actorId, boolean administrator) {
+        Examination exam = findExam(organisationId, examId, actorId, administrator);
+        ExamPaperSnapshot snapshot = findDraftSnapshot(examId, snapshotId);
+        List<String> errors = paperValidationErrors(exam, snapshot);
+        return new PaperValidationResponse(errors.isEmpty(), errors);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<QuestionBankQuestionProvider.Question> searchQuestionBank(
+            UUID organisationId, UUID examId, UUID actorId, boolean administrator,
+            QuestionBankQuestionProvider.Filter filter, String accessToken) {
+        findExam(organisationId, examId, actorId, administrator);
+        if (filter.size() < 1 || filter.size() > 100) {
+            throw ApiException.badRequest("Question Bank search size must be from 1 to 100");
+        }
+        return questionBank.search(filter, accessToken);
+    }
+
+    @Override
+    public List<ExamPaperItem> autoSelect(
+            UUID organisationId, UUID examId, UUID snapshotId, UUID actorId, boolean administrator,
+            AutoPaperSelectionCommand command, String accessToken) {
+        editableDraft(organisationId, examId, actorId, administrator);
+        findDraftSnapshot(examId, snapshotId);
+        if (sections.findByIdAndExamId(command.sectionId(), examId).isEmpty()) {
+            throw ApiException.badRequest("Section does not belong to this examination");
+        }
+        if (command.questionCount() < 1 || command.questionCount() > 100
+                || command.marks() == null || command.marks().signum() <= 0
+                || command.negativeMarks() != null && command.negativeMarks().signum() < 0) {
+            throw ApiException.badRequest("Question count and marks are outside the allowed range");
+        }
+        List<ExamPaperItem> currentItems = items.findBySnapshotIdOrderBySectionIdAscQuestionSequenceAsc(snapshotId);
+        Set<UUID> alreadySelected = currentItems.stream()
+                .map(ExamPaperItem::getQuestionVersionId).collect(java.util.stream.Collectors.toSet());
+        int nextSequence = currentItems.stream()
+                .filter(item -> item.getSectionId().equals(command.sectionId()))
+                .mapToInt(ExamPaperItem::getQuestionSequence).max().orElse(0) + 1;
+        var candidates = questionBank.search(new QuestionBankQuestionProvider.Filter(
+                command.difficulty(), command.categoryId(), command.questionType(), 100), accessToken);
+        java.util.Map<UUID, QuestionBankQuestionProvider.Question> uniqueCandidates =
+                new java.util.LinkedHashMap<>();
+        candidates.stream()
+                .filter(question -> !alreadySelected.contains(question.questionVersionId()))
+                .forEach(question -> uniqueCandidates.putIfAbsent(question.questionVersionId(), question));
+        List<QuestionBankQuestionProvider.Question> eligible =
+                new java.util.ArrayList<>(uniqueCandidates.values());
+        java.util.Collections.shuffle(eligible);
+        List<QuestionBankQuestionProvider.Question> selected = eligible.stream()
+                .limit(command.questionCount()).toList();
+        if (selected.size() != command.questionCount()) {
+            throw ApiException.conflict("Question Bank returned fewer eligible questions than requested");
+        }
+        List<ExamPaperItem> additions = java.util.stream.IntStream.range(0, selected.size())
+                .mapToObj(index -> {
+                    var question = selected.get(index);
+                    return ExamPaperItem.create(snapshotId, examId, command.sectionId(),
+                            question.questionVersionId(), nextSequence + index, question.difficulty(),
+                            question.questionType(), command.marks(), command.negativeMarks());
+                }).toList();
+        try {
+            List<ExamPaperItem> saved = items.saveAllAndFlush(additions);
+            Map<String, String> filters = new java.util.HashMap<>();
+            if (command.difficulty() != null) filters.put("difficulty", command.difficulty().name());
+            if (command.categoryId() != null) filters.put("categoryId", command.categoryId().toString());
+            if (command.questionType() != null) filters.put("questionType", command.questionType());
+            ExamSectionRule rule = sectionRules.findBySectionId(command.sectionId()).orElse(null);
+            if (rule == null) {
+                rule = ExamSectionRule.create(command.sectionId(), SectionSelectionMode.AUTOMATIC,
+                        command.questionCount(), filters);
+            } else {
+                rule.update(SectionSelectionMode.AUTOMATIC, command.questionCount(), filters);
+            }
+            sectionRules.saveAndFlush(rule);
+            recordSelectionCriteria(snapshots.findByIdAndExamId(snapshotId, examId)
+                    .orElseThrow(() -> ApiException.notFound("Question paper snapshot")), command);
+            auditLogs.save(ExamAuditLog.create(examId, "EXAM_PAPER_AUTO_SELECTED", actorId, null,
+                    objectMapper.createObjectNode().put("snapshotId", snapshotId.toString())
+                            .put("sectionId", command.sectionId().toString())
+                            .put("questionCount", saved.size())
+                            .put("difficulty", command.difficulty() == null ? "ANY" : command.difficulty().name())
+                            .put("questionType", command.questionType() == null ? "ANY" : command.questionType()), null));
+            return saved;
+        } catch (DataIntegrityViolationException exception) {
+            throw ApiException.conflict("Automatic question selection conflicts with the current paper");
+        }
+    }
+
+    private void recordSelectionCriteria(ExamPaperSnapshot snapshot, AutoPaperSelectionCommand command) {
+        try {
+            ObjectNode criteria = snapshot.getSelectionCriteria() == null
+                    ? objectMapper.createObjectNode()
+                    : (ObjectNode) objectMapper.readTree(snapshot.getSelectionCriteria());
+            ArrayNode selections = criteria.has("selections") && criteria.get("selections").isArray()
+                    ? (ArrayNode) criteria.get("selections") : objectMapper.createArrayNode();
+            ObjectNode selection = objectMapper.createObjectNode()
+                    .put("strategy", "AUTOMATIC_FILTERED")
+                    .put("sectionId", command.sectionId().toString())
+                    .put("questionCount", command.questionCount())
+                    .put("marks", command.marks().toPlainString());
+            if (command.difficulty() != null) selection.put("difficulty", command.difficulty().name());
+            if (command.categoryId() != null) selection.put("categoryId", command.categoryId().toString());
+            if (command.questionType() != null) selection.put("questionType", command.questionType());
+            if (command.negativeMarks() != null) {
+                selection.put("negativeMarks", command.negativeMarks().toPlainString());
+            }
+            selections.add(selection);
+            criteria.set("selections", selections);
+            snapshot.setSelectionCriteria(criteria.toString());
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new IllegalStateException("Stored paper selection criteria are invalid JSON", exception);
+        }
+    }
+
+    @Override
     public ExamPaperSnapshot publish(UUID organisationId, UUID examId, UUID actorId, UUID correlationId) {
         Examination exam = findExam(organisationId, examId, actorId, true);
         if (exam.getStatus() != ExamStatus.APPROVED) {
@@ -147,31 +296,18 @@ public class PaperServiceImpl implements PaperService {
                 .orElseThrow(() -> ApiException.conflict("Examination settings are missing"));
         List<ExamSection> examSections = sections.findByExamIdOrderBySequenceAsc(examId);
         if (examSections.isEmpty()) throw ApiException.conflict("At least one examination section is required");
-        if (!schedules.existsByExamIdAndStatus(examId, ScheduleStatus.SCHEDULED)) {
-            throw ApiException.conflict("At least one active schedule is required before publication");
+        if (!schedules.existsByExamIdAndStatusAndEndTimeAfter(
+                examId, ScheduleStatus.SCHEDULED, java.time.Instant.now())) {
+            throw ApiException.conflict("At least one upcoming or in-progress schedule is required before publication");
         }
         ExamPaperSnapshot snapshot = snapshots.findFirstByExamIdAndStatusOrderByVersionNoDesc(
                         examId, PaperSnapshotStatus.DRAFT)
                 .orElseThrow(() -> ApiException.conflict("A draft question paper is required"));
+        List<String> paperErrors = paperValidationErrors(exam, snapshot);
+        if (!paperErrors.isEmpty()) throw ApiException.conflict(paperErrors.getFirst());
         List<ExamPaperItem> paperItems = items.findBySnapshotIdOrderBySectionIdAscQuestionSequenceAsc(snapshot.getId());
-        if (paperItems.isEmpty()) throw ApiException.conflict("Question paper must contain at least one question");
-        for (ExamSection section : examSections) {
-            if (items.countBySnapshotIdAndSectionId(snapshot.getId(), section.getId()) == 0) {
-                throw ApiException.conflict("Every examination section must contain at least one question");
-            }
-        }
-        var totalMarks = items.totalMarks(snapshot.getId());
-        if (exam.getPassingMarks().compareTo(totalMarks) > 0) {
-            throw ApiException.conflict("Passing marks cannot exceed total question paper marks");
-        }
         if (examSettings.getMaxAttempts() < 1) {
             throw ApiException.conflict("Examination settings are invalid");
-        }
-        for (ExamPaperItem item : paperItems) {
-            if (!questionVerifier.isPublishableWithAnswerKey(item.getQuestionVersionId())) {
-                throw ApiException.conflict(
-                        "A question version is missing or has no correct answer configured");
-            }
         }
 
         String contentHash = contentHash(paperItems);
@@ -197,6 +333,31 @@ public class PaperServiceImpl implements PaperService {
         outbox.save(OutboxEvent.create(eventId, examId, "exam.published.v1",
                 event.toString(), correlationId));
         return snapshot;
+    }
+
+    private List<String> paperValidationErrors(Examination exam, ExamPaperSnapshot snapshot) {
+        List<ExamSection> examSections = sections.findByExamIdOrderBySequenceAsc(exam.getId());
+        List<ExamPaperItem> paperItems =
+                items.findBySnapshotIdOrderBySectionIdAscQuestionSequenceAsc(snapshot.getId());
+        java.util.ArrayList<String> errors = new java.util.ArrayList<>();
+        if (examSections.isEmpty()) errors.add("At least one examination section is required");
+        if (paperItems.isEmpty()) errors.add("Question paper must contain at least one question");
+        for (ExamSection section : examSections) {
+            if (items.countBySnapshotIdAndSectionId(snapshot.getId(), section.getId()) == 0) {
+                errors.add("Section \"" + section.getName() + "\" must contain at least one question");
+            }
+        }
+        var totalMarks = items.totalMarks(snapshot.getId());
+        if (exam.getPassingMarks().compareTo(totalMarks) > 0) {
+            errors.add("Passing marks cannot exceed total question paper marks");
+        }
+        for (ExamPaperItem item : paperItems) {
+            if (!questionVerifier.isPublishableWithAnswerKey(item.getQuestionVersionId())) {
+                errors.add("Question version " + item.getQuestionVersionId()
+                        + " is missing or has no correct answer configured");
+            }
+        }
+        return List.copyOf(errors);
     }
 
     private Examination editableDraft(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
@@ -229,7 +390,9 @@ public class PaperServiceImpl implements PaperService {
         String canonical = paperItems.stream()
                 .map(item -> item.getSectionId() + ":" + item.getQuestionSequence() + ":"
                         + item.getQuestionVersionId() + ":" + item.getMarks().toPlainString() + ":"
-                        + item.getNegativeMarks().toPlainString())
+                        + item.getNegativeMarks().toPlainString() + ":"
+                        + (item.getDifficulty() == null ? "" : item.getDifficulty().name()) + ":"
+                        + (item.getQuestionType() == null ? "" : item.getQuestionType()))
                 .reduce((first, second) -> first + "\n" + second)
                 .orElseThrow();
         try {

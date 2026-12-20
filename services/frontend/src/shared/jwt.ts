@@ -1,6 +1,11 @@
 import { isRole, type Role } from "./roles";
 
-export type TokenClaims = { sub: string; role: Role; exp: number };
+export type TokenClaims = {
+  sub: string;
+  role: Role;
+  exp: number;
+  organisationId?: string;
+};
 
 // For display and expiry checks only. The browser cannot verify the signature.
 // The real check always happens in the gateway and the services.
@@ -13,7 +18,12 @@ export function decodeToken(token: string): TokenClaims | null {
     );
     const c = JSON.parse(json);
     if (typeof c.sub !== "string" || typeof c.exp !== "number" || !isRole(c.role)) return null;
-    return { sub: c.sub, role: c.role, exp: c.exp };
+    return {
+      sub: c.sub,
+      role: c.role,
+      exp: c.exp,
+      ...(typeof c.organisation_id === "string" ? { organisationId: c.organisation_id } : {}),
+    };
   } catch {
     return null;
   }

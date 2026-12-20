@@ -3,6 +3,7 @@ package com.lms.exam.controller;
 import com.lms.exam.api.mapper.SettingsMapper;
 import com.lms.exam.api.request.SettingsRequest;
 import com.lms.exam.api.response.SettingsResponse;
+import com.lms.exam.api.response.SettingsValidationResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.SettingsService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -12,6 +13,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -47,6 +49,16 @@ public class SettingsController {
         return mapper.toResponse(service.update(actorContext.organisationId(authentication), examId,
                 actorContext.userId(authentication), isAdministrator(authentication),
                 mapper.toCommand(request)));
+    }
+
+    @PostMapping("/validate")
+    @Operation(summary = "Validate proposed settings without saving them")
+    public SettingsValidationResponse validate(
+            @PathVariable UUID examId, @Valid @RequestBody SettingsRequest request,
+            JwtAuthenticationToken authentication) {
+        service.validateForExam(actorContext.organisationId(authentication), examId,
+                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request));
+        return new SettingsValidationResponse(true, java.util.List.of());
     }
 
     private boolean isAdministrator(JwtAuthenticationToken authentication) {

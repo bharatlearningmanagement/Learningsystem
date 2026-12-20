@@ -24,5 +24,6 @@ public record ExamResponse(
         UUID createdBy,
         Instant createdAt,
         Instant updatedAt,
-        long version) {
+        long version,
+        Instant resultsPublishedAt) {
 }

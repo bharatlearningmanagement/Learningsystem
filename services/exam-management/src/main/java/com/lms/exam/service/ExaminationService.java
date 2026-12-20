@@ -4,6 +4,7 @@ import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.domain.ExamType;
 import com.lms.exam.domain.ExamMode;
+import com.lms.exam.domain.ExamType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -17,9 +18,13 @@ public interface ExaminationService {
 
     Examination get(UUID organisationId, UUID examId, UUID actorId);
 
-    Page<Examination> search(UUID organisationId, UUID actorId, boolean administrator, ExamStatus status, Pageable pageable);
+    Page<Examination> search(UUID organisationId, UUID actorId, boolean administrator,
+                             ExamStatus status, UUID categoryId, ExamType type, ExamMode mode,
+                             String query, Pageable pageable);
 
     void delete(UUID organisationId, UUID examId, UUID actorId, boolean administrator);
+    Examination publishResults(
+            UUID organisationId, UUID examId, UUID actorId, boolean administrator, UUID correlationId);
 
     Examination transition(
             UUID organisationId, UUID examId, UUID actorId, UUID correlationId,

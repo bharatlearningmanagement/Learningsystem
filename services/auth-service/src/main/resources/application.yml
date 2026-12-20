@@ -31,9 +31,12 @@ spring:
       include-exception: false
 
 app:
+  default-organisation-id: ${DEFAULT_ORGANISATION_ID:30000000-0000-4000-8000-000000000002}
   jwt:
     secret: ${JWT_SECRET}
     expiry-minutes: 60
+    issuer: ${JWT_ISSUER:auth-service}
+    audience: ${JWT_AUDIENCE:examination-service}
   crypto:
     data-key: ${DATA_ENCRYPTION_KEY}
     hash-key: ${HASH_KEY}

@@ -55,6 +55,14 @@ public class ScheduleController {
                 .map(mapper::toResponse).toList();
     }
 
+    @GetMapping("/{scheduleId}")
+    @Operation(summary = "Get an examination schedule")
+    public ScheduleResponse get(
+            @PathVariable UUID examId, @PathVariable UUID scheduleId, JwtAuthenticationToken authentication) {
+        return mapper.toResponse(service.get(actorContext.organisationId(authentication), examId, scheduleId,
+                actorContext.userId(authentication), isAdministrator(authentication)));
+    }
+
     @PutMapping("/{scheduleId}")
     @Operation(summary = "Update an upcoming schedule")
     public ScheduleResponse update(

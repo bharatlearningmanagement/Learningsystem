@@ -23,37 +23,24 @@ export const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-// Attach the token to every call
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().token;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-// Turn every failure into one predictable shape
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ProblemBody>) => {
     const status = error.response?.status ?? null;
     const body = error.response?.data;
-    const isLoginCall = (error.config?.url ?? "").includes("/auth/login");
     const url = error.config?.url ?? "";
     const skipRedirect = url.includes("/auth/login") || url.includes("/auth/logout");
 
     if (status === 401 && !skipRedirect) {
       const reason = body?.code === "SESSION_REPLACED" ? "replaced" : "expired";
       useAuthStore.getState().logout();
-      window.location.assign(`/login?reason=${reason}`);
-    }
-
-    // Expired or replaced session on a normal call: sign out and go to login.
-    // A 401 from the login call itself just means a wrong password.
-    if (status === 401 && !isLoginCall) {
-      const reason = body?.code === "SESSION_REPLACED" ? "replaced" : "expired";
-      useAuthStore.getState().logout();
-      useAuthStore.getState().logout();
       allowNextUnload();
-      window.location.assign(`/login?reason=${reason}`);
       window.location.assign(`/login?reason=${reason}`);
     }
 

@@ -1,0 +1,57 @@
+package com.lms.exam.controller;
+
+import com.lms.exam.api.mapper.SettingsMapper;
+import com.lms.exam.api.request.SettingsRequest;
+import com.lms.exam.api.response.SettingsResponse;
+import com.lms.exam.application.ActorContext;
+import com.lms.exam.service.SettingsService;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/exams/{examId}/settings")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+public class SettingsController {
+    private final SettingsService service;
+    private final SettingsMapper mapper;
+    private final ActorContext actorContext;
+
+    public SettingsController(SettingsService service, SettingsMapper mapper, ActorContext actorContext) {
+        this.service = service;
+        this.mapper = mapper;
+        this.actorContext = actorContext;
+    }
+
+    @GetMapping
+    @Operation(summary = "Get examination settings")
+    public SettingsResponse get(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
+        return mapper.toResponse(service.get(actorContext.organisationId(authentication), examId,
+                actorContext.userId(authentication), isAdministrator(authentication)));
+    }
+
+    @PutMapping
+    @Operation(summary = "Update draft examination settings")
+    public SettingsResponse update(
+            @PathVariable UUID examId, @Valid @RequestBody SettingsRequest request,
+            JwtAuthenticationToken authentication) {
+        return mapper.toResponse(service.update(actorContext.organisationId(authentication), examId,
+                actorContext.userId(authentication), isAdministrator(authentication),
+                mapper.toCommand(request)));
+    }
+
+    private boolean isAdministrator(JwtAuthenticationToken authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")
+                        || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
+    }
+}

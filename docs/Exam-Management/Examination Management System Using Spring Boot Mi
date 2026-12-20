@@ -1,0 +1,818 @@
+Examination Management System Using Spring Boot Microservices Architecture
+
+Since you want to build a production-ready Examination Management System using Java, Spring Boot and Microservices, we should design it as a complete online examination platform rather than a simple application for conducting tests.
+
+The system should support:
+
+Admin Panel: Manage the entire examination platform.
+Examiner Panel: Create examinations, question papers and evaluate candidates.
+Candidate Panel: Attend online examinations.
+Live Monitoring Panel: Monitor candidates during examinations.
+Result Management: Evaluate and publish examination results.
+Reporting and Analytics: Generate examination reports.
+
+Let's understand what we need to implement, how to divide the microservices, and which technologies to use.
+
+1. Overall Application Architecture
+
+My recommended architecture is:
+
+Frontend
+
+React.js with TypeScript
+Tailwind CSS or Material UI
+WebSocket for real-time updates
+WebRTC for live candidate monitoring
+
+Backend
+
+Java
+Spring Boot
+Spring Cloud
+Spring Security
+Spring Data JPA
+REST APIs
+Microservices architecture
+
+Database and Infrastructure
+
+PostgreSQL
+Redis
+Apache Kafka
+Object storage, such as AWS S3 or MinIO
+Docker
+Kubernetes
+Prometheus and Grafana
+
+Spring Cloud Gateway supports API routing, rate limiting and circuit-breaker integration, while Spring Security provides OAuth2 resource-server capabilities for securing APIs.
+
+High-Level Architecture
+                  USERS
+                    |
+          ---------------------
+          |         |         |
+        Admin     Examiner   Candidate
+          |         |         |
+          ---------------------
+                    |
+               React.js
+                    |
+              API GATEWAY
+                    |
+       Authentication & Security
+                    |
+   ------------------------------------
+   |          MICROSERVICES           |
+   |                                  |
+   |  1. User Management              |
+   |  2. Examination Management       |
+   |  3. Question Bank                |
+   |  4. Exam Scheduling              |
+   |  5. Candidate Exam               |
+   |  6. Answer Management            |
+   |  7. Evaluation                   |
+   |  8. Result Management            |
+   |  9. Live Monitoring              |
+   | 10. Notification                 |
+   | 11. Reporting                    |
+   ------------------------------------
+          |         |         |
+      PostgreSQL   Redis     Kafka
+          |
+     Object Storage
+
+This is the target architecture. I recommend starting with fewer independently deployed services and separating additional services as the system grows.
+
+2. Microservices We Should Implement
+
+I recommend starting with the following 10 business microservices.
+
+Microservice	Responsibility	Priority
+1. User Service	Manage users, roles, profiles	Critical
+2. Examination Service	Create and manage examinations	Critical
+3. Question Bank Service	Manage questions and question papers	Critical
+4. Scheduling Service	Schedule examinations and assign candidates	High
+5. Exam Attempt Service	Handle candidate examination sessions	Critical
+6. Answer Service	Save candidate answers	Critical
+7. Evaluation Service	Evaluate candidate responses	High
+8. Result Service	Generate and publish results	High
+9. Proctoring Service	Monitor candidates during examinations	High
+10. Notification Service	Send examination notifications	Medium
+
+We can implement reporting initially within the Result Service and extract it later if necessary.
+
+Microservice 1: User Management Service
+
+Purpose: Manage all users accessing the examination platform.
+
+Features
+User registration
+Login and logout
+User profile management
+Role-based authorisation
+Password reset
+Account activation/deactivation
+Candidate registration
+Bulk candidate import
+User activity auditing
+User roles
+SUPER_ADMIN
+ADMIN
+EXAMINER
+PROCTOR
+CANDIDATE
+Database tables
+users
+user_profiles
+roles
+user_roles
+candidate_profiles
+user_audit_logs
+
+For authentication, I recommend using an established identity provider such as Keycloak, integrated with Spring Security, rather than implementing a custom authentication server.
+
+3. Examination Management Service
+
+This is one of the most important services.
+
+Its responsibility is to manage the examination lifecycle.
+
+Features
+Create examination
+Update examination
+Delete draft examination
+Configure examination instructions
+Define examination duration
+Set maximum marks
+Configure passing marks
+Configure negative marking
+Enable or disable question randomisation
+Publish examination
+Close examination
+Configure examination policies
+Example examination
+{
+  "examName": "Java Developer Assessment",
+  "durationMinutes": 90,
+  "totalMarks": 100,
+  "passingMarks": 40,
+  "negativeMarking": false,
+  "shuffleQuestions": true,
+  "proctoringEnabled": true
+}
+Database tables
+examinations
+exam_sections
+exam_instructions
+exam_settings
+exam_question_paper_versions
+APIs
+POST   /api/exams
+GET    /api/exams
+GET    /api/exams/{examId}
+PUT    /api/exams/{examId}
+DELETE /api/exams/{examId}
+ 
+POST   /api/exams/{examId}/publish
+POST   /api/exams/{examId}/close
+ 
+
+Important: Published examinations should use immutable question-paper versions so that modifications to the question bank cannot unexpectedly change an active examination.
+
+4. Question Bank Management Service
+
+This service will manage questions used in examination papers.
+
+Supported question types
+
+We can implement:
+
+Question Type	Example
+Single-choice MCQ	Select one correct answer
+Multiple-choice MCQ	Select multiple correct answers
+True/False	True or false
+Descriptive	Write an explanation
+Fill in the blanks	Complete a statement
+Coding	Write and execute code
+Matching	Match items from two columns
+Features
+Create questions
+Update questions
+Maintain question categories
+Set difficulty levels
+Import questions from Excel
+Add images to questions
+Configure correct answers
+Assign marks
+Create reusable question banks
+Generate randomised question papers
+Maintain question versions
+Database tables
+questions
+question_options
+question_categories
+question_tags
+question_versions
+question_papers
+question_paper_items
+Example
+{
+  "questionId": 101,
+  "questionType": "SINGLE_CHOICE",
+  "question": "Which keyword is used for inheritance in Java?",
+  "options": [
+    "extends",
+    "implements",
+    "inherit",
+    "super"
+  ],
+  "marks": 2,
+  "difficulty": "EASY"
+}
+
+Security requirement: The candidate-facing question API must never expose correct answers or marking rules before the examination permits their release.
+
+5. Examination Scheduling Service
+
+This microservice controls when examinations can be attempted and who can attend them.
+
+Features
+Schedule examination start and end times
+Assign candidates to examinations
+Configure examination availability windows
+Generate examination access links
+Manage examination eligibility
+Configure permitted attempts
+Maintain examination calendars
+Handle examination rescheduling
+Manage candidate accommodation settings
+Database tables
+exam_schedules
+exam_assignments
+exam_eligibility
+exam_access_policies
+
+Example:
+
+An administrator creates a Java examination and assigns it to 500 candidates.
+
+Only eligible candidates should be allowed to start the examination during the configured availability window.
+
+6. Candidate Examination Service
+
+This is the core service that candidates interact with during an examination.
+
+It must be designed carefully because live examinations cannot afford lost answers.
+
+Features
+
+Before examination:
+
+Candidate authentication
+Check examination eligibility
+Verify examination availability
+Display examination instructions
+Perform equipment checks
+Start examination session
+
+During examination:
+
+Display questions
+Navigate between questions
+Display examination timer
+Save answers automatically
+Mark questions for review
+Track answered/unanswered questions
+Display examination progress
+Handle network disconnections
+Resume eligible interrupted sessions
+Submit examination
+
+After examination:
+
+Confirm submission
+Display submission receipt
+Prevent unauthorised modification of submitted answers
+Examination lifecycle
+CREATED
+   |
+SCHEDULED
+   |
+AVAILABLE
+   |
+READY
+   |
+IN_PROGRESS
+   |
+SUBMITTED
+   |
+EVALUATING
+   |
+EVALUATED
+   |
+RESULT_PUBLISHED
+
+You should distinguish the examination lifecycle from the individual candidate attempt lifecycle. For example, one examination may remain available while some candidates have already submitted.
+
+Critical requirements
+
+We need to implement:
+
+Server-authoritative examination timing
+Automatic answer saving
+Idempotent answer updates
+Optimistic locking or sequence-based updates
+Duplicate submission prevention
+Session recovery
+Atomic final submission
+Audit logging
+Protection against concurrent sessions where prohibited
+
+These are essential design requirements for a reliable examination platform.
+
+7. Answer Management Service
+
+This service will securely maintain the answers submitted by candidates.
+
+Features
+Save candidate answers
+Update answers before submission
+Track answer revisions
+Store descriptive answers
+Store coding solutions
+Maintain answer timestamps
+Lock answers after submission
+Retrieve answers for evaluation
+Database tables
+candidate_answers
+answer_revisions
+answer_attachments
+submission_records
+APIs
+PUT  /api/attempts/{attemptId}/answers/{questionId}
+ 
+GET  /api/attempts/{attemptId}/answers
+ 
+POST /api/attempts/{attemptId}/submit
+
+My recommendation: Initially combine Answer Management and Exam Attempt Management into a single deployable service.
+
+Why?
+
+An examination submission and its answers need strong consistency. Keeping the authoritative attempt state and answers in one transactional boundary simplifies reliability.
+
+We can separate them later if there is a genuine scaling requirement.
+
+8. Examination Evaluation Service
+
+This service evaluates answers submitted by candidates.
+
+Features
+
+Automatic evaluation:
+
+MCQ evaluation
+Multiple-answer evaluation
+True/False evaluation
+Negative marking
+Section-wise scoring
+
+Manual evaluation:
+
+Descriptive answer evaluation
+Examiner assignment
+Manual grading
+Mark adjustments
+Evaluation comments
+Re-evaluation workflow
+
+Coding evaluation:
+
+Compile submitted code
+Execute predefined test cases
+Evaluate output
+Calculate marks
+
+Coding submissions must be executed in a dedicated, strongly isolated sandbox with strict CPU, memory, network and execution limits. They should never execute directly inside the main Spring Boot application.
+
+Database tables
+evaluations
+evaluation_details
+evaluation_assignments
+evaluation_reviews
+Communication
+
+When a candidate submits an examination:
+
+Candidate submits examination
+            |
+            v
+Exam Attempt Service
+            |
+            v
+Kafka: exam.submitted
+            |
+            v
+Evaluation Service
+            |
+            v
+Evaluate answers
+            |
+            v
+Kafka: evaluation.completed
+            |
+            v
+Result Service
+
+Apache Kafka is my recommended option for asynchronous examination-processing events.
+
+Event consumers should be idempotent, and you should use a transactional outbox to avoid losing events when a database operation succeeds but event publication fails.
+
+For transactions spanning multiple services, patterns such as Saga may be appropriate.
+
+9. Result Management Service
+
+This service handles calculating and publishing results.
+
+Features
+Generate examination results
+Calculate total marks
+Calculate percentage
+Determine pass/fail status
+Calculate rankings where applicable
+Publish examination results
+Download result reports
+Generate candidate scorecards
+Manage re-evaluation outcomes
+Database tables
+exam_results
+candidate_scores
+result_publications
+result_revisions
+Example result
+{
+  "candidateId": 1001,
+  "examId": 501,
+  "totalMarks": 100,
+  "obtainedMarks": 78,
+  "percentage": 78.0,
+  "status": "PASSED"
+}
+10. Live Examination Monitoring Service
+
+This is an especially important part of your project because you want live candidate monitoring.
+
+I recommend developing a dedicated Proctoring Service.
+
+Features
+A. Live webcam monitoring
+Request camera permissions
+Stream candidate video
+Display active candidate feeds
+Notify proctors about disconnected cameras
+Show candidate monitoring status
+B. Screen monitoring
+Request screen-sharing permission
+Monitor the shared screen
+Detect screen-sharing interruption
+Record monitoring events
+C. Examination activity monitoring
+Track tab-switching events
+Track examination window focus changes
+Detect connection interruptions
+Log suspicious activity for review
+D. Recording
+
+Depending on examination policy:
+
+Record webcam streams
+Record screen streams
+Store recordings securely
+Associate recordings with examination attempts
+Define recording retention policies
+E. Proctor dashboard
+
+An authorised proctor can view:
+
+EXAM: Java Developer Assessment
+ 
+Candidates: 150
+ 
+Active: 142
+Submitted: 5
+Disconnected: 3
+ 
+--------------------------------
+Candidate    Status
+--------------------------------
+1001         ACTIVE
+1002         ACTIVE
+1003         DISCONNECTED
+1004         SUBMITTED
+--------------------------------
+
+These are illustrative values, not real monitoring data.
+
+Technologies
+Requirement	Technology
+Live camera	WebRTC
+Screen sharing	Browser Screen Capture API
+Real-time events	WebSocket
+Video distribution	WebRTC media server / SFU
+Monitoring event processing	Spring Boot
+Recording storage	S3 / MinIO
+Monitoring events	Kafka
+
+Browser camera access through getUserMedia() requires an appropriate secure context and user permission.
+
+Important: Spring Boot should manage monitoring sessions, permissions, alerts and metadata. Use a dedicated media infrastructure for transporting video streams.
+
+A browser-based system should not promise complete detection of cheating. Monitoring signals require human review, and automatic flags should not independently determine misconduct.
+
+Also include explicit consent, accessibility arrangements, recording retention, data protection and an appeals process.
+
+11. Admin Panel Features
+
+The Admin Panel should provide centralised control over the platform.
+
+Dashboard
+Total registered candidates
+Total examinations
+Scheduled examinations
+Ongoing examinations
+Completed examinations
+Candidate participation
+Overall examination statistics
+Management modules
+User Management
+Role and Permission Management
+Examination Management
+Question Bank Management
+Examination Scheduling
+Candidate Management
+Live Examination Monitoring
+Results Management
+Reports and Analytics
+Platform Configuration
+Audit Logs
+12. Examiner Panel Features
+
+An examiner should be able to:
+
+Create examinations
+Create question papers
+Add questions
+Import questions
+Configure examination settings
+Schedule examinations, if authorised
+View candidate participation
+Evaluate descriptive answers
+Review examination results
+Generate reports
+
+Permissions should be configurable rather than assuming every examiner can publish examinations or results.
+
+13. Candidate Examination Panel
+
+A candidate should see:
+
+Dashboard
+Upcoming examinations
+Available examinations
+Completed examinations
+Examination instructions
+Published results
+During examination
+--------------------------------------
+      JAVA DEVELOPER ASSESSMENT
+--------------------------------------
+ 
+Time Remaining: 01:15:30
+ 
+Question 10 of 50
+ 
+Which keyword is used to inherit
+a class in Java?
+ 
+( ) extends
+( ) implements
+( ) super
+( ) inherit
+ 
+--------------------------------------
+ 
+Previous       Save & Next
+ 
+Mark for Review
+ 
+--------------------------------------
+ 
+Answered: 8
+Unanswered: 42
+ 
+          Submit Exam
+--------------------------------------
+
+The examination interface should also provide:
+
+Accessible keyboard navigation
+Clear connection status
+Visible saving status
+Server-synchronised timer
+Submission confirmation
+Recovery from temporary interruptions
+14. Recommended Project Structure
+
+For the backend, I recommend a Maven multi-module repository to begin with.
+
+examination-management-system/
+|
+|-- backend/
+|   |
+|   |-- api-gateway/
+|   |
+|   |-- user-service/
+|   |
+|   |-- examination-service/
+|   |
+|   |-- question-bank-service/
+|   |
+|   |-- scheduling-service/
+|   |
+|   |-- exam-attempt-service/
+|   |
+|   |-- evaluation-service/
+|   |
+|   |-- result-service/
+|   |
+|   |-- proctoring-service/
+|   |
+|   |-- notification-service/
+|   |
+|   |-- common-contracts/
+|   |
+|   |-- pom.xml
+|
+|-- frontend/
+|   |
+|   |-- admin-panel/
+|   |
+|   |-- examiner-panel/
+|   |
+|   |-- candidate-panel/
+|   |
+|   |-- proctor-panel/
+|
+|-- infrastructure/
+|   |
+|   |-- docker/
+|   |-- kubernetes/
+|   |-- monitoring/
+|
+|-- documentation/
+|
+|-- README.md
+
+Each microservice should have its own business logic, API contracts and data ownership.
+
+A microservice should not directly manipulate another service's database tables. Independent data ownership is a recommended microservices design principle.
+
+15. Production-Ready Technology Stack
+
+Here is the stack I recommend for your project.
+
+Component	Recommended Technology
+Backend Language	Java 21
+Backend Framework	Spring Boot
+Microservice Framework	Spring Cloud
+API Gateway	Spring Cloud Gateway
+Authentication	Keycloak + Spring Security
+Database	PostgreSQL
+ORM	Spring Data JPA / Hibernate
+Database Migration	Flyway
+Cache	Redis
+Message Broker	Apache Kafka
+Frontend	React + TypeScript
+Real-Time Communication	WebSocket
+Video Monitoring	WebRTC + SFU
+Media Storage	AWS S3 / MinIO
+Containerisation	Docker
+Orchestration	Kubernetes
+Monitoring	Prometheus + Grafana
+Distributed Tracing	OpenTelemetry
+API Documentation	OpenAPI
+Testing	JUnit + Mockito + Testcontainers
+CI/CD	GitHub Actions or Jenkins
+
+Spring Boot Actuator supports production-oriented functionality, including application health, metrics and observability.
+
+For production, we should additionally implement:
+
+HTTPS and secure service-to-service communication
+Fine-grained authorisation
+Secrets management
+Rate limiting
+Backup and disaster recovery
+Database migrations
+Centralised logging
+Distributed tracing
+Load testing
+Automated security testing
+Audit trails
+Data retention policies
+16. Recommended Development Roadmap
+
+Instead of building all microservices simultaneously, we should work in phases.
+
+Phase	Modules	Expected Outcome
+Phase 1	API Gateway, Authentication, User Management	Secure user access
+Phase 2	Examination Management, Question Bank	Create examinations and question papers
+Phase 3	Scheduling and Candidate Management	Schedule examinations and assign candidates
+Phase 4	Exam Attempt and Answer Management	Candidates can attend and submit examinations
+Phase 5	Evaluation and Results	Automatic evaluation and results
+Phase 6	Live Proctoring	Monitor candidates during examinations
+Phase 7	Notifications, Reporting and Analytics	Complete administrative functionality
+Phase 8	Performance, Security and Deployment	Production hardening
+My recommendation: What should we implement first?
+
+For your Examination Management System, I suggest beginning with these six components:
+
+1. API Gateway
+
+Route requests to backend services.
+Implement gateway-level security controls.
+
+2. Authentication and User Management
+
+Implement the five user roles.
+Configure Keycloak and Spring Security.
+
+3. Examination Management
+
+Create examinations.
+Configure examination settings.
+Publish examinations.
+
+4. Question Bank Management
+
+Create questions.
+Manage MCQs.
+Generate question papers.
+
+5. Exam Attempt Management
+
+Start examination sessions.
+Display questions.
+Save answers.
+Handle examination submission.
+
+6. Basic Evaluation and Results
+
+Evaluate objective answers.
+Calculate scores.
+Display results.
+
+Once these components are reliable, we should introduce live monitoring and the more advanced features.
+
+17. Important Architecture Decision
+
+Before writing the code, we should decide how much independent deployment we actually need.
+
+Although the final system may contain 10 or more microservices, I would not recommend creating 10 separate deployable applications on day one.
+
+Start with these core services:
+
+Service	Modules Included
+Identity/User Service	Users, roles, profiles
+Examination Service	Exams, question bank, scheduling
+Exam Attempt Service	Candidate sessions, answers, submissions
+Evaluation Service	Marking, results
+Proctoring Service	Live monitoring, alerts
+Notification Service	Email and notifications
+
+Alongside these, use an API Gateway and an external identity provider.
+
+This gives us clear service boundaries without introducing unnecessary distributed-system complexity too early.
+
+We can later extract Question Bank, Scheduling, Answer Management and Result Management as independent services.
+
+What I Suggest We Design Next
+
+Since your objective is a production-ready Spring Boot microservices application, we should create a detailed technical design before implementation.
+
+The next deliverable should be a complete Software Requirements Specification (SRS) and Low-Level Design (LLD) containing:
+
+Functional requirements for every panel
+Complete microservices architecture
+Responsibilities of each microservice
+Database tables with relationships
+REST API specifications
+Authentication and authorisation design
+Examination lifecycle and workflows
+Kafka events and communication patterns
+Live monitoring architecture
+Backend project structure
+Deployment architecture
+Security and performance requirements
+
+My strongest recommendation: Start by designing the Examination Management, Question Bank and Candidate Examination workflow in detail. These form the foundation of the entire system.

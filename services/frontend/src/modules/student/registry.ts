@@ -2,6 +2,7 @@ import { createElement, lazy, type ComponentType, type LazyExoticComponent } fro
 
 const HomeTab = () => createElement("div", null, "Home");
 const EnrolmentTab = () => createElement("div", null, "Enrolment");
+const ExaminationManagementTab = lazy(() => import("./features/ExaminationManagementTab"));
 
 export type StudentTab = {
   id: string;
@@ -17,7 +18,9 @@ export const STUDENT_TABS: StudentTab[] = [
     component: lazy(() => Promise.resolve({ default: HomeTab })) },
   { id: "enrolment", label: "Enrolment", path: "enrolment", order: 20, enabled: true,
     component: lazy(() => Promise.resolve({ default: EnrolmentTab })) },
+  { id: "examination-management", label: "Examination management",
+    path: "examination-management", order: 30, enabled: true,
+    component: ExaminationManagementTab },
 
-  // Future tabs: create the folder first, then add its line here. Examples:
-  // fees, exams (your Module 2 student screens), admit card, results, profile, notifications
+  // Future tabs: fees, admit card, results, profile and notifications.
 ];

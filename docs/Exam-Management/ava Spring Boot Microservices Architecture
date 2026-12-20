@@ -1,0 +1,1000 @@
+ava Spring Boot Microservices Architecture
+
+Let's explore the Examination Management module in detail, including business requirements, frontend screens, database design, REST APIs, business logic, Spring Boot implementation and microservice communication.
+
+This will be one of the core modules of your production-ready Examination Management System.
+
+1. What Is Examination Management?
+
+The Examination Management module allows administrators and examiners to create, configure, schedule, publish and manage examinations.
+
+For example, suppose an organisation wants to conduct an online Java Developer Assessment for 500 candidates.
+
+The administrator should be able to:
+
+Create an examination.
+Add examination details.
+Configure examination rules.
+Select questions from the question bank.
+Generate question papers.
+Schedule the examination.
+Assign candidates.
+Publish the examination.
+Monitor examination progress.
+Close the examination.
+Initiate evaluation.
+Publish results through the Result Management module.
+
+Important architectural distinction: Examination Management controls the examination definition and availability. The Exam Attempt Service handles individual candidates' answers, timers and submissions.
+
+2. Examination Management: Functional Modules
+
+I recommend dividing Examination Management into the following modules.
+
+Module	Description
+Examination Dashboard	View examinations and their status
+Examination Creation	Create new examinations
+Examination Configuration	Configure duration, marks and rules
+Examination Sections	Define examination sections
+Question Paper Management	Assign questions to examinations
+Examination Scheduling	Configure examination dates and times
+Candidate Assignment	Allocate examinations to candidates
+Examination Publishing	Make examinations available
+Examination Monitoring	View examination participation
+Examination Lifecycle	Start, close, cancel or archive examinations
+Examination Reports	View examination-level statistics
+Examination Audit	Track configuration changes
+
+We will implement these capabilities within the initial examination-service.
+
+3. Examination Dashboard
+
+The dashboard is the first screen administrators and examiners see.
+
+Dashboard information
+Information	Description
+Total Examinations	All examinations
+Draft Examinations	Not yet published
+Scheduled Examinations	Published with future availability
+Ongoing Examinations	Currently within the examination window
+Completed Examinations	Closed examinations
+Cancelled Examinations	Cancelled by authorised users
+Assigned Candidates	Candidates allocated to examinations
+Examination listing
+
+The examination listing should contain:
+
+Column	Description
+Examination Code	Unique examination identifier
+Examination Name	Title
+Examination Type	Online, offline or hybrid
+Duration	Examination duration
+Total Marks	Maximum available marks
+Schedule	Start and end date/time
+Status	Draft, Published, Closed
+Created By	Examiner or administrator
+Actions	View, Edit, Duplicate, Publish, Cancel
+Filters
+
+Implement filtering by:
+
+Examination name
+Examination code
+Examination status
+Examination type
+Created by
+Creation date
+Scheduled date
+
+Also include pagination, sorting and search.
+
+4. Create Examination
+
+This is the first major functionality to implement.
+
+4.1 Basic Examination Information
+
+When an examiner clicks Create Examination, display the following fields.
+
+Field	Type	Required
+Examination Name	Text	Yes
+Examination Code	Text	Yes
+Examination Description	Textarea	No
+Examination Category	Dropdown	Yes
+Examination Type	Dropdown	Yes
+Examination Mode	Dropdown	Yes
+Examination Instructions	Rich Text	Yes
+Duration	Number	Yes
+Total Marks	Calculated	Yes
+Passing Marks	Number	Yes
+Created By	From authenticated user	Automatic
+Example
+{
+  "examCode": "JAVA-2026-001",
+  "examName": "Java Developer Assessment",
+  "description": "Assessment for Java developers",
+  "category": "TECHNICAL",
+  "examType": "OBJECTIVE",
+  "mode": "ONLINE",
+  "durationMinutes": 90,
+  "passingMarks": 40,
+  "instructions": "Read all questions carefully."
+}
+4.2 Business Validations
+
+The application should validate:
+
+Examination name cannot be empty.
+Examination code must be unique within its organisation.
+Duration must be greater than zero.
+Passing marks cannot be negative.
+Passing marks cannot exceed total marks.
+Examination configuration must be complete before publication.
+An unauthorised user cannot create or modify an examination.
+
+Recommendation: Calculate total marks from the examination's question-paper sections instead of allowing inconsistent manual values.
+
+5. Examination Configuration
+
+Each examination may have different rules.
+
+We should create a dedicated configuration section.
+
+5.1 General Settings
+Setting	Description	Example
+Duration	Time available for each candidate	90 minutes
+Maximum Attempts	Number of permitted attempts	1
+Passing Marks	Minimum score required	40
+Question Randomisation	Shuffle questions	Enabled
+Option Randomisation	Shuffle MCQ options	Enabled
+Negative Marking	Deduct marks for wrong answers	Disabled
+Backward Navigation	Allow previous questions	Enabled
+Mark for Review	Allow review flags	Enabled
+Auto Submit	Finalise on deadline	Enabled
+Result Visibility	When results are available	After publication
+5.2 Examination Security Settings
+
+These are proposed configurable policies.
+
+Setting	Behaviour
+Webcam Monitoring	Request candidate camera access
+Screen Monitoring	Request screen-sharing access
+Tab Change Monitoring	Record browser focus changes
+Multiple Session Restriction	Prevent simultaneous active attempts
+Candidate Verification	Check candidate identity
+IP Logging	Record connection metadata subject to privacy policy
+Session Timeout	Manage inactivity and disconnection policies
+
+Browser restrictions should not be represented as perfect cheating prevention.
+
+A browser-based system cannot guarantee that a candidate has no other devices or external resources.
+
+6. Examination Sections
+
+An examination may contain multiple sections.
+
+For example:
+
+Java Developer Assessment
+
+Section	Questions	Marks
+Core Java	20	40
+Spring Boot	15	30
+Microservices	10	20
+Database	5	10
+Total	50	100
+Section configuration
+
+Each section should support:
+
+Section name
+Section description
+Question count
+Marks per question
+Negative marks
+Question categories
+Difficulty
+Section order
+Optional section-specific time limit
+Navigation rules
+Example section configuration
+{
+  "sectionName": "Core Java",
+  "sequence": 1,
+  "questionCount": 20,
+  "marksPerQuestion": 2,
+  "negativeMarking": false,
+  "sectionDurationMinutes": null
+}
+
+If we introduce section-specific timers, we must explicitly define whether candidates can revisit earlier sections.
+
+7. Question Paper Management
+
+This module connects Examination Management with the Question Bank.
+
+Required operations
+Select examination.
+Create examination sections.
+Search questions by category.
+Filter by difficulty and question type.
+Add selected questions.
+Validate total marks.
+Review question paper.
+Publish a versioned question-paper snapshot.
+Two important approaches
+
+Approach A: Manual question selection
+
+The examiner manually selects questions from the existing question bank.
+
+Approach B: Automatic paper generation
+
+The examiner defines rules such as:
+
+10 easy questions
+15 medium questions
+5 difficult questions
+
+The system selects eligible questions from the bank.
+
+For production, I recommend supporting both.
+
+Critical requirement: Question versioning
+
+Suppose an examiner creates a question and uses it in an examination.
+
+Later, the examiner updates that question.
+
+The already-published examination must not unexpectedly change.
+
+Therefore, each published examination should reference immutable question versions.
+
+8. Examination Scheduling
+
+Scheduling determines when candidates can start examinations.
+
+Fields
+Field	Description
+Examination ID	Examination reference
+Start Date/Time	Examination window starts
+End Date/Time	Examination window closes
+Time Zone	Display and scheduling time zone
+Duration	Time permitted per attempt
+Late Entry Policy	Whether late starts are permitted
+Rescheduling Policy	Whether schedule modifications are allowed
+Example
+{
+  "examId": "EXAM-1001",
+  "startDateTime": "2026-12-25T10:00:00+05:30",
+  "endDateTime": "2026-12-25T13:00:00+05:30",
+  "timeZone": "Asia/Kolkata",
+  "durationMinutes": 90,
+  "allowLateEntry": true
+}
+Important distinction
+
+The examination window and examination duration are different.
+
+For example:
+
+Examination availability: 10:00 AM to 1:00 PM
+Individual examination duration: 90 minutes
+
+Suppose a candidate starts at 11:00 AM.
+
+The candidate's examination might end at 12:30 PM.
+
+However, if the candidate starts at 12:30 PM, the system must decide whether the candidate receives 90 minutes or whether the closing time of 1:00 PM takes precedence.
+
+Recommended initial policy:
+
+attemptDeadline = min(
+    candidateStartTime.plus(examDuration),
+    examScheduleEndTime
+);
+
+This is a proposed business rule. It should remain configurable for examinations that permit late starts or authorised extensions.
+
+9. Candidate Assignment
+
+Once an examination is configured, an administrator assigns candidates.
+
+Assignment methods
+
+Individual assignment
+
+Select candidates manually.
+
+Bulk assignment
+
+Import candidates using Excel or CSV.
+
+Group assignment
+
+Assign examinations to:
+
+Departments
+Batches
+Courses
+Candidate groups
+Database example
+Assignment ID	Exam ID	Candidate ID	Status
+101	1001	501	ASSIGNED
+102	1001	502	ASSIGNED
+103	1001	503	ASSIGNED
+Business requirements
+Prevent duplicate assignments.
+Validate candidate eligibility.
+Support assignment cancellation.
+Support approved accommodations.
+Maintain assignment history.
+Notify candidates when assignments change.
+10. Examination Lifecycle Management
+
+We must define examination states carefully.
+
+Proposed examination lifecycle
+DRAFT
+  |
+  v
+READY_FOR_REVIEW
+  |
+  v
+APPROVED
+  |
+  v
+PUBLISHED
+  |
+  v
+CLOSED
+  |
+  v
+ARCHIVED
+
+Additional transitions:
+
+DRAFT -> CANCELLED
+ 
+READY_FOR_REVIEW -> DRAFT
+ 
+APPROVED -> DRAFT
+(for controlled revisions)
+ 
+PUBLISHED -> CANCELLED
+(with authorised cancellation policy)
+Meaning of each status
+Status	Meaning
+DRAFT	Examination can be edited
+READY_FOR_REVIEW	Awaiting approval
+APPROVED	Configuration approved
+PUBLISHED	Available according to its schedule
+CLOSED	No further starts permitted
+CANCELLED	Examination cancelled
+ARCHIVED	Retained for historical records
+
+Important: ONGOING is better treated as a derived operational status based on the schedule and active attempts, rather than necessarily persisting it as a separate examination lifecycle state.
+
+11. Examination Management Microservice Architecture
+
+I recommend the following service boundaries.
+
+                  React Admin Panel
+                         |
+                         v
+                    API Gateway
+                         |
+                         v
+                 Examination Service
+                         |
+         --------------------------------
+         |              |               |
+         v              v               v
+    Examination     Question Paper    Scheduling
+      Domain           Domain          Domain
+         |              |               |
+         --------------------------------
+                         |
+                    PostgreSQL
+                         |
+                       Kafka
+                         |
+            -----------------------
+            |          |          |
+         Attempt   Notification   Reporting
+         Service      Service     Consumer
+
+During the initial implementation, examination configuration, question papers and scheduling can remain separate modules inside the same Spring Boot service.
+
+This avoids introducing unnecessary inter-service calls.
+
+For true microservice independence, each service should own its data and expose it through APIs or events rather than allowing other services to directly access its tables.
+
+12. Database Design
+
+The following is my recommended initial database schema.
+
+12.1 examinations
+
+Stores the examination's main information.
+
+Column	Data Type	Description
+id	UUID	Primary key
+exam_code	VARCHAR(50)	Examination code
+exam_name	VARCHAR(255)	Examination name
+description	TEXT	Description
+category_id	UUID	Category reference
+exam_type	VARCHAR(30)	Examination type
+duration_minutes	INTEGER	Duration
+passing_marks	DECIMAL(10,2)	Passing marks
+status	VARCHAR(30)	Lifecycle state
+created_by	UUID	Creator
+created_at	TIMESTAMPTZ	Creation time
+updated_at	TIMESTAMPTZ	Last modification
+version	BIGINT	Optimistic-locking version
+12.2 exam_settings
+
+Stores examination policies.
+
+Column	Data Type
+id	UUID
+exam_id	UUID
+shuffle_questions	BOOLEAN
+shuffle_options	BOOLEAN
+negative_marking	BOOLEAN
+allow_back_navigation	BOOLEAN
+allow_review	BOOLEAN
+max_attempts	INTEGER
+auto_submit	BOOLEAN
+webcam_required	BOOLEAN
+screen_share_required	BOOLEAN
+12.3 exam_sections
+
+Stores examination sections.
+
+Column	Data Type
+id	UUID
+exam_id	UUID
+section_name	VARCHAR(255)
+sequence_no	INTEGER
+duration_minutes	INTEGER
+total_marks	DECIMAL(10,2)
+12.4 exam_schedules
+
+Stores one or more permitted examination windows.
+
+Column	Data Type
+id	UUID
+exam_id	UUID
+start_time	TIMESTAMPTZ
+end_time	TIMESTAMPTZ
+time_zone	VARCHAR(50)
+late_entry_allowed	BOOLEAN
+12.5 exam_assignments
+
+Stores candidate allocations.
+
+Column	Data Type
+id	UUID
+exam_id	UUID
+candidate_id	UUID
+max_attempts	INTEGER
+assignment_status	VARCHAR(30)
+assigned_at	TIMESTAMPTZ
+12.6 exam_paper_snapshots
+
+Stores immutable published papers.
+
+Column	Data Type
+id	UUID
+exam_id	UUID
+version_no	INTEGER
+content_hash	VARCHAR(128)
+published_at	TIMESTAMPTZ
+published_by	UUID
+12.7 exam_paper_items
+
+Stores questions included in each paper version.
+
+Column	Data Type
+id	UUID
+snapshot_id	UUID
+section_id	UUID
+question_version_id	UUID
+sequence_no	INTEGER
+marks	DECIMAL(10,2)
+Database relationships
+EXAMINATIONS
+    |
+    |---- 1:1 EXAM_SETTINGS
+    |
+    |---- 1:N EXAM_SECTIONS
+    |
+    |---- 1:N EXAM_SCHEDULES
+    |
+    |---- 1:N EXAM_ASSIGNMENTS
+    |
+    |---- 1:N EXAM_PAPER_SNAPSHOTS
+                     |
+                     |---- 1:N EXAM_PAPER_ITEMS
+
+Use foreign keys, unique constraints and indexes to enforce the database invariants.
+
+For example, exam_code should be unique within the appropriate organisation scope.
+
+13. REST API Design
+
+The API should be versioned from the beginning.
+
+Examination APIs
+Method	Endpoint	Description
+POST	/api/v1/exams	Create examination
+GET	/api/v1/exams	List examinations
+GET	/api/v1/exams/{id}	Get examination
+PUT	/api/v1/exams/{id}	Update draft
+DELETE	/api/v1/exams/{id}	Delete eligible draft
+POST	/api/v1/exams/{id}/submit-review	Request approval
+POST	/api/v1/exams/{id}/approve	Approve examination
+POST	/api/v1/exams/{id}/publish	Publish examination
+POST	/api/v1/exams/{id}/close	Close examination
+POST	/api/v1/exams/{id}/cancel	Cancel examination
+Section APIs
+Method	Endpoint
+POST	/api/v1/exams/{id}/sections
+GET	/api/v1/exams/{id}/sections
+PUT	/api/v1/exams/{id}/sections/{sectionId}
+DELETE	/api/v1/exams/{id}/sections/{sectionId}
+Scheduling APIs
+Method	Endpoint
+POST	/api/v1/exams/{id}/schedules
+GET	/api/v1/exams/{id}/schedules
+PUT	/api/v1/exams/{id}/schedules/{scheduleId}
+Candidate Assignment APIs
+Method	Endpoint
+POST	/api/v1/exams/{id}/assignments
+GET	/api/v1/exams/{id}/assignments
+DELETE	/api/v1/exams/{id}/assignments/{assignmentId}
+POST	/api/v1/exams/{id}/assignments/import
+
+All write operations should validate the authenticated user's role and examination-specific permissions.
+
+14. Spring Boot Project Structure
+
+For the Examination Service, I recommend organising packages by feature.
+
+examination-service/
+|
+|-- src/main/java/com/exam/management/
+|   |
+|   |-- ExaminationApplication.java
+|   |
+|   |-- config/
+|   |   |-- SecurityConfig.java
+|   |   |-- JpaConfig.java
+|   |
+|   |-- examination/
+|   |   |-- controller/
+|   |   |   |-- ExaminationController.java
+|   |   |
+|   |   |-- dto/
+|   |   |   |-- CreateExamRequest.java
+|   |   |   |-- UpdateExamRequest.java
+|   |   |   |-- ExamResponse.java
+|   |   |
+|   |   |-- entity/
+|   |   |   |-- Examination.java
+|   |   |   |-- ExamStatus.java
+|   |   |
+|   |   |-- repository/
+|   |   |   |-- ExaminationRepository.java
+|   |   |
+|   |   |-- service/
+|   |       |-- ExaminationService.java
+|   |
+|   |-- section/
+|   |-- schedule/
+|   |-- assignment/
+|   |-- questionpaper/
+|   |-- audit/
+|   |
+|   |-- exception/
+|       |-- GlobalExceptionHandler.java
+|
+|-- src/main/resources/
+|   |-- application.yml
+|   |-- db/migration/
+|       |-- V1__create_examinations.sql
+|
+|-- src/test/
+|
+|-- pom.xml
+
+For persistence, Spring Boot provides integration with SQL databases, Hibernate and Spring Data repositories.
+
+15. Spring Boot Implementation Example
+
+Let's implement a basic examination creation workflow.
+
+This is an illustrative starting point. Production implementation still needs security, complete lifecycle rules, auditing and integration tests.
+
+Step 1: Create Entity
+
+Examination.java
+
+package com.exam.management.examination.entity;
+ 
+import jakarta.persistence.*;
+import lombok.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+ 
+@Entity
+@Table(name = "examinations")
+@Getter
+@Setter
+@NoArgsConstructor
+public class Examination {
+ 
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+ 
+    @Column(nullable = false, unique = true)
+    private String examCode;
+ 
+    @Column(nullable = false)
+    private String examName;
+ 
+    private String description;
+ 
+    @Column(nullable = false)
+    private Integer durationMinutes;
+ 
+    private BigDecimal passingMarks;
+ 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ExamStatus status = ExamStatus.DRAFT;
+ 
+    private UUID createdBy;
+ 
+    private Instant createdAt;
+ 
+    @Version
+    private Long version;
+ 
+    @PrePersist
+    public void onCreate() {
+        createdAt = Instant.now();
+    }
+}
+
+createdBy should be obtained from the authenticated identity, not from an arbitrary client-supplied value.
+
+Step 2: Examination Status
+
+ExamStatus.java
+
+public enum ExamStatus {
+ 
+    DRAFT,
+    READY_FOR_REVIEW,
+    APPROVED,
+    PUBLISHED,
+    CLOSED,
+    CANCELLED,
+    ARCHIVED
+ 
+}
+Step 3: DTO
+
+CreateExamRequest.java
+
+package com.exam.management.examination.dto;
+ 
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+ 
+pu*lic record CreateExamRequest(
+ 
+   *@NotBlank
+    String examCode,
+ 
+  * @NotBlank
+    String examName,
+ 
+ *  String description,
+ 
+    @NotNul*
+    @Min(1)
+    Integer durationM*nutes,
+ 
+    @NotNull
+    @DecimalM*n("0.0")
+    BigDecimal passingMar*s
+ 
+) {}
+Step 4: Repository
+
+ExaminationRepository.java
+
+package com.exam.management.*xamination.repository;
+ 
+import org*springframework.data.jpa.repositor*.JpaRepository;
+import java.util.U*ID;
+ 
+public interface ExaminationR*pository
+        extends JpaReposi*ory<Examination, UUID> {
+ 
+    bool*an existsByExamCode(String examCod*);
+ 
+}
+Step 5: Service
+
+ExaminationService.java
+
+@*ervice
+@RequiredArgsConstructor
+pu*lic class ExaminationService {
+ 
+  * private final ExaminationReposito*y repository;
+ 
+    @Transactional
+*   public Examination createExam(
+*           CreateExamRequest reque*t,
+            UUID currentUserId)*{
+ 
+        if (repository.existsBy*xamCode(request.examCode())) {
+   *        throw new IllegalArgumentE*ception(
+                "Examinat*on code already exists"
+          * );
+        }
+ 
+        Examination*exam = new Examination();
+ 
+       *exam.setExamCode(request.examCode(*);
+        exam.setExamName(reques*.examName());
+        exam.setDesc*iption(request.description());
+   *    exam.setDurationMinutes(reques*.durationMinutes());
+        exam.*etPassingMarks(request.passingMark*());
+        exam.setStatus(ExamSt*tus.DRAFT);
+        exam.setCreate*By(currentUserId);
+ 
+        return*repository.save(exam);
+    }
+}
+```*
+
+The @Transactional annotation is supported by Spring's declarative transaction infrastructure.
+
+For production, the unique database constraint must be authoritative because an application-level existence check alone cannot prevent concurrent duplicate inserts.
+
+Step 6: Controller
+
+ExaminationController.java
+
+@RestContr*ller
+@RequestMapping("/api/v1/exam*")
+@RequiredArgsConstructor
+public*class ExaminationController {
+ 
+   *private final ExaminationService s*rvice;
+ 
+    @PostMapping
+    publi* ResponseEntity<Examination> creat*Exam(
+            @Valid @RequestB*dy CreateExamRequest request,
+    *       @AuthenticationPrincipal Jw* jwt) {
+ 
+        UUID userId = UUI*.fromString(
+            jwt.getCl*imAsString("user_id")
+        );
+ 
+*       Examination exam =
+        *   service.createExam(request, use*Id);
+ 
+        return ResponseEntit*
+            .status(HttpStatus.CR*ATED)
+            .body(exam);
+   *}
+}
+
+Note: This assumes your identity provider issues a trusted UUID-valued user_id claim. The actual JWT claim mapping must match your identity-provider configuration.
+
+The final implementation should use a dedicated response DTO instead of exposing the persistence entity.
+
+We should also enforce application permissions within the service layer.
+
+Spring Security supports JWT resource-server authentication for Spring Boot APIs.
+
+16. Important Business Logic: Publishing an Examination
+
+Publishing must not mean simply updating the status from DRAFT to PUBLISHED.
+
+We need a complete validation process.
+
+Publication validation checklist
+
+Before publishing, verify:
+
+Examination is approved.
+Examination has a valid name and code.
+Examination contains at least one question.
+Every question has valid marks.
+Every objective question has a valid answer key.
+Section totals are consistent.
+Passing marks do not exceed the maximum.
+Schedule is valid.
+Required examination policies are configured.
+The current user has permission to publish.
+Proposed publishing algorithm
+@Tr*nsactional
+public void publishExam*UUID examId) {
+ 
+    Examination ex*m = repository.findById(examId)
+  *     .orElseThrow(() ->
+          * new ExamNotFoundException(examId)*        );
+ 
+    if (exam.getStatus*) != ExamStatus.APPROVED) {
+      * throw new InvalidExamStateExcepti*n(
+            "Only approved exam* can be published"
+        );
+    *
+ 
+    validateExamConfiguration(ex*m);
+ 
+    createImmutablePaperSnaps*ot(exam);
+ 
+    exam.setStatus(Exam*tatus.PUBLISHED);
+ 
+    savePublica*ionAudit(exam);
+ 
+    createPublica*ionOutboxEvent(exam);
+}
+
+This is pseudocode for the application service. The helper methods require implementation and the publication event should be dispatched through the outbox after the database transaction commits.
+
+Why use the outbox?
+
+Consider this scenario:
+
+The examination is published successfully.
+The database transaction commits.
+Kafka is temporarily unavailable.
+
+Without a reliable publication mechanism, downstream services might never receive the examination-published event.
+
+Therefore, my recommendation is to save the examination update and its event record in the same PostgreSQL transaction.
+
+A separate publisher then delivers the event to Kafka.
+
+17. Examination Service Communication
+
+The Examination Service must communicate with other business services.
+
+Service	Integration Purpose
+User Service	Validate candidate and examiner references
+Exam Attempt Service	Provide eligibility, schedule and paper snapshot
+Notification Service	Inform candidates of examination assignment
+Proctoring Service	Provide examination monitoring policy
+Evaluation Service	Provide authorised paper and grading information
+Reporting	Supply examination metadata
+Recommended communication pattern
+
+Use REST for:
+
+Reading examination details
+Validating eligibility for an attempt
+Retrieving configuration snapshots
+
+Use Kafka events for:
+
+Examination published
+Examination cancelled
+Candidate assigned
+Examination closed
+
+Example Kafka topics:
+
+exam.published.v1
+ 
+exam.cancelled.v1
+ 
+exam.assignment.created.v1
+ 
+exam.closed.v1
+
+Each event should contain an event ID, version, timestamp, examination identifier and correlation ID.
+
+18. Security Requirements
+
+Examination Management contains sensitive question-paper and assessment information.
+
+Security has to be built into the design.
+
+Authentication
+
+Use:
+
+Keycloak or another trusted OpenID Connect provider
+Spring Security
+JWT access tokens
+Authorisation
+
+Example permissions:
+
+Action	Admin	Examiner	Candidate
+Create Examination	Yes	Yes	No
+Edit Draft	Yes	Assigned exams	No
+Add Questions	Yes	Assigned exams	No
+Approve Examination	Authorised admin	No	No
+Publish Examination	Authorised admin	Permission-based	No
+View Eligible Exam	Yes	Yes	Yes
+Delete Draft	Permission-based	Permission-based	No
+
+These are proposed permissions, not hard-coded rules.
+
+Additional controls
+Never expose correct answer keys to candidates.
+Prevent unauthorised downloads of question papers.
+Record examination configuration changes.
+Validate ownership and organisation scope.
+Encrypt sensitive data.
+Use optimistic locking on administrative updates.
+Protect published examination snapshots from modifications.
+19. Testing Requirements
+
+Before considering Examination Management production-ready, test the following scenarios.
+
+Functional testing
+Create valid examination.
+Reject duplicate examination code.
+Reject invalid examination duration.
+Add and remove sections.
+Validate examination total marks.
+Create and modify schedules.
+Assign candidates.
+Publish approved examinations.
+Reject invalid publication attempts.
+Close examinations.
+Security testing
+Candidate cannot create an examination.
+Examiner cannot edit another examiner's restricted examination.
+Candidate cannot obtain answer keys.
+Unauthorised user cannot publish examinations.
+Expired authentication tokens are rejected.
+Concurrency testing
+Two users edit the same examination.
+Two users attempt publication simultaneously.
+Duplicate candidate assignments occur concurrently.
+Schedule is modified while candidates are attempting an exam.
+Examination is cancelled while active attempts exist.
+
+For these cases, clearly defined transaction boundaries and state transitions are essential.
+
+20. Recommended Implementation Phases
+
+For this module, I recommend implementing the functionality in the following order.
+
+Phase	Development Tasks
+1	Examination entity, repository and CRUD APIs
+2	Examination settings and validations
+3	Examination sections
+4	Question-paper assignment and versioning
+5	Examination scheduling
+6	Candidate assignment
+7	Approval and publishing workflow
+8	Kafka integration
+9	Security, auditing and concurrency controls
+10	Integration testing and production hardening
+Final Recommendation
+
+For your production-ready application, the most important part of Examination Management is not simply creating examinations.
+
+It is correctly managing the complete lifecycle:
+
+Create → Configure → Add Questions → Schedule → Assign Candidates → Approve → Publish → Conduct → Close → Evaluate → Release Results
+
+The Examination Service owns the first part of this lifecycle and coordinates with the Attempt, Evaluation, Proctoring and Result modules for the remaining stages.
+
+I recommend implementing Examination Creation, Configuration and Section Management first, including their PostgreSQL schema, Spring Boot controllers, services, repositories and validation tests. These will form the foundation for question-paper versioning and publishing.

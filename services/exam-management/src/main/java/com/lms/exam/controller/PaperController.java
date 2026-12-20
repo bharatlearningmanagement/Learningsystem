@@ -1,0 +1,95 @@
+package com.lms.exam.controller;
+
+import com.lms.exam.api.CorrelationIdFilter;
+import com.lms.exam.api.mapper.PaperMapper;
+import com.lms.exam.api.request.PaperItemRequest;
+import com.lms.exam.api.response.PaperItemResponse;
+import com.lms.exam.api.response.PaperSnapshotResponse;
+import com.lms.exam.application.ActorContext;
+import com.lms.exam.service.PaperService;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/exams/{examId}")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+public class PaperController {
+    private final PaperService service;
+    private final PaperMapper mapper;
+    private final ActorContext actorContext;
+
+    public PaperController(PaperService service, PaperMapper mapper, ActorContext actorContext) {
+        this.service = service;
+        this.mapper = mapper;
+        this.actorContext = actorContext;
+    }
+
+    @PostMapping("/paper/snapshots")
+    @Operation(summary = "Create a versioned draft question paper")
+    public ResponseEntity<PaperSnapshotResponse> createSnapshot(
+            @PathVariable UUID examId, JwtAuthenticationToken authentication) {
+        var snapshot = service.createDraft(actorContext.organisationId(authentication), examId,
+                actorContext.userId(authentication), isAdministrator(authentication));
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(snapshot));
+    }
+
+    @PostMapping("/paper/snapshots/{snapshotId}/items")
+    @Operation(summary = "Add a question version to a draft paper")
+    public ResponseEntity<PaperItemResponse> addItem(
+            @PathVariable UUID examId, @PathVariable UUID snapshotId,
+            @Valid @RequestBody PaperItemRequest request, JwtAuthenticationToken authentication) {
+        var item = service.addItem(actorContext.organisationId(authentication), examId, snapshotId,
+                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(item));
+    }
+
+    @DeleteMapping("/paper/snapshots/{snapshotId}/items/{itemId}")
+    public ResponseEntity<Void> removeItem(
+            @PathVariable UUID examId, @PathVariable UUID snapshotId, @PathVariable UUID itemId,
+            JwtAuthenticationToken authentication) {
+        service.removeItem(actorContext.organisationId(authentication), examId, snapshotId, itemId,
+                actorContext.userId(authentication), isAdministrator(authentication));
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/paper/snapshots/{snapshotId}/preview")
+    @Operation(summary = "Preview a paper without answer keys")
+    public List<PaperItemResponse> preview(
+            @PathVariable UUID examId, @PathVariable UUID snapshotId, JwtAuthenticationToken authentication) {
+        return service.preview(actorContext.organisationId(authentication), examId, snapshotId,
+                actorContext.userId(authentication), isAdministrator(authentication))
+                .stream().map(mapper::toResponse).toList();
+    }
+
+    @PostMapping("/publish")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @Operation(summary = "Validate and publish an approved examination")
+    public PaperSnapshotResponse publish(
+            @PathVariable UUID examId, JwtAuthenticationToken authentication, HttpServletRequest request) {
+        Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
+        UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
+        return mapper.toResponse(service.publish(actorContext.organisationId(authentication), examId,
+                actorContext.userId(authentication), correlationId));
+    }
+
+    private boolean isAdministrator(JwtAuthenticationToken authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")
+                        || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
+    }
+}

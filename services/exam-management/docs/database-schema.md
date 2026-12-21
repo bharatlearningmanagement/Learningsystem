@@ -23,6 +23,23 @@ The service owns the `exam_db` PostgreSQL database and manages its schema throug
 | `exam_status_history` | Append-only examination lifecycle transition history. |
 | `exam_audit_logs` | Administrative before/after audit documents and correlation ID. JSONB is used only for these change documents. |
 | `outbox_events` | Durable event envelope, payload, retry state and publication timestamps for asynchronous Kafka delivery. |
+| `enrollment_institutions` | Organisation-scoped institution catalogue; case-insensitive unique names per organisation. |
+| `enrollment_courses` | Institution-specific course catalogue; a composite foreign key prevents cross-organisation links. |
+| `student_enrollments` | Organisation-scoped student applications with course/academic period, lifecycle status and optimistic version. Student UUIDs refer to Auth Service. |
+| `enrollment_audit_logs` | Append-only enrolment action and status history, tied to the same organisation and student as the application. |
+| `monitoring_incidents` | Candidate-reported technical issues linked to an existing attempt, with review status and optimistic version. |
+| `monitoring_incident_history` | Append-only creation and administrator review history for technical incidents. |
+| `monitoring_sessions` | One heartbeat session per existing attempt; records the last heartbeat received by the server. |
+| `monitoring_connection_interruptions` | Append-only bounded heartbeat gaps recorded on reconnection. |
+
+V13 introduces the institution and course catalogue; V14 adds an incomplete enrolment workflow.
+V15 makes enrolment audit logs append-only.
+V16 adds technical issue reporting and review; it does not create live monitoring,
+evidence storage, eligibility checks or disciplinary workflows.
+V17 adds heartbeat sessions and reconnection-gap history; connection status is
+derived from the attempt state and heartbeat age, not video stream status.
+Document verification, enrolment approval, exam-specific requirements and eligibility enforcement
+are not implemented yet; submitted enrolments do not establish a student's eligibility.
 
 `exam_section_paper_totals` is a view, not a stored table: it calculates marks and question counts from items in the exam's current published snapshot. Draft paper totals should be calculated against the draft snapshot being validated.
 

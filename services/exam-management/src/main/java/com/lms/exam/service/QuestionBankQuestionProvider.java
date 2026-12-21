@@ -11,6 +11,6 @@ public interface QuestionBankQuestionProvider {
     record Filter(QuestionDifficulty difficulty, UUID categoryId, String questionType, int size) {
     }
 
-    record Question(UUID questionVersionId, QuestionDifficulty difficulty, String questionType) {
+    record Question(UUID questionVersionId, QuestionDifficulty difficulty, String questionType, String text) {
     }
 }

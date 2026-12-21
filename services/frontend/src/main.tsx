@@ -20,12 +20,12 @@ const theme = createTheme({
       light: "#D7F0EC",
       contrastText: "#FFFFFF",
     },
-    success: { main: "#24856B" },
-    warning: { main: "#B7791F" },
-    error: { main: "#C34D58" },
-    background: { default: "#F4F7FB", paper: "#FFFFFF" },
-    text: { primary: "#1E293B", secondary: "#64748B" },
-    divider: "#E2E8F0",
+    success: { main: "#18725C" },
+    warning: { main: "#A15C12" },
+    error: { main: "#B23C4A" },
+    background: { default: "#F3F7FA", paper: "#FFFFFF" },
+    text: { primary: "#192C40", secondary: "#52677D" },
+    divider: "#DCE6EE",
   },
   shape: { borderRadius: 12 },
   typography: {
@@ -38,8 +38,11 @@ const theme = createTheme({
   components: {
     MuiButton: {
       styleOverrides: {
-        root: { borderRadius: 10, paddingInline: 16 },
-        contained: { boxShadow: "0 4px 12px rgba(35,74,114,.18)" },
+        root: {
+          borderRadius: 10, paddingInline: 16,
+          "&.Mui-focusVisible": { outline: "3px solid #78B9D2", outlineOffset: 2 },
+        },
+        contained: { boxShadow: "0 4px 12px rgba(35,74,114,.18)", "&:hover": { boxShadow: "0 6px 16px rgba(35,74,114,.24)" } },
       },
     },
     MuiCard: {
@@ -54,8 +57,27 @@ const theme = createTheme({
     },
     MuiOutlinedInput: {
       styleOverrides: {
-        root: { borderRadius: 10 },
+        root: {
+          borderRadius: 10,
+          "&:not(.Mui-disabled):not(.Mui-error):hover .MuiOutlinedInput-notchedOutline": { borderColor: "#6A90AA" },
+          "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": { borderColor: "#236586", borderWidth: 2 },
+        },
       },
+    },
+    MuiDialog: {
+      styleOverrides: { paper: { borderRadius: 18, backgroundImage: "none" } },
+    },
+    MuiDialogTitle: {
+      styleOverrides: { root: { fontWeight: 700, overflowWrap: "anywhere" } },
+    },
+    MuiDialogActions: {
+      styleOverrides: { root: { gap: 8, padding: "16px 24px", flexWrap: "wrap" } },
+    },
+    MuiAlert: {
+      styleOverrides: { root: { borderRadius: 12, alignItems: "flex-start" }, message: { minWidth: 0, overflowWrap: "anywhere" } },
+    },
+    MuiChip: {
+      styleOverrides: { root: { fontWeight: 600 }, label: { overflow: "hidden", textOverflow: "ellipsis" } },
     },
   },
 });

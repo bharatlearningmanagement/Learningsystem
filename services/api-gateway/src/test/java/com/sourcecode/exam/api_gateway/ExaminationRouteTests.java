@@ -39,6 +39,11 @@ class ExaminationRouteTests {
         assertThat(matches.test(exchange("/api/v1/exams/123"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/exam-categories/123"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/question-bank/versions"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/enrollment-catalog/institutions"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/enrollment-catalog/institutions/123/courses"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/enrollments"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/enrollments/123/submit"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/admin/enrollments/pending"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/candidate/unrelated"))).isFalse();
     }
 

@@ -49,7 +49,10 @@ api.interceptors.response.use(
     const apiError: ApiError = {
       status,
       code: body?.code ?? (status === null ? "NETWORK_ERROR" : "UNKNOWN_ERROR"),
-      message: body?.detail ?? (status === null ? "Cannot reach the server" : "Something went wrong"),
+      message: body?.detail ?? (status === null ? "Cannot reach the server"
+        : status === 404 ? "The requested service or resource was not found. Check that the gateway and services are up to date."
+        : status === 503 ? "The service is temporarily unavailable. Please try again later."
+        : "Something went wrong"),
       fieldErrors: body?.fieldErrors ?? body?.errors,
       traceId: body?.traceId ?? body?.correlationId,
     };

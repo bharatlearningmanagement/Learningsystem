@@ -9,6 +9,9 @@ import com.lms.exam.api.response.PaperSnapshotResponse;
 import com.lms.exam.api.response.PaperValidationResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.PaperService;
+import com.lms.exam.service.CandidateQuestionContentProvider;
+import com.lms.exam.service.CandidateQuestionContentSanitizer;
+import com.lms.exam.application.ApiException;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,11 +39,14 @@ public class PaperController {
     private final PaperService service;
     private final PaperMapper mapper;
     private final ActorContext actorContext;
+    private final CandidateQuestionContentProvider questionContent;
 
-    public PaperController(PaperService service, PaperMapper mapper, ActorContext actorContext) {
+    public PaperController(PaperService service, PaperMapper mapper, ActorContext actorContext,
+            CandidateQuestionContentProvider questionContent) {
         this.service = service;
         this.mapper = mapper;
         this.actorContext = actorContext;
+        this.questionContent = questionContent;
     }
 
     @PostMapping("/paper/snapshots")
@@ -121,6 +127,23 @@ public class PaperController {
         return service.preview(actorContext.organisationId(authentication), examId, snapshotId,
                 actorContext.userId(authentication), isAdministrator(authentication))
                 .stream().map(mapper::toResponse).toList();
+    }
+
+    public record PaperQuestionContent(UUID questionVersionId, tools.jackson.databind.JsonNode content) {}
+
+    @GetMapping("/paper/snapshots/{snapshotId}/questions/{questionVersionId}/content")
+    @Operation(summary = "Read the content of a question assigned to this paper without answer keys")
+    public PaperQuestionContent questionContent(@PathVariable UUID examId, @PathVariable UUID snapshotId,
+            @PathVariable UUID questionVersionId, JwtAuthenticationToken authentication) {
+        UUID organisationId = actorContext.organisationId(authentication);
+        boolean assigned = service.preview(organisationId, examId, snapshotId, actorContext.userId(authentication),
+                        isAdministrator(authentication)).stream()
+                .anyMatch(item -> item.getQuestionVersionId().equals(questionVersionId));
+        if (!assigned) throw ApiException.notFound("Paper question");
+        var question = questionContent.fetch(organisationId, questionVersionId,
+                authentication.getToken().getTokenValue());
+        return new PaperQuestionContent(questionVersionId,
+                CandidateQuestionContentSanitizer.sanitize(question.content()));
     }
 
     @PostMapping("/paper/snapshots/{snapshotId}/validate")

@@ -41,6 +41,105 @@ If startup reports a non-empty `public` schema without Flyway history, keep `DB_
 Swagger UI: `http://localhost:5050/swagger-ui.html`  
 OpenAPI JSON: `http://localhost:5050/v3/api-docs`
 
+Question paper search displays question text when supplied by the Question Bank;
+the version UUID remains the identifier used to assign a question. Paper preview
+loads question content without answer keys through the authorised exam/snapshot
+content endpoint. If an external Question Bank omits text or its candidate-view
+content is unavailable, the editor reports that the text is unavailable instead
+of presenting the UUID as the question name.
+
+See [proctoring integration analysis](docs/proctoring-integration-analysis.md) for the
+current monitoring limitations and the proposed exam-entry and evidence boundaries.
+
+### Technical issue reports
+
+V16 allows candidates to report a technical issue from an active attempt using
+`POST /api/v1/candidate/exams/attempts/{attemptId}/incidents` with
+`{"description":"..."}`. The candidate and organisation come from the JWT.
+The attempt must belong to that candidate and still be active. A report does not
+pause the timer, automatically notify a supervisor, or indicate misconduct.
+
+Administrators can use **Technical reports** on a published or historical exam.
+The corresponding APIs are `GET /api/v1/exams/{examId}/incidents`,
+`GET /api/v1/exams/{examId}/incidents/{incidentId}/history`, and
+`POST /api/v1/exams/{examId}/incidents/{incidentId}/review`. Review requires
+`{"version":0,"status":"UNDER_REVIEW","notes":"..."}` with the current version.
+An open report can move to `UNDER_REVIEW`; a reviewed report can move to
+`NEEDS_MORE_INFORMATION`, `DISMISSED`, or `RESOLVED`. A report needing more
+information can return to review. Each change requires notes and is recorded in
+append-only history. Proctors cannot access these reports until assignment-based
+authorisation is implemented. Evidence, appeals and disciplinary decisions are
+not supported. Reports contain free text and require operational access,
+retention and deletion policies before production use.
+
+### Connection heartbeats (not live video)
+
+V17 adds browser heartbeat tracking for active examination attempts. The
+candidate page sends a heartbeat approximately every 25 seconds while open, and
+discloses this before starting. `POST
+/api/v1/candidate/exams/attempts/{attemptId}/monitoring/heartbeat` uses the JWT
+identity and organisation, checks attempt ownership and deadline, and creates
+one session per attempt. It cannot prove a candidate is present or that a
+camera, microphone, recording or video stream is working.
+
+Administrators can use **Connection status** or
+`GET /api/v1/exams/{examId}/monitoring/sessions`, and inspect recorded gaps with
+`GET /api/v1/exams/{examId}/monitoring/sessions/{sessionId}/interruptions`.
+Both accept `page` and `size`. Only attempts that have sent a heartbeat appear.
+Statuses are calculated on read: `CONNECTED` means a recent heartbeat,
+`INTERRUPTED` means the last heartbeat is stale, and `ENDED` means the attempt
+has ended or reached its deadline. A gap is stored only when a later heartbeat
+arrives; the recorded timestamps bound the gap and do not establish its cause.
+The threshold is configured with `PROCTORING_HEARTBEAT_TIMEOUT` (default `90s`,
+minimum `30s`, maximum `1h`); use a value that accommodates the heartbeat
+interval and network delays. Proctors have no access until assignment-based
+authorisation is implemented. No active notification, video, recording,
+mandatory monitoring-readiness check, or misconduct conclusion is provided.
+Deployments must establish appropriate notice, data retention and deletion
+policies before production use.
+
+### Enrolment foundation (incomplete)
+
+V13 adds organisation-scoped institution and course catalogues. ADMIN and SUPER_ADMIN can
+create entries using `POST /api/v1/enrollment-catalog/institutions` and
+`POST /api/v1/enrollment-catalog/institutions/{institutionId}/courses`, with a JSON body
+such as `{"name":"Example"}`. Students and administrators can list them using the
+corresponding GET endpoints, with zero-based `page` and `size` (1–100) parameters.
+Names are unique ignoring case within their organisation or institution respectively.
+The gateway must be restarted with its updated route configuration.
+
+V14 adds student applications through `POST /api/v1/enrollments`, `GET /api/v1/enrollments/me`,
+`GET` and `PUT /api/v1/enrollments/{id}`, and `POST /api/v1/enrollments/{id}/submit`.
+The create request contains `institutionId`, `courseId`, `academicYear` in `YYYY-YYYY` form,
+and `semester`; updates contain `version` and an `application` object with those fields.
+Submit requires `{"version":0}` with the current version. Students are identified from the
+JWT, not from request parameters. Administrators can list pending applications, inspect their
+history, and review or reject them through `/api/v1/admin/enrollments`. Administrative actions
+also require the current version; rejection requires a reason in `remarks`.
+
+The student **Enrolment** tab supports creating, editing and submitting applications and viewing
+their status. Administrators can open **Enrolments** from the examination dashboard to create
+institutions and courses, search pending applications, inspect their history, and review or reject
+them. The interfaces expose only the implemented operations; document upload and approval are not
+available.
+
+A ClamAV streaming scanner component is present as a foundation for document uploads. Configure
+`DOCUMENT_VERIFICATION_CLAMAV_HOST`, `DOCUMENT_VERIFICATION_CLAMAV_PORT`,
+`DOCUMENT_VERIFICATION_CLAMAV_TIMEOUT_MILLIS` and `DOCUMENT_VERIFICATION_MAX_FILE_BYTES` when
+deploying the future document pipeline. ClamAV's streaming protocol is unauthenticated and
+unencrypted; use a trusted isolated network or an authenticated encrypted tunnel. The scanner
+rejects unavailable or unrecognized responses; a clean scan is not proof of authenticity.
+**No upload endpoint invokes the scanner yet**, and document storage and approval are not
+implemented.
+
+This workflow is incomplete. Document processing, enrolment approval, exam-specific requirements
+and start-time eligibility enforcement are not implemented. Existing exams still use their
+previous start behavior, including for students without an enrolment. Do not treat submission
+as approval or deploy these changes as an eligibility control. V13 and V14 are additive and
+do not backfill or modify existing exam data. Take a verified database
+backup before migration; for recovery, restore the backup or deploy a reviewed corrective
+migration. Do not edit an applied migration or use Flyway repair to hide schema differences.
+
 Requests from the frontend go through API Gateway on port `8080`, which validates the login session and forwards API calls to this service on port `5050`. Exam Management verifies the HS256 signature, expiry, configured `JWT_ISSUER` (default `auth-service`) and `JWT_AUDIENCE` (default `examination-service`) using the shared `JWT_SECRET`. Auth Service emits matching `JWT_ISSUER` and `JWT_AUDIENCE` claims; users must sign in again after changing these settings. Candidate access is granted to the `STUDENT` role as `CANDIDATE`. Management endpoints require the UUID `organisation_id` claim issued by Auth Service.
 
 For Keycloak instead of the shared-secret issuer, set `JWT_MODE=keycloak`, `KEYCLOAK_ISSUER` to the exact realm issuer URL, `KEYCLOAK_JWK_SET_URI` to that realm's HTTPS certificate endpoint, and `JWT_AUDIENCE` to the configured client audience. Configure Keycloak to issue a UUID subject, a UUID `organisation_id` claim, the audience and recognised realm roles. Only the selected mode is active; Keycloak mode does not accept existing shared-secret tokens. Protect and restrict the configured JWK endpoint, and use TLS in production.

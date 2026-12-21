@@ -74,12 +74,24 @@ export default function LoginPage() {
   };
 
   return (
-    <Container maxWidth="xs">
-      <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center" }}>
-        <Paper elevation={3} sx={{ p: 4, width: "100%" }}>
-          <Typography variant="h5" component="h1" gutterBottom>Exam Platform</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Sign in to continue
+    <Box sx={{
+      minHeight: "100vh", display: "flex", alignItems: "center", py: 4,
+      background: "radial-gradient(circle at 15% 15%, #d7edee, transparent 38%), linear-gradient(135deg, #edf5fb, #f8fafc 55%, #e8f4f1)",
+    }}>
+      <Container maxWidth="sm">
+        <Paper elevation={0} sx={{
+          p: { xs: 3, sm: 4.5 }, width: "100%", maxWidth: 480, mx: "auto",
+          border: "1px solid", borderColor: "divider", borderRadius: 4,
+          boxShadow: "0 18px 48px rgba(24,56,83,.1)",
+        }}>
+          <Box sx={{ width: 44, height: 44, display: "grid", placeItems: "center", borderRadius: 2.5,
+            bgcolor: "primary.dark", color: "white", fontWeight: 800, mb: 2.5 }}>E</Box>
+          <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".1em" }}>
+            Examination Management
+          </Typography>
+          <Typography variant="h4" component="h1" sx={{ mt: 0.5 }}>Welcome back</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
+            Sign in to access your examination workspace.
           </Typography>
 
           {reasonText && <Alert severity="info" sx={{ mb: 2 }}>{reasonText}</Alert>}
@@ -108,7 +120,7 @@ export default function LoginPage() {
             </Button>
           </Box>
         </Paper>
-      </Box>
-    </Container>
+      </Container>
+    </Box>
   );
 }

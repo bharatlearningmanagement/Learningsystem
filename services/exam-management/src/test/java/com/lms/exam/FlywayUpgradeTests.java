@@ -50,7 +50,7 @@ class FlywayUpgradeTests {
                 .schemas("exam_management", "public")
                 .defaultSchema("exam_management")
                 .load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(17);
         latest.validate();
 
         try (var connection = DriverManager.getConnection(
@@ -75,7 +75,7 @@ class FlywayUpgradeTests {
                 .filteredOn(migration -> migration.getVersion() != null)
                 .extracting(migration -> migration.getChecksum())
                 .startsWith(-236136126, 1902813918, -1673705080, -1024245270)
-                .hasSize(12);
+                .hasSize(18);
         assertThat(latest.info().applied())
                 .filteredOn(migration -> migration.getVersion() != null
                         && migration.getVersion().getVersion().equals("7"))
@@ -96,6 +96,61 @@ class FlywayUpgradeTests {
                 assertThat(result.next()).isTrue();
                 assertThat(result.getInt(1)).isEqualTo(1);
             }
+        }
+    }
+
+    @Test
+    void upgradesOriginalVersionFourteenWithoutLosingEnrollmentHistory() throws Exception {
+        String schema = "exam_enrollment_upgrade";
+        Flyway v14 = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas(schema, "public").defaultSchema(schema).target("14").load();
+        v14.migrate();
+        assertThat(v14.info().current().getChecksum()).isEqualTo(2036130634);
+        UUID organisation = UUID.randomUUID();
+        UUID student = UUID.randomUUID();
+        UUID institution = UUID.randomUUID();
+        UUID course = UUID.randomUUID();
+        UUID enrollment = UUID.randomUUID();
+        UUID audit = UUID.randomUUID();
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute("SET search_path TO " + schema);
+            statement.executeUpdate("""
+                    INSERT INTO enrollment_institutions (id, organisation_id, name, created_by)
+                    VALUES ('%s', '%s', 'College', '%s')
+                    """.formatted(institution, organisation, student));
+            statement.executeUpdate("""
+                    INSERT INTO enrollment_courses (id, organisation_id, institution_id, name, created_by)
+                    VALUES ('%s', '%s', '%s', 'Course', '%s')
+                    """.formatted(course, organisation, institution, student));
+            statement.executeUpdate("""
+                    INSERT INTO student_enrollments (id, organisation_id, student_id, enrollment_number,
+                        institution_id, course_id, academic_year, semester, status)
+                    VALUES ('%s', '%s', '%s', 'ENR-TEST', '%s', '%s', '2026-2027', 1, 'DRAFT')
+                    """.formatted(enrollment, organisation, student, institution, course));
+            statement.executeUpdate("""
+                    INSERT INTO enrollment_audit_logs (id, enrollment_id, organisation_id, student_id, actor_id,
+                        action, new_status) VALUES ('%s', '%s', '%s', '%s', '%s', 'CREATED', 'DRAFT')
+                    """.formatted(audit, enrollment, organisation, student, student));
+        }
+
+        Flyway latest = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas(schema, "public").defaultSchema(schema).load();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
+        latest.validate();
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement()) {
+            try (var result = statement.executeQuery("""
+                    SELECT action FROM %s.enrollment_audit_logs WHERE id = '%s'
+                    """.formatted(schema, audit))) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString(1)).isEqualTo("CREATED");
+            }
+            assertThatThrownBy(() -> statement.executeUpdate("""
+                    DELETE FROM %s.enrollment_audit_logs WHERE id = '%s'
+                    """.formatted(schema, audit)))
+                    .isInstanceOf(java.sql.SQLException.class)
+                    .hasMessageContaining("append-only");
         }
     }
 
@@ -172,7 +227,7 @@ class FlywayUpgradeTests {
         Flyway latest = Flyway.configure().dataSource(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema, "public").defaultSchema(schema).load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(10);
         latest.validate();
         try (var connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -220,7 +275,7 @@ class FlywayUpgradeTests {
         }
         Flyway latest = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema, "public").defaultSchema(schema).load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(8);
         latest.validate();
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement();

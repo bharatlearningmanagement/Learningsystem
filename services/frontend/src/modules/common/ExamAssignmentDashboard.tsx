@@ -21,11 +21,9 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
-import { useNavigate } from "react-router-dom";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { decodeToken } from "../../shared/jwt";
-import { logoutOnServer } from "../auth/authApi";
 
 type Exam = {
   id: string;
@@ -78,10 +76,7 @@ export default function ExamAssignmentDashboard() {
   const [groupName, setGroupName] = useState("");
   const [editingGroupId, setEditingGroupId] = useState("");
   const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
-  const role = useAuthStore((state) => state.role);
   const token = useAuthStore((state) => state.token);
-  const logout = useAuthStore((state) => state.logout);
-  const navigate = useNavigate();
   const missingOrganisationClaim = !decodeToken(token ?? "")?.organisationId;
 
   const loadOptions = useCallback(async () => {
@@ -242,42 +237,9 @@ export default function ExamAssignmentDashboard() {
     }
   };
 
-  const signOut = async () => {
-    await logoutOnServer();
-    logout();
-    navigate("/login", { replace: true });
-  };
-
   return (
-    <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
-      <Box component="header" sx={{
-        position: "sticky", top: 0, zIndex: 1100, borderBottom: 1,
-        borderColor: "rgba(255,255,255,.12)", bgcolor: "primary.dark", color: "common.white",
-        boxShadow: "0 4px 18px rgba(23,54,83,.18)",
-      }}>
-        <Container maxWidth="lg" sx={{ py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", flexGrow: 1 }}>
-            <Box sx={{
-              width: 34, height: 34, borderRadius: 2, display: "grid", placeItems: "center",
-              bgcolor: "secondary.main", color: "white", fontWeight: 800, fontSize: 16,
-            }}>E</Box>
-            <Typography variant="h6">Examination Management</Typography>
-          </Stack>
-          {role === "DEPARTMENT" && <>
-            <Button color="inherit" onClick={() => navigate("/department/question-bank")}>Question Bank</Button>
-            <Button color="inherit" onClick={() => navigate("/department/departments")}>My departments</Button>
-          </>}
-          <Chip size="small" variant="outlined" label={role ?? "User"} sx={{
-            color: "white", borderColor: "rgba(255,255,255,.28)",
-            bgcolor: "rgba(255,255,255,.08)",
-          }} />
-          <Tooltip title="Sign out of Examination Management">
-            <Button onClick={() => void signOut()} color="inherit"
-              sx={{ "&:hover": { bgcolor: "rgba(255,255,255,.1)" } }}>Log out</Button>
-          </Tooltip>
-        </Container>
-      </Box>
-      <Container maxWidth="md" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1 }}>
+    <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
+      <Container component="main" maxWidth="md" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
         <Stack spacing={3}>
           <Box sx={{
             p: { xs: 2.5, sm: 3.5 }, borderRadius: 4,

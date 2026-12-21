@@ -3,7 +3,6 @@ import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Container, FormControlLabel,
   MenuItem, Stack, TextField, Typography,
 } from "@mui/material";
-import { useNavigate } from "react-router-dom";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 
@@ -25,11 +24,14 @@ const emptyForm = (): Form => ({
   options: [{ text: "", correct: false }, { text: "", correct: false }],
 });
 const pageSize = 20;
+const sectionSx = {
+  p: { xs: 2, sm: 3 }, bgcolor: "background.paper", border: 1,
+  borderColor: "divider", borderRadius: 3, boxShadow: "0 4px 18px rgba(30,41,59,.045)",
+};
 
 export default function QuestionBankPage() {
   const role = useAuthStore((state) => state.role);
   const admin = role === "ADMIN" || role === "SUPER_ADMIN";
-  const navigate = useNavigate();
   const [status, setStatus] = useState<Status>("PUBLISHED");
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<Question[]>([]);
@@ -121,20 +123,18 @@ export default function QuestionBankPage() {
   };
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
-        <Box component="nav" aria-label="Management navigation">
-          <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-            <Button onClick={() => navigate(admin ? "/admin" : "/department")}>Examinations</Button>
-            <Button onClick={() => navigate(admin ? "/admin/departments" : "/department/departments")}>Departments</Button>
-          </Stack>
+        <Box sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: "1px solid #D9E6F1",
+          background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)" }}>
+          <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>Content workspace</Typography>
+          <Typography variant="h4" component="h1">Question Bank</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.75 }}>Create choice questions and manage their versions.</Typography>
         </Box>
-        <Box><Typography variant="h4" component="h1">Question Bank</Typography>
-          <Typography color="text.secondary">Create choice questions and manage their versions.</Typography></Box>
         <Alert severity="info">When no external Question Bank is configured, published local choice questions support candidate delivery and exact-match grading. The separate department paper approval workflow is not yet available.</Alert>
         {error && <Alert severity="error">{error}</Alert>}
         {success && <Alert severity="success">{success}</Alert>}
-        <Box component="section" aria-labelledby="questions-heading">
+        <Box component="section" aria-labelledby="questions-heading" sx={sectionSx}>
           <Typography id="questions-heading" variant="h6">Question versions</Typography>
           <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ my: 2 }}>
             <TextField select label="Status" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(0); }} sx={{ minWidth: 140 }}>
@@ -155,7 +155,7 @@ export default function QuestionBankPage() {
           {loading ? <CircularProgress aria-label="Loading questions" /> : items.length === 0
             ? <Typography>No question versions match these filters.</Typography>
             : <Stack spacing={1}>{items.map((item) => (
-              <Box key={item.questionVersionId} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
+              <Box key={item.questionVersionId} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2, bgcolor: "#F8FAFC", overflowWrap: "anywhere" }}>
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
                   <Box sx={{ flexGrow: 1 }}><Typography>{item.text}</Typography>
                     <Typography variant="body2" color="text.secondary">{item.difficulty} · {item.questionType.replaceAll("_", " ")} · Subject {item.subjectName ?? `not named (${item.subjectId})`}</Typography></Box>
@@ -168,18 +168,18 @@ export default function QuestionBankPage() {
             <Button disabled={loading || items.length < pageSize} onClick={() => setPage(page + 1)}>Next</Button>
           </Stack>
         </Box>
-        {selected && <Box component="section" aria-label="Selected question version" sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
+        {selected && <Box component="section" aria-label="Selected question version" sx={{ ...sectionSx, overflowWrap: "anywhere" }}>
           <Typography variant="h6">Version {selected.versionNumber} · {selected.status}</Typography>
           <Typography>{selected.text}</Typography>
           <Typography variant="body2">Question ID: {selected.questionId} · Version ID: {selected.versionId}</Typography>
           {selected.options.map((option) => <Typography key={option.id}> {option.correct ? "✓ " : "○ "}{option.text}</Typography>)}
-          <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+          <Stack direction="row" sx={{ mt: 1, flexWrap: "wrap", gap: 1 }}>
             <Button disabled={busy} onClick={() => revise(selected)}>Create new version</Button>
             {admin && selected.status === "DRAFT" && <Button disabled={busy} variant="contained" onClick={() => void publish()}>Publish</Button>}
             <Button onClick={() => setSelected(null)}>Close</Button>
           </Stack>
         </Box>}
-        <Box id="question-editor" component="section" aria-labelledby="editor-heading" sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
+        <Box id="question-editor" component="section" aria-labelledby="editor-heading" sx={{ ...sectionSx, scrollMarginTop: 16, overflowWrap: "anywhere" }}>
           <Stack spacing={2}>
             <Typography id="editor-heading" variant="h6">{revisionOf ? `New version of ${revisionOf.questionId}` : "Create question"}</Typography>
             <TextField label="Subject name" required value={form.subjectName} onChange={(e) => setForm({ ...form, subjectName: e.target.value })} slotProps={{ htmlInput: { maxLength: 150 } }} helperText={revisionOf && !revisionOf.subjectName ? "This older question has no subject name; enter one for the new version." : "Use the same subject name to group related questions."} />
@@ -198,7 +198,7 @@ export default function QuestionBankPage() {
                   : form.questionType === "SINGLE_CHOICE" && e.target.checked ? { ...item, correct: false } : item) })} />} />
               <Button disabled={form.options.length <= 2} onClick={() => setForm({ ...form, options: form.options.filter((_, i) => i !== index) })}>Remove</Button>
             </Stack>)}
-            <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
+            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
               <Button disabled={form.options.length >= 20} onClick={() => setForm({ ...form, options: [...form.options, { text: "", correct: false }] })}>Add option</Button>
               <Button disabled={busy} variant="contained" onClick={() => void save()}>Save draft</Button>
               {revisionOf && <Button onClick={() => { setRevisionOf(null); setForm(emptyForm()); }}>Cancel revision</Button>}

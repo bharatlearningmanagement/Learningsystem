@@ -12,12 +12,14 @@ import {
   Stack,
   Radio,
   Checkbox,
+  Chip,
   RadioGroup,
   FormControlLabel,
   TextField,
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../../shared/api";
+import "./candidate-exam-paper.css";
 
 type CandidateQuestion = {
   questionVersionId: string;
@@ -122,6 +124,15 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
   const [started, setStarted] = useState(false);
+  const [issueDescription, setIssueDescription] = useState("");
+  const [issueSubmitting, setIssueSubmitting] = useState(false);
+  const [issueMessage, setIssueMessage] = useState("");
+  const [issueError, setIssueError] = useState("");
+  const [heartbeatStatus, setHeartbeatStatus] = useState<
+    | { attemptId: string; state: "connected"; receivedAt: string }
+    | { attemptId: string; state: "interrupted" }
+    | null
+  >(null);
   const camera = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
   const mounted = useRef(false);
@@ -148,6 +159,30 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
   useEffect(() => {
     if (video.current) video.current.srcObject = camera.current;
   }, [cameraReady]);
+
+  const heartbeatAttemptId = attempt?.status === "IN_PROGRESS" ? attempt.attemptId : null;
+  useEffect(() => {
+    if (!open || !heartbeatAttemptId) return;
+    let active = true;
+    let inFlight = false;
+    const sendHeartbeat = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const { data } = await api.post<{ lastHeartbeatAt: string }>(
+          `/v1/candidate/exams/attempts/${heartbeatAttemptId}/monitoring/heartbeat`);
+        if (active) setHeartbeatStatus({ attemptId: heartbeatAttemptId, state: "connected",
+          receivedAt: data.lastHeartbeatAt });
+      } catch {
+        if (active) setHeartbeatStatus({ attemptId: heartbeatAttemptId, state: "interrupted" });
+      } finally {
+        inFlight = false;
+      }
+    };
+    void sendHeartbeat();
+    const timer = window.setInterval(() => void sendHeartbeat(), 25_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [open, heartbeatAttemptId]);
 
   async function enableCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -241,6 +276,26 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
     }
   }
 
+  async function reportTechnicalIssue() {
+    if (!attempt || attempt.status !== "IN_PROGRESS" || issueSubmitting || !issueDescription.trim()) return;
+    setIssueSubmitting(true);
+    setIssueError("");
+    setIssueMessage("");
+    try {
+      await api.post(`/v1/candidate/exams/attempts/${attempt.attemptId}/incidents`, {
+        description: issueDescription.trim(),
+      });
+      if (mounted.current) {
+        setIssueDescription("");
+        setIssueMessage("Your technical issue was recorded for administrator review.");
+      }
+    } catch (reason) {
+      if (mounted.current) setIssueError(messageFrom(reason));
+    } finally {
+      if (mounted.current) setIssueSubmitting(false);
+    }
+  }
+
   async function saveAnswer(questionVersionId: string, value: string) {
     if (!attempt || attempt.status !== "IN_PROGRESS" || (webcamRequired && !cameraReady)) return;
     setAnswers((current) => ({ ...current, [questionVersionId]: value }));
@@ -303,34 +358,85 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>{examName} — Question paper</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" className="candidate-exam-dialog"
+      aria-labelledby="candidate-exam-title">
+      <DialogTitle className="candidate-exam-header">
+        <Typography component="span" className="candidate-exam-eyebrow">Examination workspace</Typography>
+        <Typography id="candidate-exam-title" component="h2" className="candidate-exam-title">
+          {examName}
+        </Typography>
+        <Typography component="span" className="candidate-exam-header-caption">
+          {started ? "Your question paper" : "Get ready for your examination"}
+        </Typography>
+      </DialogTitle>
+      <DialogContent className="candidate-exam-content">
+        <Stack spacing={2} className="candidate-exam-content-inner">
           {!started && (
-            <Alert severity="info">
-              {webcamRequired
-                ? "This examination requires your camera. Enable it and check the preview before starting or resuming."
-                : "Start when you are ready. The examination timer begins when an attempt starts."}
-            </Alert>
+            <Box className="candidate-exam-welcome">
+              <Box className="candidate-exam-welcome-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                  strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M8 3h8l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h3Z" />
+                  <path d="M15 3v5h5M8 12h8M8 16h8" />
+                </svg>
+              </Box>
+              <Box>
+                <Typography component="h3" className="candidate-exam-welcome-title">Before you begin</Typography>
+                <Typography className="candidate-exam-welcome-text">
+                  {webcamRequired
+                    ? "Enable your camera and check the preview before starting or resuming your attempt."
+                    : "Start when you are ready. The examination timer begins when an attempt starts."}
+                </Typography>
+                <Typography variant="body2">
+                  During an active attempt, this page sends periodic connection heartbeats. They do not transmit video.
+                </Typography>
+              </Box>
+            </Box>
           )}
           {typeof webcamRequired !== "boolean" && (
             <Alert severity="error">Exam camera requirements could not be loaded. Refresh the page or contact your administrator.</Alert>
           )}
           {webcamRequired && (!attempt || attempt.status === "IN_PROGRESS") && (
-            <Box sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
-              <Typography variant="subtitle1">Camera check</Typography>
-              <Typography variant="body2" color="text.secondary">
-                Keep your camera enabled during the examination. The preview stays on this device; this check does not record or transmit video.
+            <Box className="candidate-camera-card">
+              <Box className="candidate-camera-heading">
+                <Box>
+                  <Typography component="h3" className="candidate-camera-title">Camera check</Typography>
+                  <Typography className="candidate-camera-description">
+                    Keep your camera enabled throughout the examination.
+                  </Typography>
+                </Box>
+                <Chip size="small" label={cameraReady ? "Camera ready" : "Action required"}
+                  color={cameraReady ? "success" : "warning"} variant="outlined" />
+              </Box>
+              {cameraError && <Alert severity="warning" sx={{ mt: 2 }}>{cameraError}</Alert>}
+              <Box className="candidate-camera-layout">
+                <Box className="candidate-camera-preview">
+                  {cameraReady ? <Box component="video" ref={video} autoPlay muted playsInline
+                    aria-label="Your camera preview" /> : (
+                    <Box className="candidate-camera-placeholder">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M14 7H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z" />
+                        <path d="m16 10 5-3v11l-5-3" />
+                      </svg>
+                      <Typography>Camera preview</Typography>
+                    </Box>
+                  )}
+                </Box>
+                <Box className="candidate-camera-instructions">
+                  <Typography className="candidate-camera-step">1. Enable your camera</Typography>
+                  <Typography variant="body2">Allow camera access when your browser asks.</Typography>
+                  <Typography className="candidate-camera-step">2. Check your preview</Typography>
+                  <Typography variant="body2">Make sure your camera is working before you continue.</Typography>
+                  <Button variant={cameraReady ? "outlined" : "contained"} onClick={() => void enableCamera()}
+                    disabled={cameraLoading || cameraReady}>
+                    {cameraLoading ? "Enabling camera…" : cameraReady ? "Camera enabled" : "Enable camera"}
+                  </Button>
+                </Box>
+              </Box>
+              <Typography className="candidate-camera-privacy">
+                Your preview stays on this device. This check does not record or transmit video.
               </Typography>
-              {cameraError && <Alert severity="warning" sx={{ mt: 1 }}>{cameraError}</Alert>}
-              {cameraReady && <Box component="video" ref={video} autoPlay muted playsInline
-                aria-label="Your camera preview" sx={{ display: "block", mt: 1, width: "100%", maxWidth: 320,
-                  maxHeight: 180, borderRadius: 2, bgcolor: "black" }} />}
-              <Button sx={{ mt: 1 }} variant="outlined" onClick={() => void enableCamera()}
-                disabled={cameraLoading || cameraReady}>
-                {cameraLoading ? "Enabling camera…" : cameraReady ? "Camera enabled" : "Enable camera"}
-              </Button>
             </Box>
           )}
           {loading && (
@@ -339,6 +445,42 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
             </Box>
           )}
           {error && <Alert severity="error">{error}</Alert>}
+          {attempt?.status === "IN_PROGRESS" && (
+            <Alert severity={heartbeatStatus?.attemptId === attempt.attemptId && heartbeatStatus.state === "connected" ? "info" : "warning"} role="status">
+              {heartbeatStatus?.attemptId !== attempt.attemptId
+                ? "Connecting to the heartbeat service. Your exam timer continues."
+                : heartbeatStatus.state === "connected"
+                  ? `Last connection heartbeat received ${new Date(heartbeatStatus.receivedAt).toLocaleTimeString()}. This does not indicate video monitoring or recording.`
+                  : "Connection heartbeat failed. Retrying; your exam timer continues. Contact your administrator if this persists."}
+            </Alert>
+          )}
+          {attempt?.status === "IN_PROGRESS" && (
+            <Box component="details" className="candidate-issue-report">
+              <Box component="summary" className="candidate-issue-summary">Report a technical issue</Box>
+              <Box className="candidate-issue-body">
+                <Typography variant="body2" color="text.secondary">
+                  Describe the issue without including passwords or other sensitive information. Your exam timer continues.
+                </Typography>
+                <TextField
+                  label="Technical issue"
+                  multiline
+                  fullWidth
+                  minRows={2}
+                  value={issueDescription}
+                  onChange={(event) => setIssueDescription(event.target.value)}
+                  slotProps={{ htmlInput: { maxLength: 2000 } }}
+                  disabled={issueSubmitting}
+                  sx={{ mt: 1 }}
+                />
+                {issueError && <Alert severity="error" role="alert" sx={{ mt: 1 }}>{issueError}</Alert>}
+                {issueMessage && <Alert severity="success" role="status" sx={{ mt: 1 }}>{issueMessage}</Alert>}
+                <Button onClick={() => void reportTechnicalIssue()} sx={{ mt: 1 }}
+                  disabled={issueSubmitting || !issueDescription.trim()}>
+                  {issueSubmitting ? "Sending…" : "Send issue report"}
+                </Button>
+              </Box>
+            </Box>
+          )}
           {started && attempt?.status === "IN_PROGRESS" && !paper && !loading && (
             <Button onClick={() => void retryPaper()}>Retry loading question paper</Button>
           )}
@@ -350,9 +492,9 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
           )}
           {paper && (
             <>
-              <Alert severity="info">
-                Paper version {paper.version}. Answers are saved to your active attempt. Correct answers are not included.
-              </Alert>
+              <Typography className="candidate-paper-note">
+                Paper version {paper.version} · Answers are saved to your active attempt.
+              </Typography>
               {attempt && (
                 <Alert severity={attempt.status === "IN_PROGRESS" ? "info" : "success"}>
                   {attempt.status === "IN_PROGRESS"
@@ -361,36 +503,48 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
                 </Alert>
               )}
               {paper.sections.map((section) => (
-                <Box key={section.sectionId}>
-                  <Typography variant="h6">
-                    {section.sequence}. {section.name}
-                    {section.durationMinutes ? ` · ${section.durationMinutes} min` : ""}
-                  </Typography>
+                <Box key={section.sectionId} className="candidate-paper-section">
+                  <Box className="candidate-section-heading">
+                    <Box>
+                      <Typography className="candidate-section-label">Section {section.sequence}</Typography>
+                      <Typography variant="h6" component="h3" className="candidate-section-title">{section.name}</Typography>
+                    </Box>
+                    <Typography className="candidate-section-meta">
+                      {section.questions.length} {section.questions.length === 1 ? "question" : "questions"}
+                      {section.durationMinutes ? ` · ${section.durationMinutes} min` : ""}
+                    </Typography>
+                  </Box>
                   {section.description && (
                     <Typography color="text.secondary">{section.description}</Typography>
                   )}
                   <Stack spacing={1.5} sx={{ mt: 1.5 }}>
                     {section.questions.map((question) => (
-                      <Box key={question.questionVersionId}
-                        sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
-                        <Stack spacing={1}>
-                          <Typography variant="subtitle1">
-                            Question {question.sequence}
-                            {question.questionType ? ` · ${question.questionType.replaceAll("_", " ")}` : ""}
-                            {" · "}{question.marks} marks
-                            {section.negativeMarking && question.negativeMarks > 0
-                              ? ` · −${question.negativeMarks} for an incorrect answer` : ""}
-                          </Typography>
-                          <Box>{renderValue(question.content, question.questionVersionId)}</Box>
+                      <Box key={question.questionVersionId} className="candidate-question-card">
+                        <Stack spacing={1.5}>
+                          <Box className="candidate-question-heading">
+                            <Typography component="h4" className="candidate-question-title">Question {question.sequence}</Typography>
+                            <Typography className="candidate-question-meta">
+                              {question.questionType ? `${question.questionType.replaceAll("_", " ")} · ` : ""}
+                              {question.marks} {question.marks === 1 ? "mark" : "marks"}
+                              {section.negativeMarking && question.negativeMarks > 0
+                                ? ` · −${question.negativeMarks} for an incorrect answer` : ""}
+                            </Typography>
+                          </Box>
+                          <Box className="candidate-question-content">{renderValue(question.content, question.questionVersionId)}</Box>
                           {Array.isArray(question.options) && (
                             <>
                               <Divider />
+                              <Typography className="candidate-answer-hint">
+                                {question.questionType === "MULTIPLE_CHOICE" ? "Select all that apply" : "Select one answer"}
+                              </Typography>
                               {question.questionType === "MULTIPLE_CHOICE" ? (
-                                <Stack role="group" aria-label={`Options for question ${question.sequence}`}>
+                                <Stack role="group" aria-label={`Options for question ${question.sequence}`}
+                                  className="candidate-answer-list">
                                   {question.options.map((option, index) => {
                                     const value = optionValue(option);
                                     const selected = selectedOptions(answers[question.questionVersionId]);
                                     return <FormControlLabel key={`${question.questionVersionId}-option-${index}`}
+                                      className={`candidate-answer-option${selected.includes(value) ? " is-selected" : ""}`}
                                       disabled={attempt?.status !== "IN_PROGRESS" || submitting || (webcamRequired && !cameraReady)}
                                       control={<Checkbox checked={selected.includes(value)} onChange={(event) => {
                                         const next = event.target.checked ? [...selected, value] : selected.filter((item) => item !== value);
@@ -401,12 +555,14 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
                                 </Stack>
                               ) : <RadioGroup
                                 aria-label={`Options for question ${question.sequence}`}
+                                className="candidate-answer-list"
                                 value={answers[question.questionVersionId] ?? ""}
                                 onChange={(event) => void saveAnswer(question.questionVersionId, event.target.value)}
                               >
                                 {question.options.map((option, index) => (
                                   <FormControlLabel
                                     key={`${question.questionVersionId}-option-${index}`}
+                                    className={`candidate-answer-option${answers[question.questionVersionId] === optionValue(option) ? " is-selected" : ""}`}
                                     value={optionValue(option)}
                                     disabled={attempt?.status !== "IN_PROGRESS" || submitting || (webcamRequired && !cameraReady)}
                                     control={<Radio />}
@@ -452,8 +608,11 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
           )}
         </Stack>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+      <DialogActions className="candidate-exam-actions">
+        <Typography className="candidate-exam-actions-note">
+          {attempt?.status === "IN_PROGRESS" ? "Your exam timer continues if you close this window." : ""}
+        </Typography>
+        <Button onClick={onClose} variant="outlined">Close</Button>
         {!started && (
           <Button variant="contained" onClick={() => void startExam()}
             disabled={loading || typeof webcamRequired !== "boolean" || (webcamRequired && !cameraReady)}>
@@ -466,7 +625,7 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
             onClick={() => void submitAttempt()}
             disabled={loading || submitting}
           >
-            Submit examination
+            {submitting ? "Submitting…" : "Submit examination"}
           </Button>
         )}
       </DialogActions>

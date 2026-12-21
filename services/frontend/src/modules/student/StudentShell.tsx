@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Link as RouterLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import {
   AppBar,
   Box,
@@ -8,22 +8,19 @@ import {
   CircularProgress,
   Container,
   Stack,
-  Tab,
-  Tabs,
   Toolbar,
   Typography,
 } from "@mui/material";
 import { STUDENT_TABS } from "./registry";
 import { useAuthStore } from "../../shared/authStore";
 import { logoutOnServer } from "../auth/authApi";
+import PortalNavigation from "../common/PortalNavigation";
 
 const tabs = STUDENT_TABS.filter((t) => t.enabled).sort((a, b) => a.order - b.order);
 
 export default function StudentShell() {
-  const { pathname } = useLocation();
   const navigate = useNavigate();
   const logout = useAuthStore((s) => s.logout);
-  const current = tabs.find((t) => pathname.startsWith(`/student/${t.path}`))?.path ?? false;
 
   const onLogout = async () => {
     await logoutOnServer();
@@ -38,8 +35,8 @@ export default function StudentShell() {
         borderBottom: 1, borderColor: "rgba(255,255,255,.12)",
         boxShadow: "0 4px 18px rgba(23,54,83,.18)",
       }}>
-        <Toolbar sx={{ maxWidth: 1280, width: "100%", mx: "auto", px: { xs: 2, sm: 3 } }}>
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", flexGrow: 1 }}>
+        <Toolbar sx={{ maxWidth: 1280, width: "100%", mx: "auto", px: { xs: 2, sm: 3 }, gap: 1, flexWrap: "wrap", py: 1 }}>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", flexGrow: 1, minWidth: 0 }}>
             <Box sx={{
               width: 34, height: 34, borderRadius: 2, display: "grid", placeItems: "center",
               bgcolor: "secondary.main", color: "white", fontWeight: 800, fontSize: 16,
@@ -47,30 +44,17 @@ export default function StudentShell() {
             <Typography variant="h6">Student Portal</Typography>
           </Stack>
           <Chip size="small" label="STUDENT" variant="outlined" sx={{
+            display: { xs: "none", sm: "inline-flex" },
             mr: 1.5, color: "white", borderColor: "rgba(255,255,255,.28)",
             bgcolor: "rgba(255,255,255,.08)",
           }} />
           <Button color="inherit" onClick={() => void onLogout()}
             sx={{ "&:hover": { bgcolor: "rgba(255,255,255,.1)" } }}>Log out</Button>
         </Toolbar>
-        <Box sx={{ borderTop: 1, borderColor: "rgba(255,255,255,.1)" }}>
-          <Container maxWidth="lg" sx={{ px: { xs: 0, sm: 2 } }}>
-            <Tabs value={current} variant="scrollable" scrollButtons="auto"
-              sx={{
-                minHeight: 46,
-                "& .MuiTab-root": { minHeight: 46, color: "rgba(255,255,255,.72)" },
-                "& .MuiTab-root.Mui-selected": { color: "white" },
-                "& .MuiTabs-indicator": { bgcolor: "secondary.light", height: 3, borderRadius: 3 },
-              }}>
-              {tabs.map((t) => (
-                <Tab key={t.id} value={t.path} label={t.label}
-                  component={RouterLink} to={`/student/${t.path}`} />
-              ))}
-            </Tabs>
-          </Container>
-        </Box>
+        <PortalNavigation items={tabs.map((tab) => ({ label: tab.label, path: `/student/${tab.path}` }))}
+          label="Student portal navigation" />
       </AppBar>
-      <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1 }}>
+      <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
         <Suspense fallback={<CircularProgress />}>
           <Routes>
             <Route index element={<Navigate to={tabs[0].path} replace />} />

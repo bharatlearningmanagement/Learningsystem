@@ -9,6 +9,7 @@ import com.lms.exam.service.PaperService;
 import com.lms.exam.service.QuestionPublicationVerifier;
 import com.lms.exam.service.QuestionBankQuestionProvider;
 import com.lms.exam.service.QuestionGrader;
+import com.lms.exam.proctoring.livemonitoring.MonitoringHeartbeatService;
 import com.lms.exam.domain.QuestionDifficulty;
 import com.lms.exam.questionbank.QuestionBankService;
 import com.lms.exam.questionbank.LocalQuestionBankAdapter;
@@ -23,6 +24,7 @@ import java.time.Duration;
 import java.util.Properties;
 import java.util.Collections;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +42,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -60,6 +63,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -95,6 +99,9 @@ class ExamManagementApplicationTests {
 
     @Autowired
     private CandidateAttemptService candidateAttemptService;
+
+    @Autowired
+    private MonitoringHeartbeatService heartbeats;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -158,7 +165,8 @@ class ExamManagementApplicationTests {
                     .mapToObj(index -> new QuestionBankQuestionProvider.Question(
                             UUID.nameUUIDFromBytes(("test-question-" + index).getBytes()),
                             filter.difficulty() == null ? QuestionDifficulty.MEDIUM : filter.difficulty(),
-                            filter.questionType() == null ? "MCQ" : filter.questionType()))
+                            filter.questionType() == null ? "MCQ" : filter.questionType(),
+                            "Test question " + index))
                     .toList();
         }
 
@@ -178,6 +186,15 @@ class ExamManagementApplicationTests {
                     .toList();
             };
         }
+
+        @Bean
+        @Primary
+        com.lms.exam.documentverification.DocumentMalwareScanner testDocumentMalwareScanner() {
+            // No ClamAV instance is available in this test environment; treat all content
+            // as clean so admit-card/evidence upload flows can be exercised end-to-end.
+            // Fail-closed ClamAV behaviour itself is covered by ClamAvDocumentMalwareScannerTest.
+            return document -> { };
+        }
     }
 
     @DynamicPropertySource
@@ -192,6 +209,8 @@ class ExamManagementApplicationTests {
         registry.add("spring.flyway.default-schema", () -> "exam_management");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "exam_management");
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
+        registry.add("proctoring.evidence.storage-path",
+                () -> System.getProperty("java.io.tmpdir") + "/exam-management-test-evidence");
     }
 
     @Test
@@ -240,6 +259,120 @@ class ExamManagementApplicationTests {
     }
 
     @Test
+    void enrollmentCatalogIsTenantScopedAndOnlyAdminsCanChangeIt() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID otherOrganisation = UUID.randomUUID();
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var otherAdmin = adminToken(UUID.randomUUID(), otherOrganisation);
+        var candidate = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        String path = "/api/v1/enrollment-catalog/institutions";
+        String name = "{\"name\":\" Example College \"}";
+        JsonNode institution = responseBody(mockMvc.perform(post(path).with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(name))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("Example College"))
+                .andReturn().getResponse().getContentAsString());
+        String institutionId = institution.get("id").asText();
+        mockMvc.perform(post(path).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"example college\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post(path).with(candidate).contentType(MediaType.APPLICATION_JSON).content(name))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(name))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path).with(candidate))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(institutionId));
+        mockMvc.perform(get(path).with(otherAdmin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(path).with(admin).param("size", "101"))
+                .andExpect(status().isBadRequest());
+        String courses = path + "/" + institutionId + "/courses";
+        mockMvc.perform(post(courses).with(otherAdmin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Computing\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post(courses).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Computing\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("Computing"));
+        mockMvc.perform(post(courses).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"computing\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get(courses).with(candidate))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(get(courses).with(otherAdmin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                INSERT INTO enrollment_courses (id, organisation_id, institution_id, name, created_by)
+                VALUES (?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), otherOrganisation, UUID.fromString(institutionId), "Wrong tenant",
+                UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void enrolmentApplicationsRequireOwnershipAndTrackReviewHistory() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        var student = jwt().jwt(token -> token.subject(studentId.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var otherStudent = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var otherAdmin = adminToken(UUID.randomUUID(), UUID.randomUUID());
+        UUID institution = UUID.randomUUID();
+        UUID course = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO enrollment_institutions (id, organisation_id, name, created_by) VALUES (?, ?, ?, ?)",
+                institution, organisation, "College", UUID.randomUUID());
+        jdbcTemplate.update("""
+                INSERT INTO enrollment_courses (id, organisation_id, institution_id, name, created_by)
+                VALUES (?, ?, ?, ?, ?)
+                """, course, organisation, institution, "Computing", UUID.randomUUID());
+        String details = """
+                {"institutionId":"%s","courseId":"%s","academicYear":"2026-2027","semester":1}
+                """.formatted(institution, course);
+        String path = "/api/v1/enrollments";
+        JsonNode draft = responseBody(mockMvc.perform(post(path).with(student).contentType(MediaType.APPLICATION_JSON)
+                        .content(details)).andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("DRAFT"))
+                .andReturn().getResponse().getContentAsString());
+        String id = draft.get("id").asText();
+        mockMvc.perform(post(path).with(student).contentType(MediaType.APPLICATION_JSON).content(details))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get(path + "/{id}", id).with(otherStudent)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/admin/enrollments/{id}", id).with(otherAdmin)).andExpect(status().isNotFound());
+        mockMvc.perform(post(path + "/{id}/submit", id).with(otherStudent)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post(path + "/{id}/submit", id).with(student)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.version").value(1));
+        mockMvc.perform(post(path + "/{id}/submit", id).with(student)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/v1/admin/enrollments/pending").with(student)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/enrollments/pending").with(admin).param("studentId", studentId.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
+        mockMvc.perform(post("/api/v1/admin/enrollments/{id}/review", id).with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UNDER_REVIEW"));
+        mockMvc.perform(post("/api/v1/admin/enrollments/{id}/reject", id).with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":2,\"remarks\":\"Incomplete\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.rejectionReason").value("Incomplete"));
+        mockMvc.perform(put(path + "/{id}", id).with(student).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":3,\"application\":" + details + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT"));
+        mockMvc.perform(get("/api/v1/admin/enrollments/{id}/history", id).with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(5));
+        assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM enrollment_audit_logs WHERE enrollment_id = ?",
+                UUID.fromString(id))).isInstanceOf(DataIntegrityViolationException.class);
+        mockMvc.perform(post("/api/v1/admin/enrollments/{id}/approve", id).with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":4}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void questionBankVersionsAreTenantScopedAndPublishedContentIsImmutable() throws Exception {
         UUID organisation = UUID.randomUUID();
         UUID subject = UUID.randomUUID();
@@ -281,6 +414,9 @@ class ExamManagementApplicationTests {
         assertThat(localQuestionSearch.search(organisation, filter, "token"))
                 .extracting(QuestionBankQuestionProvider.Question::questionVersionId)
                 .contains(UUID.fromString(version));
+        assertThat(localQuestionSearch.search(organisation, filter, "token"))
+                .filteredOn(result -> result.questionVersionId().equals(UUID.fromString(version)))
+                .extracting(QuestionBankQuestionProvider.Question::text).containsExactly("Which language?");
         assertThat(localQuestionSearch.search(UUID.randomUUID(), filter, "token")).isEmpty();
         assertThatThrownBy(() -> localQuestionSearch.search(organisation,
                 new QuestionBankQuestionProvider.Filter(null, UUID.randomUUID(), null, 10), "token"))
@@ -392,6 +528,12 @@ class ExamManagementApplicationTests {
         var question = localQuestions.publish(organisation, draft.versionId(), UUID.randomUUID());
         UUID examId = createPublishedExamWithAssignment(candidateId, organisation, false, true, true, false,
                 question.versionId());
+        UUID snapshotId = jdbcTemplate.queryForObject(
+                "SELECT published_paper_snapshot_id FROM examinations WHERE id = ?", UUID.class, examId);
+        mockMvc.perform(get("/api/v1/exams/{examId}/paper/snapshots/{snapshotId}/questions/{questionId}/content",
+                        examId, snapshotId, question.versionId()).with(adminToken(UUID.randomUUID(), organisation)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").value("Choose Java"))
+                .andExpect(jsonPath("$.options").doesNotExist());
         var candidate = jwt().jwt(token -> token.subject(candidateId.toString()))
                 .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
         var outsider = jwt().jwt(token -> token.subject(UUID.randomUUID().toString()))
@@ -897,6 +1039,212 @@ class ExamManagementApplicationTests {
                     "SELECT paper_snapshot_id FROM exam_attempts WHERE id = ?", UUID.class, attemptId))
                     .isEqualTo(revisionId);
         }
+    }
+
+    @Test
+    void heartbeatIsScopedRecoverableAndEndsWithAttempt() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID candidateId = UUID.randomUUID();
+        UUID examId = createPublishedExamWithAssignment(candidateId, organisation);
+        var candidate = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var otherCandidate = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var wrongTenant = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", UUID.randomUUID().toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var wrongAdmin = adminToken(UUID.randomUUID(), UUID.randomUUID());
+        var proctor = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PROCTOR"));
+        UUID attemptId = UUID.fromString(responseBody(mockMvc.perform(
+                        post("/api/v1/candidate/exams/{examId}/attempts", examId).with(candidate))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("attemptId").asText());
+        String beat = "/api/v1/candidate/exams/attempts/{attemptId}/monitoring/heartbeat";
+        String list = "/api/v1/exams/{examId}/monitoring/sessions";
+        String history = "/api/v1/exams/{examId}/monitoring/sessions/{sessionId}/interruptions";
+        mockMvc.perform(post(beat, attemptId).with(otherCandidate)).andExpect(status().isNotFound());
+        mockMvc.perform(post(beat, attemptId).with(wrongTenant)).andExpect(status().isNotFound());
+        UUID sessionId;
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> heartbeats.heartbeat(organisation, candidateId, attemptId));
+            var second = executor.submit(() -> heartbeats.heartbeat(organisation, candidateId, attemptId));
+            sessionId = first.get(10, TimeUnit.SECONDS).id();
+            assertThat(second.get(10, TimeUnit.SECONDS).id()).isEqualTo(sessionId);
+        }
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM monitoring_sessions WHERE attempt_id = ?",
+                Integer.class, attemptId)).isEqualTo(1);
+        mockMvc.perform(get(list, examId).with(proctor)).andExpect(status().isForbidden());
+        mockMvc.perform(get(list, examId).with(wrongAdmin)).andExpect(status().isNotFound());
+        mockMvc.perform(get(list, examId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].connectionStatus").value("CONNECTED"));
+        jdbcTemplate.update("UPDATE monitoring_sessions SET last_heartbeat_at = clock_timestamp() - interval '100 seconds' WHERE id = ?",
+                sessionId);
+        mockMvc.perform(get(list, examId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].connectionStatus").value("INTERRUPTED"));
+        mockMvc.perform(post(beat, attemptId).with(candidate)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(sessionId.toString()))
+                .andExpect(jsonPath("$.connectionStatus").value("CONNECTED"));
+        mockMvc.perform(get(history, examId, sessionId).with(wrongAdmin)).andExpect(status().isNotFound());
+        mockMvc.perform(get(history, examId, sessionId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "DELETE FROM monitoring_connection_interruptions WHERE session_id = ?", sessionId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        mockMvc.perform(post("/api/v1/candidate/exams/attempts/{attemptId}/submit", attemptId).with(candidate))
+                .andExpect(status().isOk());
+        mockMvc.perform(post(beat, attemptId).with(candidate)).andExpect(status().isConflict());
+        mockMvc.perform(get(list, examId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].connectionStatus").value("ENDED"));
+    }
+
+    @Test
+    void technicalIncidentsRequireOwnershipAndAdministrativeReview() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID candidateId = UUID.randomUUID();
+        UUID examId = createPublishedExamWithAssignment(candidateId, organisation);
+        var candidate = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var otherCandidate = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var otherTenant = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", UUID.randomUUID().toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var wrongAdmin = adminToken(UUID.randomUUID(), UUID.randomUUID());
+        var proctor = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_PROCTOR"));
+        String attemptId = responseBody(mockMvc.perform(
+                        post("/api/v1/candidate/exams/{examId}/attempts", examId).with(candidate))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("attemptId").asText();
+        String reportPath = "/api/v1/candidate/exams/attempts/{attemptId}/incidents";
+        String report = "{\"description\":\"Camera connection dropped\"}";
+        mockMvc.perform(post(reportPath, attemptId).with(otherCandidate).contentType(MediaType.APPLICATION_JSON)
+                        .content(report)).andExpect(status().isNotFound());
+        mockMvc.perform(post(reportPath, attemptId).with(otherTenant).contentType(MediaType.APPLICATION_JSON)
+                        .content(report)).andExpect(status().isNotFound());
+        mockMvc.perform(post(reportPath, attemptId).with(candidate).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"   \"}")).andExpect(status().isBadRequest());
+        String incidentId = responseBody(mockMvc.perform(post(reportPath, attemptId).with(candidate)
+                        .contentType(MediaType.APPLICATION_JSON).content(report))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("OPEN"))
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        String listPath = "/api/v1/exams/{examId}/incidents";
+        String historyPath = "/api/v1/exams/{examId}/incidents/{incidentId}/history";
+        String reviewPath = "/api/v1/exams/{examId}/incidents/{incidentId}/review";
+        mockMvc.perform(get(listPath, examId).with(candidate)).andExpect(status().isForbidden());
+        mockMvc.perform(get(listPath, examId).with(proctor)).andExpect(status().isForbidden());
+        mockMvc.perform(get(listPath, examId).with(wrongAdmin)).andExpect(status().isNotFound());
+        mockMvc.perform(get(listPath, examId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].candidateId").value(candidateId.toString()));
+        mockMvc.perform(post(reviewPath, examId, incidentId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0,\"status\":\"RESOLVED\",\"notes\":\"Done\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post(reviewPath, examId, incidentId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0,\"status\":\"UNDER_REVIEW\",\"notes\":\"Investigating\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mockMvc.perform(post(reviewPath, examId, incidentId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0,\"status\":\"RESOLVED\",\"notes\":\"Done\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post(reviewPath, examId, incidentId).with(wrongAdmin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":1,\"status\":\"RESOLVED\",\"notes\":\"Done\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post(reviewPath, examId, incidentId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":1,\"status\":\"RESOLVED\",\"notes\":\"Resolved with candidate\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RESOLVED"));
+        mockMvc.perform(get(historyPath, examId, incidentId).with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM monitoring_incident_history WHERE incident_id = ?",
+                UUID.fromString(incidentId))).isInstanceOf(DataIntegrityViolationException.class);
+        mockMvc.perform(post("/api/v1/candidate/exams/attempts/{attemptId}/submit", attemptId).with(candidate))
+                .andExpect(status().isOk());
+        mockMvc.perform(post(reportPath, attemptId).with(candidate).contentType(MediaType.APPLICATION_JSON)
+                        .content(report)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void admitCardUploadRequiresOwnershipValidationAndSupportsResubmissionAfterRejection() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID candidateId = UUID.randomUUID();
+        UUID examId = createPublishedExamWithAssignment(candidateId, organisation);
+        var candidate = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var otherTenant = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", UUID.randomUUID().toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var wrongAdmin = adminToken(UUID.randomUUID(), UUID.randomUUID());
+
+        String uploadPath = "/api/v1/candidate/exams/{examId}/admit-card";
+        MockMultipartFile validPdf = new MockMultipartFile("file", "admit-card.pdf", "application/pdf",
+                "%PDF-1.4 admit card body".getBytes(StandardCharsets.UTF_8));
+        MockMultipartFile fakePdf = new MockMultipartFile("file", "admit-card.pdf", "application/pdf",
+                "not actually a pdf".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart(uploadPath, examId).file(fakePdf).with(candidate)
+                        .param("declaredName", "Jane Candidate").param("declaredEnrolmentNumber", "ENR-001"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart(uploadPath, examId).file(validPdf).with(otherTenant)
+                        .param("declaredName", "Jane Candidate").param("declaredEnrolmentNumber", "ENR-001"))
+                .andExpect(status().isNotFound());
+
+        String admitCardId = responseBody(mockMvc.perform(multipart(uploadPath, examId).file(validPdf).with(candidate)
+                        .param("declaredName", "Jane Candidate").param("declaredEnrolmentNumber", "ENR-001"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_REVIEW"))
+                .andExpect(jsonPath("$.extractionStatus").value("UNAVAILABLE"))
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(multipart(uploadPath, examId).file(validPdf).with(candidate)
+                        .param("declaredName", "Jane Candidate").param("declaredEnrolmentNumber", "ENR-001"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get(uploadPath, examId).with(candidate)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(admitCardId));
+
+        String listPath = "/api/v1/exams/{examId}/admit-cards";
+        String historyPath = "/api/v1/exams/{examId}/admit-cards/{admitCardId}/history";
+        String reviewPath = "/api/v1/exams/{examId}/admit-cards/{admitCardId}/review";
+        mockMvc.perform(get(listPath, examId).with(candidate)).andExpect(status().isForbidden());
+        mockMvc.perform(get(listPath, examId).with(wrongAdmin)).andExpect(status().isNotFound());
+        mockMvc.perform(get(listPath, examId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].candidateId").value(candidateId.toString()));
+
+        mockMvc.perform(post(reviewPath, examId, admitCardId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":5,\"status\":\"REJECTED\",\"notes\":\"Blurry photo\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post(reviewPath, examId, admitCardId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":0,\"status\":\"REJECTED\",\"notes\":\"Blurry photo\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        mockMvc.perform(post(reviewPath, examId, admitCardId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":1,\"status\":\"APPROVED\",\"notes\":\"Second look\"}"))
+                .andExpect(status().isConflict());
+
+        String resubmittedId = responseBody(mockMvc.perform(multipart(uploadPath, examId).file(validPdf).with(candidate)
+                        .param("declaredName", "Jane Candidate").param("declaredEnrolmentNumber", "ENR-001"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_REVIEW"))
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        assertThat(resubmittedId).isEqualTo(admitCardId);
+
+        mockMvc.perform(post(reviewPath, examId, admitCardId).with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":2,\"status\":\"APPROVED\",\"notes\":\"Looks good now\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        mockMvc.perform(get(historyPath, examId, admitCardId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4));
+        assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM admit_card_verifications WHERE admit_card_id = ?",
+                UUID.fromString(admitCardId))).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("UPDATE proctoring_evidence SET sha256_hash = ? WHERE id = (" +
+                "SELECT evidence_id FROM exam_admit_cards WHERE id = ?)",
+                "0".repeat(64), UUID.fromString(admitCardId))).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -1420,11 +1768,28 @@ class ExamManagementApplicationTests {
         mockMvc.perform(get("/api/v1/exams/{examId}/paper/snapshots/{snapshotId}/preview",
                         examId, snapshotId).with(admin))
                 .andExpect(status().isOk());
+        String contentPath = "/api/v1/exams/{examId}/paper/snapshots/{snapshotId}/questions/{questionId}/content";
+        mockMvc.perform(get(contentPath, examId, snapshotId, questionVersionId).with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.text").value("Which language runs on the JVM?"))
+                .andExpect(jsonPath("$.content.answerKey").doesNotExist())
+                .andExpect(jsonPath("$.options").doesNotExist());
+        mockMvc.perform(get(contentPath, examId, snapshotId, UUID.randomUUID()).with(admin))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get(contentPath, examId, snapshotId, questionVersionId)
+                        .with(adminToken(UUID.randomUUID(), UUID.randomUUID())))
+                .andExpect(status().isNotFound());
+        var candidateForContent = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisationId.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        mockMvc.perform(get(contentPath, examId, snapshotId, questionVersionId).with(candidateForContent))
+                .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/exams/{examId}/paper/question-bank/search", examId)
                         .with(admin).param("difficulty", "HARD").param("questionType", "CODING"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].difficulty").value("HARD"))
-                .andExpect(jsonPath("$[0].questionType").value("CODING"));
+                .andExpect(jsonPath("$[0].questionType").value("CODING"))
+                .andExpect(jsonPath("$[0].text").value("Test question 0"));
         mockMvc.perform(post("/api/v1/exams/{examId}/paper/snapshots/{snapshotId}/auto-select",
                         examId, snapshotId)
                         .with(admin)

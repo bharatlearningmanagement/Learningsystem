@@ -26,11 +26,12 @@ import {
   Typography,
   Checkbox,
 } from "@mui/material";
-import { useNavigate } from "react-router-dom";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
-import { logoutOnServer } from "../auth/authApi";
 import ExamResultsDialog from "./ExamResultsDialog";
+import TechnicalIncidentsDialog from "./TechnicalIncidentsDialog";
+import MonitoringConnectionsDialog from "./MonitoringConnectionsDialog";
+import PaperQuestionText from "./PaperQuestionText";
 
 type ExamStatus =
   | "DRAFT"
@@ -102,6 +103,7 @@ type QuestionBankQuestion = {
   questionVersionId: string;
   difficulty: "EASY" | "MEDIUM" | "HARD" | null;
   questionType: string | null;
+  text: string | null;
 };
 type ExamSettings = {
   shuffleQuestions: boolean;
@@ -173,10 +175,10 @@ function messageFrom(reason: unknown, fallback: string): string {
 
 export default function ExamManagementDashboard() {
   const role = useAuthStore((state) => state.role);
-  const logout = useAuthStore((state) => state.logout);
-  const navigate = useNavigate();
   const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
   const canCreateCategory = isAdmin;
+  const [incidentsExam, setIncidentsExam] = useState<Exam | null>(null);
+  const [connectionsExam, setConnectionsExam] = useState<Exam | null>(null);
   const [exams, setExams] = useState<Exam[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -763,50 +765,12 @@ export default function ExamManagementDashboard() {
     }
   };
 
-  const signOut = async () => {
-    await logoutOnServer();
-    logout();
-    navigate("/login", { replace: true });
-  };
-
   const updateForm = <K extends keyof ExamForm>(key: K, value: ExamForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
   return (
-    <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
-      <Box component="header" sx={{
-        position: "sticky", top: 0, zIndex: 1100, borderBottom: 1, borderColor: "rgba(255,255,255,.12)",
-        bgcolor: "primary.dark", color: "common.white",
-        boxShadow: "0 4px 18px rgba(23,54,83,.18)",
-      }}>
-        <Container sx={{ py: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
-          <Button color="inherit" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            sx={{ flexGrow: 1, justifyContent: "flex-start", textTransform: "none", p: 0 }}>
-            <Stack direction="row" spacing={1.25} sx={{ alignItems: "center" }}>
-              <Box sx={{
-                width: 34, height: 34, borderRadius: 2, display: "grid", placeItems: "center",
-                bgcolor: "secondary.main", color: "white", fontWeight: 800, fontSize: 16,
-              }}>E</Box>
-              <Box component="span" sx={{ fontSize: "1.1rem", fontWeight: 700, lineHeight: 1.6 }}>
-                Examination Management
-              </Box>
-            </Stack>
-          </Button>
-          {(role === "ADMIN" || role === "SUPER_ADMIN") && <>
-            <Button color="inherit" onClick={() => navigate("/admin/question-bank")}>Question Bank</Button>
-            <Button color="inherit" onClick={() => navigate("/admin/departments")}>Departments</Button>
-          </>}
-          <Chip size="small" variant="outlined" label={role ?? "User"} sx={{
-            color: "white", borderColor: "rgba(255,255,255,.28)",
-            bgcolor: "rgba(255,255,255,.08)",
-          }} />
-          <Tooltip title="Sign out of Examination Management">
-            <Button onClick={() => void signOut()} color="inherit"
-              sx={{ "&:hover": { bgcolor: "rgba(255,255,255,.1)" } }}>Log out</Button>
-          </Tooltip>
-        </Container>
-      </Box>
-      <Container maxWidth="lg" sx={{ py: 4, flexGrow: 1 }}>
+    <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
+      <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
         <Stack spacing={3}>
           <Box sx={{
             position: "relative", overflow: "hidden", p: { xs: 2.5, sm: 3.5 },
@@ -906,7 +870,7 @@ export default function ExamManagementDashboard() {
                   bgcolor: statusFilter === item.status ? "#EDF4FA" : "background.paper",
                   boxShadow: "0 3px 12px rgba(30,41,59,.035)",
                   "&:hover": { borderColor: "secondary.main", bgcolor: "#F0F8F6", transform: "translateY(-1px)" },
-                  transition: "all .18s ease",
+                  transition: "box-shadow .18s ease, border-color .18s ease",
                 }}>
                 <Typography variant="body2" color="text.secondary">{item.label}</Typography>
                 <Typography variant="h6" color="text.primary">{item.value}</Typography>
@@ -987,23 +951,42 @@ export default function ExamManagementDashboard() {
                       : exam.status === "DRAFT" ? "primary.light"
                         : exam.status === "CANCELLED" ? "error.main" : "secondary.main",
                   },
-                  "&:hover": { boxShadow: "0 10px 24px rgba(30,41,59,.09)", transform: "translateY(-2px)" },
+                  "&:hover, &:focus-within": {
+                    borderColor: "primary.light", boxShadow: "0 8px 22px rgba(30,41,59,.09)",
+                  },
                 }}>
-                  <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ alignItems: { md: "center" } }}>
-                    <Box sx={{ flexGrow: 1, minWidth: 200 }}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                        <Typography variant="h6">{exam.name}</Typography>
+                  <Box sx={{
+                    display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 690px)" },
+                    alignItems: "center", gap: 2,
+                  }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                        <Typography variant="h6" sx={{ overflowWrap: "anywhere" }}>{exam.name}</Typography>
                         <Chip size="small" color={exam.status === "PUBLISHED" ? "success"
                           : exam.status === "DRAFT" ? "default"
                             : exam.status === "CANCELLED" ? "error" : "primary"}
                           label={exam.status.replaceAll("_", " ")}
                           sx={{ fontWeight: 700, letterSpacing: ".02em" }} />
                       </Stack>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
                         {exam.code} · {exam.type} · {exam.mode} · {exam.durationMinutes} min · Pass: {exam.passingMarks}
                       </Typography>
                     </Box>
-                    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", justifyContent: { md: "flex-end" } }}>
+                    <Box role="group" aria-label={`Actions for ${exam.name}`} sx={{
+                      display: "grid", gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))",
+                        lg: "repeat(5, minmax(0, 1fr))",
+                      },
+                      gap: 0.75,
+                      "& .MuiButton-root": {
+                        width: "100%", minWidth: 0, minHeight: 44, px: 1, lineHeight: 1.25,
+                        textAlign: "center", overflowWrap: "anywhere",
+                      },
+                      "& .MuiButton-text": {
+                        border: "1px solid", borderColor: "divider", bgcolor: "background.paper",
+                        "&:hover": { borderColor: "currentColor", bgcolor: "action.hover" },
+                      },
+                    }}>
                       {exam.status === "DRAFT" && (
                         <>
                             <Tooltip title="Step 1: edit exam details">
@@ -1060,19 +1043,26 @@ export default function ExamManagementDashboard() {
                         {exam.status === "PUBLISHED" && isAdmin && (
                           <>
                             <Tooltip title="Stop accepting attempts and close this examination">
-                              <Button size="small" color="warning" onClick={() =>
+                              <Button size="small" color="warning" sx={{ gridColumn: { lg: "1" } }} onClick={() =>
                                 void performAction(exam, "close", `Close "${exam.name}"?`)
                               }>Close</Button>
                             </Tooltip>
                             <Tooltip title="Cancel this published examination">
-                              <Button size="small" color="error" onClick={() =>
+                              <Button size="small" color="error" sx={{ gridColumn: { lg: "2" } }} onClick={() =>
                                 void performAction(exam, "cancel", `Cancel "${exam.name}"?`)
                               }>Cancel</Button>
                             </Tooltip>
                           </>
                         )}
                         {isAdmin && ["PUBLISHED", "CLOSED", "CANCELLED", "ARCHIVED"].includes(exam.status) && (
-                          <Button size="small" onClick={() => setResultsExam(exam)}>Submitted tests &amp; results</Button>
+                          <>
+                            <Button size="small" sx={{ gridColumn: { lg: "3" } }}
+                              onClick={() => setResultsExam(exam)}>Submitted tests &amp; results</Button>
+                            <Button size="small" sx={{ gridColumn: { lg: "4" } }}
+                              onClick={() => setIncidentsExam(exam)}>Technical reports</Button>
+                            <Button size="small" sx={{ gridColumn: { lg: "5" } }}
+                              onClick={() => setConnectionsExam(exam)}>Connection status</Button>
+                          </>
                         )}
                         {exam.status === "APPROVED" && (
                           isAdmin && <Tooltip title="Validate the exam and make it available to assigned candidates">
@@ -1083,8 +1073,8 @@ export default function ExamManagementDashboard() {
                             </Button>
                           </Tooltip>
                         )}
-                      </Stack>
-                  </Stack>
+                    </Box>
+                  </Box>
                 </Box>
               ))}
             </Stack>
@@ -1119,6 +1109,10 @@ export default function ExamManagementDashboard() {
 
       {resultsExam && <ExamResultsDialog exam={resultsExam} onClose={() => setResultsExam(null)}
         onPublished={() => void loadData()} />}
+      {incidentsExam && <TechnicalIncidentsDialog examId={incidentsExam.id} examName={incidentsExam.name}
+        onClose={() => setIncidentsExam(null)} />}
+      {connectionsExam && <MonitoringConnectionsDialog examId={connectionsExam.id} examName={connectionsExam.name}
+        onClose={() => setConnectionsExam(null)} />}
 
       <Dialog open={formOpen} onClose={() => setFormOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>{editing ? "Edit draft examination" : "Create examination"}</DialogTitle>
@@ -1389,10 +1383,15 @@ export default function ExamManagementDashboard() {
                       <Box key={question.questionVersionId}
                         sx={{ p: 1.25, border: 1, borderColor: "divider", borderRadius: 2 }}>
                         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                          <Typography variant="body2" sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
-                            {question.questionVersionId} · {question.difficulty ?? "Unrated"}
-                            {question.questionType ? ` · ${question.questionType}` : ""}
-                          </Typography>
+                          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                            <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                              {question.text?.trim() || "Question text unavailable from the Question Bank"}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {question.difficulty ?? "Unrated"}
+                              {question.questionType ? ` · ${question.questionType.replaceAll("_", " ")}` : ""}
+                            </Typography>
+                          </Box>
                           <Button size="small" onClick={() => {
                             setQuestionVersionId(question.questionVersionId);
                             setQuestionDifficulty(question.difficulty ?? "");
@@ -1414,7 +1413,8 @@ export default function ExamManagementDashboard() {
                 )}
                 <TextField label="Question version ID" value={questionVersionId}
                   onChange={(event) => setQuestionVersionId(event.target.value)}
-                  helperText="Use a Question Bank search result or paste a published version UUID." />
+                  helperText={bankQuestions.find((question) => question.questionVersionId === questionVersionId)?.text
+                    || "Select a Question Bank result or paste a published version UUID."} />
                 <TextField type="number" label="Marks" value={questionMarks}
                   onChange={(event) => setQuestionMarks(Number(event.target.value))}
                   slotProps={{ htmlInput: { min: 0.01, step: 0.01 } }} />
@@ -1455,12 +1455,19 @@ export default function ExamManagementDashboard() {
                         {sectionItems.map((item) => (
                           <Box key={item.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
                             <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                              <Typography variant="body2" sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
-                                {item.sequence}. {item.questionVersionId} · {item.marks} marks
-                                {Number(item.negativeMarks) > 0 ? ` · −${item.negativeMarks} negative` : ""}
-                                {item.difficulty ? ` · ${item.difficulty}` : ""}
-                                {item.questionType ? ` · ${item.questionType}` : ""}
-                              </Typography>
+                              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                                <Typography variant="body2" component="div" sx={{ overflowWrap: "anywhere" }}>
+                                  {item.sequence}.{" "}
+                                  {paperExam && <PaperQuestionText examId={paperExam.id} snapshotId={paperSnapshot.id}
+                                    questionVersionId={item.questionVersionId} />}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  {item.marks} marks
+                                  {Number(item.negativeMarks) > 0 ? ` · −${item.negativeMarks} negative` : ""}
+                                  {item.difficulty ? ` · ${item.difficulty}` : ""}
+                                  {item.questionType ? ` · ${item.questionType.replaceAll("_", " ")}` : ""}
+                                </Typography>
+                              </Box>
                               {paperSnapshot.status === "DRAFT" && (
                                 <Button size="small" color="error" onClick={() => void removePaperItem(item)}>
                                   Remove

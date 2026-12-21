@@ -149,7 +149,7 @@ public class UserServiceConfiguration {
                 return localQuestions.search(organisationId, null, filter.difficulty(), filter.questionType(),
                                 0, filter.size()).stream()
                         .map(question -> new QuestionBankQuestionProvider.Question(question.questionVersionId(),
-                                question.difficulty(), question.questionType()))
+                                question.difficulty(), question.questionType(), question.text()))
                         .toList();
             }
             try {
@@ -188,8 +188,11 @@ public class UserServiceConfiguration {
                                 ? QuestionDifficulty.valueOf(question.get("difficulty").asText()) : null;
                         String type = question.hasNonNull("questionType")
                                 ? question.get("questionType").asText() : null;
+                        JsonNode textNode = question.get("text");
+                        String text = textNode != null && textNode.isTextual() && !textNode.asText().isBlank()
+                                ? textNode.asText() : null;
                         result.add(new QuestionBankQuestionProvider.Question(
-                                UUID.fromString(id.asText()), difficulty, type));
+                                UUID.fromString(id.asText()), difficulty, type, text));
                     } catch (IllegalArgumentException exception) {
                         throw new ApiException(HttpStatus.BAD_GATEWAY,
                                 "Question Bank search returned invalid question metadata");

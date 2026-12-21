@@ -23,6 +23,10 @@ spring:
     baseline-on-migrate: false
     schemas: ${DB_SCHEMA:exam_management}
     default-schema: ${DB_SCHEMA:exam_management}
+  servlet:
+    multipart:
+      max-file-size: ${MULTIPART_MAX_FILE_SIZE:10MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST_SIZE:10MB}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -80,3 +84,10 @@ management:
 outbox:
   poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:1000}
   max-attempts: ${OUTBOX_MAX_ATTEMPTS:8}
+
+proctoring:
+  evidence:
+    storage-path: ${PROCTORING_EVIDENCE_STORAGE_PATH:}
+    admit-card:
+      max-file-bytes: ${PROCTORING_ADMIT_CARD_MAX_FILE_BYTES:5242880}
+

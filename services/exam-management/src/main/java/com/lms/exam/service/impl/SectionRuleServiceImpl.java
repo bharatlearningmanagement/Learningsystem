@@ -2,8 +2,8 @@ package com.lms.exam.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.lms.exam.api.request.SectionRuleRequest;
-import com.lms.exam.api.response.SectionRuleResponse;
+import com.lms.exam.bean.request.SectionRuleRequest;
+import com.lms.exam.bean.response.SectionRuleResponse;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.domain.SectionSelectionMode;

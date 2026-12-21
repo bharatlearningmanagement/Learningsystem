@@ -2,7 +2,7 @@ package com.lms.exam.controller;
 
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.api.CorrelationIdFilter;
-import com.lms.exam.entity.ExamExaminerDelegation;
+import com.lms.exam.bean.response.DelegationResponse;
 import com.lms.exam.service.ExamDelegationService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -56,10 +55,4 @@ public class ExamDelegationController {
         return value instanceof UUID id ? id : UUID.randomUUID();
     }
 
-    public record DelegationResponse(UUID examId, UUID examinerId, UUID grantedBy, Instant grantedAt) {
-        static DelegationResponse from(ExamExaminerDelegation delegation) {
-            return new DelegationResponse(delegation.getExamId(), delegation.getExaminerId(),
-                    delegation.getGrantedBy(), delegation.getGrantedAt());
-        }
-    }
 }

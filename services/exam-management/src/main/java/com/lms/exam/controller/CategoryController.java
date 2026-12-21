@@ -1,8 +1,8 @@
 package com.lms.exam.controller;
 
 import com.lms.exam.api.mapper.CategoryMapper;
-import com.lms.exam.api.request.CategoryRequest;
-import com.lms.exam.api.response.CategoryResponse;
+import com.lms.exam.bean.request.CategoryRequest;
+import com.lms.exam.bean.response.CategoryResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;

@@ -1,7 +1,7 @@
 package com.lms.exam.service.impl;
 
-import com.lms.exam.api.response.CandidateAttemptResponse;
-import com.lms.exam.api.response.ProctorEventResponse;
+import com.lms.exam.bean.response.CandidateAttemptResponse;
+import com.lms.exam.bean.response.ProctorEventResponse;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.domain.AssignmentStatus;
 import com.lms.exam.domain.AttemptStatus;

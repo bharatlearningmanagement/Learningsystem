@@ -1,8 +1,8 @@
 package com.lms.exam.controller;
 
 import com.lms.exam.api.mapper.ScheduleMapper;
-import com.lms.exam.api.request.ScheduleRequest;
-import com.lms.exam.api.response.ScheduleResponse;
+import com.lms.exam.bean.request.ScheduleRequest;
+import com.lms.exam.bean.response.ScheduleResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.ScheduleService;
 import com.lms.exam.entity.ExamSchedule;

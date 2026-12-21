@@ -2,10 +2,10 @@ package com.lms.exam.controller;
 
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.api.mapper.ExaminationMapper;
-import com.lms.exam.api.request.CreateExamRequest;
-import com.lms.exam.api.request.TransitionRequest;
-import com.lms.exam.api.request.UpdateExamRequest;
-import com.lms.exam.api.response.ExamResponse;
+import com.lms.exam.bean.request.CreateExamRequest;
+import com.lms.exam.bean.request.TransitionRequest;
+import com.lms.exam.bean.request.UpdateExamRequest;
+import com.lms.exam.bean.response.ExamResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.ExaminationService;

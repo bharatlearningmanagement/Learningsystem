@@ -1,7 +1,7 @@
 package com.lms.exam.controller;
 
 import com.lms.exam.api.CorrelationIdFilter;
-import com.lms.exam.api.response.ProctorAlertResponse;
+import com.lms.exam.bean.response.ProctorAlertResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.ExaminationService;

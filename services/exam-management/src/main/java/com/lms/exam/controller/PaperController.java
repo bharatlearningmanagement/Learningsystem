@@ -2,11 +2,11 @@ package com.lms.exam.controller;
 
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.api.mapper.PaperMapper;
-import com.lms.exam.api.request.PaperItemRequest;
-import com.lms.exam.api.request.AutoPaperSelectionRequest;
-import com.lms.exam.api.response.PaperItemResponse;
-import com.lms.exam.api.response.PaperSnapshotResponse;
-import com.lms.exam.api.response.PaperValidationResponse;
+import com.lms.exam.bean.request.PaperItemRequest;
+import com.lms.exam.bean.request.AutoPaperSelectionRequest;
+import com.lms.exam.bean.response.PaperItemResponse;
+import com.lms.exam.bean.response.PaperSnapshotResponse;
+import com.lms.exam.bean.response.PaperValidationResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.PaperService;
 import com.lms.exam.service.CandidateQuestionContentProvider;

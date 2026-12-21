@@ -1,9 +1,9 @@
 package com.lms.exam.controller;
 
 import com.lms.exam.api.mapper.SettingsMapper;
-import com.lms.exam.api.request.SettingsRequest;
-import com.lms.exam.api.response.SettingsResponse;
-import com.lms.exam.api.response.SettingsValidationResponse;
+import com.lms.exam.bean.request.SettingsRequest;
+import com.lms.exam.bean.response.SettingsResponse;
+import com.lms.exam.bean.response.SettingsValidationResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.SettingsService;
 import io.swagger.v3.oas.annotations.Operation;

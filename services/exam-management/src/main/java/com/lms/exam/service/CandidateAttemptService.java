@@ -1,7 +1,7 @@
 package com.lms.exam.service;
 
-import com.lms.exam.api.response.CandidateAttemptResponse;
-import com.lms.exam.api.response.ProctorEventResponse;
+import com.lms.exam.bean.response.CandidateAttemptResponse;
+import com.lms.exam.bean.response.ProctorEventResponse;
 import com.lms.exam.domain.ProctorEventType;
 import tools.jackson.databind.JsonNode;
 import java.time.Instant;

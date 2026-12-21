@@ -1,7 +1,7 @@
 package com.lms.exam.service;
 
-import com.lms.exam.api.request.SectionRuleRequest;
-import com.lms.exam.api.response.SectionRuleResponse;
+import com.lms.exam.bean.request.SectionRuleRequest;
+import com.lms.exam.bean.response.SectionRuleResponse;
 
 import java.util.UUID;
 

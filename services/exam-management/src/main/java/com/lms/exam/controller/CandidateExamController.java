@@ -1,12 +1,12 @@
 package com.lms.exam.controller;
 
-import com.lms.exam.api.response.CandidateExamResponse;
-import com.lms.exam.api.response.CandidatePaperResponse;
-import com.lms.exam.api.response.CandidateAttemptResponse;
-import com.lms.exam.api.response.ProctorEventResponse;
-import com.lms.exam.api.request.ProctorEventRequest;
-import com.lms.exam.api.request.SaveAttemptAnswerRequest;
-import com.lms.exam.api.request.MarkForReviewRequest;
+import com.lms.exam.bean.response.CandidateExamResponse;
+import com.lms.exam.bean.response.CandidatePaperResponse;
+import com.lms.exam.bean.response.CandidateAttemptResponse;
+import com.lms.exam.bean.response.ProctorEventResponse;
+import com.lms.exam.bean.request.ProctorEventRequest;
+import com.lms.exam.bean.request.SaveAttemptAnswerRequest;
+import com.lms.exam.bean.request.MarkForReviewRequest;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.CandidateAttemptService;
 import com.lms.exam.service.CandidateExamService;

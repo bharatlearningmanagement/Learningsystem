@@ -9,10 +9,10 @@ import com.lms.exam.service.PaperService;
 import com.lms.exam.service.QuestionPublicationVerifier;
 import com.lms.exam.service.QuestionBankQuestionProvider;
 import com.lms.exam.service.QuestionGrader;
-import com.lms.exam.proctoring.livemonitoring.MonitoringHeartbeatService;
+import com.lms.exam.service.proctoring.livemonitoring.MonitoringHeartbeatService;
 import com.lms.exam.domain.QuestionDifficulty;
-import com.lms.exam.questionbank.QuestionBankService;
-import com.lms.exam.questionbank.LocalQuestionBankAdapter;
+import com.lms.exam.service.questionbank.QuestionBankService;
+import com.lms.exam.service.questionbank.LocalQuestionBankAdapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
@@ -189,7 +189,7 @@ class ExamManagementApplicationTests {
 
         @Bean
         @Primary
-        com.lms.exam.documentverification.DocumentMalwareScanner testDocumentMalwareScanner() {
+        com.lms.exam.service.documentverification.DocumentMalwareScanner testDocumentMalwareScanner() {
             // No ClamAV instance is available in this test environment; treat all content
             // as clean so admit-card/evidence upload flows can be exercised end-to-end.
             // Fail-closed ClamAV behaviour itself is covered by ClamAvDocumentMalwareScannerTest.

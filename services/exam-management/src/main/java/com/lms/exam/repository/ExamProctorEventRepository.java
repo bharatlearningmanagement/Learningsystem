@@ -1,7 +1,7 @@
 package com.lms.exam.repository;
 
-import com.lms.exam.api.response.ProctorEventResponse;
-import com.lms.exam.api.response.ProctorAlertResponse;
+import com.lms.exam.bean.response.ProctorEventResponse;
+import com.lms.exam.bean.response.ProctorAlertResponse;
 import com.lms.exam.entity.ExamProctorEvent;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -16,7 +16,7 @@ import java.util.Optional;
 
 public interface ExamProctorEventRepository extends JpaRepository<ExamProctorEvent, UUID> {
     @Query("""
-            select new com.lms.exam.api.response.ProctorEventResponse(
+            select new com.lms.exam.bean.response.ProctorEventResponse(
                 event.id, event.attemptId, attempt.candidateId, event.eventType,
                 event.occurredAt, event.receivedAt, event.metadata)
             from ExamProctorEvent event
@@ -27,7 +27,7 @@ public interface ExamProctorEventRepository extends JpaRepository<ExamProctorEve
     Page<ProctorEventResponse> findByExamId(@Param("examId") UUID examId, Pageable pageable);
 
     @Query("""
-            select new com.lms.exam.api.response.ProctorAlertResponse(
+            select new com.lms.exam.bean.response.ProctorAlertResponse(
                 event.id, event.attemptId, attempt.candidateId, event.eventType,
                 event.occurredAt, event.receivedAt, event.metadata, event.acknowledgedAt, event.acknowledgedBy)
             from ExamProctorEvent event

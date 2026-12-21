@@ -2,7 +2,7 @@ package com.lms.exam.config;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.QuestionGrader;
-import com.lms.exam.questionbank.LocalQuestionBankAdapter;
+import com.lms.exam.service.questionbank.LocalQuestionBankAdapter;
 import com.lms.exam.repository.ExaminationRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

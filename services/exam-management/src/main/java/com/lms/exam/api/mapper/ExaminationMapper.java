@@ -2,9 +2,9 @@ package com.lms.exam.api.mapper;
 
 import com.lms.exam.service.ExaminationService;
 import com.lms.exam.entity.Examination;
-import com.lms.exam.api.request.CreateExamRequest;
-import com.lms.exam.api.request.UpdateExamRequest;
-import com.lms.exam.api.response.ExamResponse;
+import com.lms.exam.bean.request.CreateExamRequest;
+import com.lms.exam.bean.request.UpdateExamRequest;
+import com.lms.exam.bean.response.ExamResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

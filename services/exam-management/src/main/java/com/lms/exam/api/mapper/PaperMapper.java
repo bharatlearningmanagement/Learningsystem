@@ -3,9 +3,9 @@ package com.lms.exam.api.mapper;
 import com.lms.exam.service.PaperService;
 import com.lms.exam.entity.ExamPaperItem;
 import com.lms.exam.entity.ExamPaperSnapshot;
-import com.lms.exam.api.request.PaperItemRequest;
-import com.lms.exam.api.response.PaperItemResponse;
-import com.lms.exam.api.response.PaperSnapshotResponse;
+import com.lms.exam.bean.request.PaperItemRequest;
+import com.lms.exam.bean.response.PaperItemResponse;
+import com.lms.exam.bean.response.PaperSnapshotResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

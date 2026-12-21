@@ -1,7 +1,7 @@
 package com.lms.exam.controller;
 
-import com.lms.exam.api.response.AdminAttemptResponse;
-import com.lms.exam.api.response.AdminAttemptReviewResponse;
+import com.lms.exam.bean.response.AdminAttemptResponse;
+import com.lms.exam.bean.response.AdminAttemptReviewResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.ExamAttemptReviewService;

@@ -1,7 +1,7 @@
 package com.lms.exam.controller;
 
-import com.lms.exam.api.request.SectionRuleRequest;
-import com.lms.exam.api.response.SectionRuleResponse;
+import com.lms.exam.bean.request.SectionRuleRequest;
+import com.lms.exam.bean.response.SectionRuleResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.SectionRuleService;
 import io.swagger.v3.oas.annotations.Operation;

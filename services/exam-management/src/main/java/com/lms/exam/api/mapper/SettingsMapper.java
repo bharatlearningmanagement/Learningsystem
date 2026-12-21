@@ -2,8 +2,8 @@ package com.lms.exam.api.mapper;
 
 import com.lms.exam.service.SettingsService;
 import com.lms.exam.entity.ExamSettings;
-import com.lms.exam.api.request.SettingsRequest;
-import com.lms.exam.api.response.SettingsResponse;
+import com.lms.exam.bean.request.SettingsRequest;
+import com.lms.exam.bean.response.SettingsResponse;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")

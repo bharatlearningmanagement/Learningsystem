@@ -1,9 +1,9 @@
 package com.lms.exam.controller;
 
 import com.lms.exam.api.mapper.SectionMapper;
-import com.lms.exam.api.request.SectionOrderRequest;
-import com.lms.exam.api.request.SectionRequest;
-import com.lms.exam.api.response.SectionResponse;
+import com.lms.exam.bean.request.SectionOrderRequest;
+import com.lms.exam.bean.request.SectionRequest;
+import com.lms.exam.bean.response.SectionResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.SectionService;
 import com.lms.exam.entity.ExamSection;

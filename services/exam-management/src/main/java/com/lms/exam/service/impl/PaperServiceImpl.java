@@ -15,7 +15,7 @@ import com.lms.exam.entity.ExamPaperItem;
 import com.lms.exam.entity.ExamPaperSnapshot;
 import com.lms.exam.entity.ExamPaperRevision;
 import com.lms.exam.entity.ExamSettings;
-import com.lms.exam.api.response.PaperValidationResponse;
+import com.lms.exam.bean.response.PaperValidationResponse;
 import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.ExamStatusHistory;
 import com.lms.exam.entity.ExamSection;

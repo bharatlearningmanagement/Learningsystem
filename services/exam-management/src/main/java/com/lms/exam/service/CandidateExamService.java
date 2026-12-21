@@ -1,7 +1,7 @@
 package com.lms.exam.service;
 
-import com.lms.exam.api.response.CandidateExamResponse;
-import com.lms.exam.api.response.CandidatePaperResponse;
+import com.lms.exam.bean.response.CandidateExamResponse;
+import com.lms.exam.bean.response.CandidatePaperResponse;
 
 import java.util.List;
 import java.util.UUID;

@@ -1,7 +1,7 @@
 package com.lms.exam.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lms.exam.api.response.ProctorAlertResponse;
+import com.lms.exam.bean.response.ProctorAlertResponse;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.entity.ExamAuditLog;
 import com.lms.exam.repository.ExamAuditLogRepository;

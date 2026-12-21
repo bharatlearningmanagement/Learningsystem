@@ -2,8 +2,8 @@ package com.lms.exam.api.mapper;
 
 import com.lms.exam.service.SectionService;
 import com.lms.exam.entity.ExamSection;
-import com.lms.exam.api.request.SectionRequest;
-import com.lms.exam.api.response.SectionResponse;
+import com.lms.exam.bean.request.SectionRequest;
+import com.lms.exam.bean.response.SectionResponse;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")

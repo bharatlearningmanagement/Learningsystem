@@ -4,7 +4,7 @@ import com.lms.exam.entity.ExamPaperItem;
 import com.lms.exam.entity.ExamPaperSnapshot;
 import com.lms.exam.domain.QuestionDifficulty;
 import com.lms.exam.service.QuestionBankQuestionProvider.Question;
-import com.lms.exam.api.response.PaperValidationResponse;
+import com.lms.exam.bean.response.PaperValidationResponse;
 
 import java.math.BigDecimal;
 import java.util.List;

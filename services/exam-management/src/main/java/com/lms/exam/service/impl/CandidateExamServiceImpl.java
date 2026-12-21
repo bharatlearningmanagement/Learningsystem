@@ -1,7 +1,7 @@
 package com.lms.exam.service.impl;
 
-import com.lms.exam.api.response.CandidateExamResponse;
-import com.lms.exam.api.response.CandidatePaperResponse;
+import com.lms.exam.bean.response.CandidateExamResponse;
+import com.lms.exam.bean.response.CandidatePaperResponse;
 import com.lms.exam.domain.AssignmentStatus;
 import com.lms.exam.domain.AttemptStatus;
 import com.lms.exam.domain.ExamStatus;

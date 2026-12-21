@@ -1,7 +1,7 @@
 package com.lms.exam.api.mapper;
 
 import com.lms.exam.entity.ExamAssignment;
-import com.lms.exam.api.response.AssignmentResponse;
+import com.lms.exam.bean.response.AssignmentResponse;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")

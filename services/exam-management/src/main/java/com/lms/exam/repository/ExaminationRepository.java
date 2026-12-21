@@ -21,6 +21,11 @@ public interface ExaminationRepository extends JpaRepository<Examination, UUID>,
     @Query("select exam from Examination exam where exam.id = :id")
     Optional<Examination> findLockedById(@Param("id") UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select exam from Examination exam where exam.id = :id and exam.organisationId = :organisationId")
+    Optional<Examination> findLockedByIdAndOrganisationId(
+            @Param("id") UUID id, @Param("organisationId") UUID organisationId);
+
     Page<Examination> findByOrganisationId(UUID organisationId, Pageable pageable);
 
     Page<Examination> findByOrganisationIdAndStatus(

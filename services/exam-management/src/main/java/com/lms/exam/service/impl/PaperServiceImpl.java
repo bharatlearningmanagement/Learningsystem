@@ -305,7 +305,7 @@ public class PaperServiceImpl implements PaperService {
         if (filter.size() < 1 || filter.size() > 100) {
             throw ApiException.badRequest("Question Bank search size must be from 1 to 100");
         }
-        return questionBank.search(filter, accessToken);
+        return questionBank.search(organisationId, filter, accessToken);
     }
 
     @Override
@@ -331,7 +331,7 @@ public class PaperServiceImpl implements PaperService {
         int nextSequence = currentItems.stream()
                 .filter(item -> item.getSectionId().equals(command.sectionId()))
                 .mapToInt(ExamPaperItem::getQuestionSequence).max().orElse(0) + 1;
-        var candidates = questionBank.search(new QuestionBankQuestionProvider.Filter(
+        var candidates = questionBank.search(organisationId, new QuestionBankQuestionProvider.Filter(
                 command.difficulty(), command.categoryId(), command.questionType(), 100), accessToken);
         java.util.Map<UUID, QuestionBankQuestionProvider.Question> uniqueCandidates =
                 new java.util.LinkedHashMap<>();
@@ -471,7 +471,7 @@ public class PaperServiceImpl implements PaperService {
             errors.add("Passing marks cannot exceed total question paper marks");
         }
         for (ExamPaperItem item : paperItems) {
-            if (!questionVerifier.isPublishableWithAnswerKey(item.getQuestionVersionId())) {
+            if (!questionVerifier.isPublishableWithAnswerKey(exam.getOrganisationId(), item.getQuestionVersionId())) {
                 errors.add("Question version " + item.getQuestionVersionId()
                         + " is missing or has no correct answer configured");
             }

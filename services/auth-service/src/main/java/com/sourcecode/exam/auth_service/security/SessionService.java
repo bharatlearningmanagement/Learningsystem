@@ -52,4 +52,8 @@ public class SessionService {
                 DELETE_IF_SESSION_MATCHES, java.util.List.of("session:" + userId), sid);
         return deleted != null && deleted == 1;
     }
+
+    public boolean isCurrent(UUID userId, String sid) {
+        return sid.equals(redis.opsForValue().get("session:" + userId));
+    }
 }

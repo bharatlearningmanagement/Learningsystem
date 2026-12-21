@@ -30,4 +30,4 @@ SELECT
     '22222222-2222-4222-8222-222222222222'::UUID
 FROM exam_categories category
 WHERE category.category_code = 'TECH'
-ON CONFLICT (organisation_id, exam_code) DO NOTHING;
+ON CONFLICT (organisation_id, exam_code) WHERE deleted_at IS NULL DO NOTHING;

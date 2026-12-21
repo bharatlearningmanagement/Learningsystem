@@ -182,30 +182,26 @@ public class ExaminationServiceImpl implements ExaminationService {
 
     @Override
     public void delete(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
-        Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
+        Examination exam = examinations.findLockedByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
         accessPolicy.requireAccess(exam, actorId, administrator);
         if (exam.getStatus() != ExamStatus.DRAFT) {
             throw ApiException.conflict("Only draft examinations can be deleted");
         }
-        auditLogs.save(ExamAuditLog.create(null, "EXAM_DELETED", actorId, null,
+        exam.deleteDraft();
+        auditLogs.save(ExamAuditLog.create(examId, "EXAM_DELETED", actorId, null,
                 objectMapper.createObjectNode()
                         .put("examId", examId.toString())
                         .put("code", exam.getCode())
                         .put("name", exam.getName()),
                 null));
-        try {
-            examinations.delete(exam);
-            examinations.flush();
-        } catch (DataIntegrityViolationException exception) {
-            throw ApiException.conflict("Examination has related records and cannot be deleted");
-        }
+        examinations.flush();
     }
 
     @Override
     public Examination publishResults(
             UUID organisationId, UUID examId, UUID actorId, boolean administrator, UUID correlationId) {
-        Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
+        Examination exam = examinations.findLockedByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
         accessPolicy.requireAccess(exam, actorId, administrator);
         if (exam.getStatus() != ExamStatus.CLOSED) {
@@ -238,6 +234,10 @@ public class ExaminationServiceImpl implements ExaminationService {
         accessPolicy.requireAccess(exam, actorId, administrator);
         if (target == ExamStatus.PUBLISHED) {
             throw ApiException.badRequest("Publishing requires the dedicated publication workflow");
+        }
+        if (exam.getStatus() == ExamStatus.APPROVED && target == ExamStatus.DRAFT && !administrator) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Only an administrator can withdraw an approved examination");
         }
         lifecycle.validate(exam.getStatus(), target);
         ExamStatus previous = exam.getStatus();

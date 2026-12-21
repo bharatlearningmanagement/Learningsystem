@@ -20,6 +20,7 @@ export type CandidateExam = {
   instructions: string | null;
   assignmentStatus: "ASSIGNED" | "CANCELLED" | "COMPLETED";
   maxAttempts: number;
+  webcamRequired: boolean;
   assignedAt: string;
   schedules: CandidateExamSchedule[];
 };
@@ -27,11 +28,13 @@ export type CandidateExam = {
 export type CandidateAttempt = {
   attemptId: string;
   examId: string;
+  examName: string;
   attemptNumber: number;
   status: "IN_PROGRESS" | "SUBMITTED" | "EXPIRED";
   gradingStatus: "NOT_STARTED" | "PENDING" | "COMPLETE";
   score: number | null;
   maximumScore: number;
+  outcome: "PASS" | "FAIL" | null;
   startedAt: string;
   deadlineAt: string;
   submittedAt: string | null;
@@ -42,7 +45,15 @@ export async function listCandidateExams(): Promise<CandidateExam[]> {
   return response.data;
 }
 
-export async function listCandidateAttempts(): Promise<CandidateAttempt[]> {
-  const response = await api.get<{ content: CandidateAttempt[] }>("/v1/candidate/exams/attempts");
-  return response.data.content;
+export async function listCandidateAttempts(page = 0): Promise<{
+  content: CandidateAttempt[];
+  page?: { totalPages: number };
+  totalPages?: number;
+}> {
+  const response = await api.get<{
+    content: CandidateAttempt[];
+    page?: { totalPages: number };
+    totalPages?: number;
+  }>("/v1/candidate/exams/attempts", { params: { page, size: 20 } });
+  return response.data;
 }

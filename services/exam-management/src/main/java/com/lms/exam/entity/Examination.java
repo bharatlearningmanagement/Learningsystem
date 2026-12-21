@@ -15,6 +15,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "examinations")
+@SQLRestriction("deleted_at IS NULL")
 public class Examination {
 
     @Id
@@ -89,6 +91,9 @@ public class Examination {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -135,6 +140,7 @@ public class Examination {
     public void transition(ExamStatus status, UUID actor) {
         this.status = status;
         if (status == ExamStatus.APPROVED) this.approvedBy = actor;
+        if (status == ExamStatus.DRAFT) this.approvedBy = null;
         if (status == ExamStatus.PUBLISHED) {
             this.publishedBy = actor;
             this.publishedAt = Instant.now();
@@ -190,5 +196,12 @@ public class Examination {
 
     public void publishResults(Instant publishedAt) {
         this.resultsPublishedAt = publishedAt;
+    }
+
+    public void deleteDraft() {
+        if (status != ExamStatus.DRAFT) {
+            throw new IllegalStateException("Only draft examinations can be deleted");
+        }
+        deletedAt = Instant.now();
     }
 }

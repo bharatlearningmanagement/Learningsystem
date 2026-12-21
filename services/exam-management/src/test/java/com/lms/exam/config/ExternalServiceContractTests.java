@@ -99,21 +99,21 @@ class ExternalServiceContractTests {
     void questionBankPublicationContractRequiresPublishableQuestionAndAnswerKey() {
         UUID questionId = UUID.randomUUID();
         QuestionPublicationVerifier verifier =
-                new UserServiceConfiguration().questionPublicationVerifier(baseUrl, clientBuilder());
+                new UserServiceConfiguration().questionPublicationVerifier(baseUrl, clientBuilder(), null);
 
         response.set("{\"questionVersionId\":\"" + questionId
                 + "\",\"publishable\":true,\"answerKeyAvailable\":true}");
         responseStatus.set(200);
-        assertThat(verifier.isPublishableWithAnswerKey(questionId)).isTrue();
+        assertThat(verifier.isPublishableWithAnswerKey(UUID.randomUUID(), questionId)).isTrue();
         assertThat(path.get()).isEqualTo(
                 "/api/v1/question-versions/" + questionId + "/publication-validation");
 
         response.set("{\"questionVersionId\":\"" + questionId
                 + "\",\"publishable\":true,\"answerKeyAvailable\":false}");
-        assertThat(verifier.isPublishableWithAnswerKey(questionId)).isFalse();
+        assertThat(verifier.isPublishableWithAnswerKey(UUID.randomUUID(), questionId)).isFalse();
 
         response.set(null);
-        assertThatThrownBy(() -> verifier.isPublishableWithAnswerKey(questionId))
+        assertThatThrownBy(() -> verifier.isPublishableWithAnswerKey(UUID.randomUUID(), questionId))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Question version could not be validated");
     }
@@ -129,7 +129,7 @@ class ExternalServiceContractTests {
                 """.formatted(questionId) + "}");
 
         QuestionGrader grader = new QuestionBankGradingConfiguration()
-                .questionGrader(baseUrl, "/api/v1/question-attempts/grade", clientBuilder());
+                .questionGrader(baseUrl, "/api/v1/question-attempts/grade", clientBuilder(), null, null);
         var grades = grader.grade(examId, candidateId, attemptId,
                 List.of(new QuestionGrader.Answer(
                         questionId, "A",
@@ -146,12 +146,12 @@ class ExternalServiceContractTests {
     void questionBankSearchForwardsFiltersAndValidatesReturnedVersions() {
         UUID questionId = UUID.randomUUID();
         QuestionBankQuestionProvider provider =
-                new UserServiceConfiguration().questionBankQuestionProvider(baseUrl, clientBuilder());
+                new UserServiceConfiguration().questionBankQuestionProvider(baseUrl, clientBuilder(), null);
         response.set("""
                 {"content":[{"questionVersionId":"%s","difficulty":"HARD","questionType":"CODING"}]}
                 """.formatted(questionId));
 
-        assertThat(provider.search(new QuestionBankQuestionProvider.Filter(
+        assertThat(provider.search(UUID.randomUUID(), new QuestionBankQuestionProvider.Filter(
                 QuestionDifficulty.HARD, UUID.randomUUID(), "CODING", 25), "manager-token"))
                 .containsExactly(new QuestionBankQuestionProvider.Question(
                         questionId, QuestionDifficulty.HARD, "CODING"));
@@ -160,7 +160,7 @@ class ExternalServiceContractTests {
         assertThat(authorization.get()).startsWith("Bearer ").endsWith("-token");
 
         response.set("{\"content\":[{\"id\":\"not-a-uuid\"}]}");
-        assertThatThrownBy(() -> provider.search(
+        assertThatThrownBy(() -> provider.search(UUID.randomUUID(),
                 new QuestionBankQuestionProvider.Filter(null, null, null, 10), "manager-token"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("invalid question metadata");
@@ -171,7 +171,7 @@ class ExternalServiceContractTests {
         UUID questionId = UUID.randomUUID();
         CandidateQuestionContentProvider provider =
                 new UserServiceConfiguration().candidateQuestionContentProvider(baseUrl,
-                        "/api/v1/question-versions/{questionVersionId}/candidate-view", clientBuilder());
+                        "/api/v1/question-versions/{questionVersionId}/candidate-view", clientBuilder(), null);
         response.set("""
                 {
                   "questionVersionId":"%s",
@@ -186,7 +186,7 @@ class ExternalServiceContractTests {
                 """.formatted(questionId));
 
         CandidateQuestionContentProvider.CandidateQuestion question =
-                provider.fetch(questionId, "candidate-token");
+                provider.fetch(UUID.randomUUID(), questionId, "candidate-token");
         assertThat(path.get()).isEqualTo(
                 "/api/v1/question-versions/" + questionId + "/candidate-view");
         assertThat(authorization.get()).startsWith("Bearer ").endsWith("-token");
@@ -225,12 +225,6 @@ class ExternalServiceContractTests {
                 new UserServiceConfiguration().candidateEligibilityVerifier("", clientBuilder());
         CandidateGroupMemberProvider groupProvider =
                 new UserServiceConfiguration().candidateGroupMemberProvider("", clientBuilder());
-        QuestionPublicationVerifier questionVerifier =
-                new UserServiceConfiguration().questionPublicationVerifier("", clientBuilder());
-        QuestionBankQuestionProvider questionSearch =
-                new UserServiceConfiguration().questionBankQuestionProvider("", clientBuilder());
-        CandidateQuestionContentProvider candidateQuestion =
-                new UserServiceConfiguration().candidateQuestionContentProvider("", null, clientBuilder());
 
         assertThatThrownBy(() -> candidateVerifier.isEligible(id, "manager-token"))
                 .isInstanceOf(ApiException.class)
@@ -238,16 +232,6 @@ class ExternalServiceContractTests {
         assertThatThrownBy(() -> groupProvider.members(id, "manager-token"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("USER_SERVICE_BASE_URL is not configured");
-        assertThatThrownBy(() -> questionVerifier.isPublishableWithAnswerKey(id))
-                .isInstanceOf(ApiException.class)
-                .hasMessageContaining("QUESTION_BANK_BASE_URL is not configured");
-        assertThatThrownBy(() -> questionSearch.search(
-                new QuestionBankQuestionProvider.Filter(null, null, null, 10), "token"))
-                .isInstanceOf(ApiException.class)
-                .hasMessageContaining("QUESTION_BANK_BASE_URL is not configured");
-        assertThatThrownBy(() -> candidateQuestion.fetch(id, "token"))
-                .isInstanceOf(ApiException.class)
-                .hasMessageContaining("QUESTION_BANK_BASE_URL is not configured");
     }
 
     @Test

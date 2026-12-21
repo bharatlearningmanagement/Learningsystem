@@ -38,6 +38,7 @@ class ExaminationRouteTests {
         assertThat(matches.test(exchange("/api/v1/candidate/exams/attempts/123/submit"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/exams/123"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/exam-categories/123"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/question-bank/versions"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/candidate/unrelated"))).isFalse();
     }
 

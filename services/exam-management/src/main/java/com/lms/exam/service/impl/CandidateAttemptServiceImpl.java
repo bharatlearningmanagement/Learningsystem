@@ -30,6 +30,7 @@ import com.lms.exam.repository.ExaminationRepository;
 import com.lms.exam.service.CandidateAttemptService;
 import com.lms.exam.service.QuestionGrader;
 import com.lms.exam.service.LateEntryPolicyValidator;
+import com.lms.exam.service.ExamResultPolicy;
 import com.lms.exam.service.CandidatePaperOrder;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
@@ -442,10 +443,10 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                     || examSettings.getResultVisibility() == ResultVisibility.AFTER_PUBLICATION
                         && exam.getResultsPublishedAt() != null);
         return new CandidateAttemptResponse(
-                attempt.getId(), attempt.getExamId(), attempt.getAttemptNumber(), attempt.getStatus(),
+                attempt.getId(), attempt.getExamId(), exam.getName(), attempt.getAttemptNumber(), attempt.getStatus(),
                 attempt.getGradingStatus(), attempt.getAnswers(), attempt.getCurrentQuestionVersionId(),
                 attempt.getMarkedForReview(), visible ? attempt.getScore() : null,
-                attempt.getMaximumScore(),
+                attempt.getMaximumScore(), visible ? ExamResultPolicy.outcome(attempt, exam) : null,
                 attempt.getStartedAt(), attempt.getDeadlineAt(), attempt.getSubmittedAt());
     }
 

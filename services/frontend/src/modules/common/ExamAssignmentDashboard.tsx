@@ -263,6 +263,10 @@ export default function ExamAssignmentDashboard() {
             }}>E</Box>
             <Typography variant="h6">Examination Management</Typography>
           </Stack>
+          {role === "DEPARTMENT" && <>
+            <Button color="inherit" onClick={() => navigate("/department/question-bank")}>Question Bank</Button>
+            <Button color="inherit" onClick={() => navigate("/department/departments")}>My departments</Button>
+          </>}
           <Chip size="small" variant="outlined" label={role ?? "User"} sx={{
             color: "white", borderColor: "rgba(255,255,255,.28)",
             bgcolor: "rgba(255,255,255,.08)",

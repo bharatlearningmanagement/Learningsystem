@@ -129,21 +129,21 @@ public class CandidateExamServiceImpl implements CandidateExamService {
         List<CandidatePaperResponse.Section> paperSections =
                 sections.findByExamIdOrderBySequenceAsc(examId).stream()
                         .map(section -> toCandidateSection(section, itemsBySection.getOrDefault(
-                                section.getId(), List.of()), examSettings, attempt.getId(), accessToken))
+                                section.getId(), List.of()), examSettings, exam.getOrganisationId(), attempt.getId(), accessToken))
                         .toList();
         return new CandidatePaperResponse(examId, snapshotId, snapshot.getVersionNo(), paperSections);
     }
 
     private CandidatePaperResponse.Section toCandidateSection(
             ExamSection section, List<ExamPaperItem> items, ExamSettings examSettings,
-            UUID attemptId, String accessToken) {
+            UUID organisationId, UUID attemptId, String accessToken) {
         List<ExamPaperItem> ordered = CandidatePaperOrder.section(
                 items, attemptId, section.getId(), examSettings.isShuffleQuestions());
         List<CandidatePaperResponse.Question> questions = new ArrayList<>(ordered.size());
         for (int i = 0; i < ordered.size(); i++) {
             int sequence = examSettings.isShuffleQuestions() ? i + 1 : ordered.get(i).getQuestionSequence();
             questions.add(toCandidateQuestion(ordered.get(i), sequence, section.isNegativeMarking(),
-                    examSettings, attemptId, accessToken));
+                    examSettings, organisationId, attemptId, accessToken));
         }
         return new CandidatePaperResponse.Section(section.getId(), section.getName(), section.getDescription(),
                 section.getSequence(), section.getDurationMinutes(), section.isNegativeMarking(), questions);
@@ -151,9 +151,9 @@ public class CandidateExamServiceImpl implements CandidateExamService {
 
     private CandidatePaperResponse.Question toCandidateQuestion(
             ExamPaperItem item, int sequence, boolean sectionNegativeMarking,
-            ExamSettings examSettings, UUID attemptId, String accessToken) {
+            ExamSettings examSettings, UUID organisationId, UUID attemptId, String accessToken) {
         CandidateQuestionContentProvider.CandidateQuestion content =
-                questionContent.fetch(item.getQuestionVersionId(), accessToken);
+                questionContent.fetch(organisationId, item.getQuestionVersionId(), accessToken);
         JsonNode options = CandidateQuestionContentSanitizer.sanitize(content.options());
         if (examSettings.isShuffleOptions() && options != null && options.isArray()) {
             List<JsonNode> ordered = new ArrayList<>();
@@ -196,6 +196,8 @@ public class CandidateExamServiceImpl implements CandidateExamService {
                 exam.getInstructions(),
                 assignment.getStatus(),
                 assignment.getMaxAttempts(),
+                settings.findByExamId(exam.getId())
+                        .orElseThrow(() -> ApiException.notFound("Examination settings")).isWebcamRequired(),
                 assignment.getAssignedAt(),
                 examSchedules);
     }

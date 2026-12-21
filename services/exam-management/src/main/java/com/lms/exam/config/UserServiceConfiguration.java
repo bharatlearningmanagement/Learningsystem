@@ -9,6 +9,8 @@ import com.lms.exam.service.CandidateEligibilityVerifier;
 import com.lms.exam.service.CandidateGroupMemberProvider;
 import com.lms.exam.service.QuestionBankQuestionProvider;
 import com.lms.exam.service.QuestionPublicationVerifier;
+import com.lms.exam.questionbank.QuestionBankService;
+import com.lms.exam.questionbank.LocalQuestionBankAdapter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -105,11 +107,11 @@ public class UserServiceConfiguration {
 
     @Bean
     QuestionPublicationVerifier questionPublicationVerifier(
-            @Value("${question-bank.base-url:}") String baseUrl, RestClient.Builder clientBuilder) {
-        return questionVersionId -> {
+            @Value("${question-bank.base-url:}") String baseUrl, RestClient.Builder clientBuilder,
+            LocalQuestionBankAdapter localQuestions) {
+        return (organisationId, questionVersionId) -> {
             if (baseUrl == null || baseUrl.isBlank()) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Paper publication is unavailable: QUESTION_BANK_BASE_URL is not configured");
+                return localQuestions.publishable(organisationId, questionVersionId);
             }
             try {
                 QuestionValidationResponse response = clientBuilder.clone().baseUrl(baseUrl).build()
@@ -137,11 +139,18 @@ public class UserServiceConfiguration {
 
     @Bean
     QuestionBankQuestionProvider questionBankQuestionProvider(
-            @Value("${question-bank.base-url:}") String baseUrl, RestClient.Builder clientBuilder) {
-        return (filter, accessToken) -> {
+            @Value("${question-bank.base-url:}") String baseUrl, RestClient.Builder clientBuilder,
+            QuestionBankService localQuestions) {
+        return (organisationId, filter, accessToken) -> {
             if (baseUrl == null || baseUrl.isBlank()) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Question Bank search is unavailable: QUESTION_BANK_BASE_URL is not configured");
+                if (filter.categoryId() != null) {
+                    throw ApiException.badRequest("Local Question Bank search does not support exam category filters");
+                }
+                return localQuestions.search(organisationId, null, filter.difficulty(), filter.questionType(),
+                                0, filter.size()).stream()
+                        .map(question -> new QuestionBankQuestionProvider.Question(question.questionVersionId(),
+                                question.difficulty(), question.questionType()))
+                        .toList();
             }
             try {
                 JsonNode body = clientBuilder.clone().baseUrl(baseUrl).build().get()
@@ -201,11 +210,10 @@ public class UserServiceConfiguration {
             @Value("${question-bank.base-url:}") String baseUrl,
             @Value("${question-bank.candidate-view-path:/api/v1/question-versions/{questionVersionId}/candidate-view}")
                     String candidateViewPath,
-            RestClient.Builder clientBuilder) {
-        return (questionVersionId, accessToken) -> {
+            RestClient.Builder clientBuilder, LocalQuestionBankAdapter localQuestions) {
+        return (organisationId, questionVersionId, accessToken) -> {
             if (baseUrl == null || baseUrl.isBlank()) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Candidate question content is unavailable: QUESTION_BANK_BASE_URL is not configured");
+                return localQuestions.candidateView(organisationId, questionVersionId);
             }
             try {
                 JsonNode body = clientBuilder.clone().baseUrl(baseUrl).build()

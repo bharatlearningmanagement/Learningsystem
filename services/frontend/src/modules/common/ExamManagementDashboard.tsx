@@ -30,6 +30,7 @@ import { useNavigate } from "react-router-dom";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { logoutOnServer } from "../auth/authApi";
+import ExamResultsDialog from "./ExamResultsDialog";
 
 type ExamStatus =
   | "DRAFT"
@@ -54,6 +55,7 @@ type Exam = {
   instructions: string | null;
   status: ExamStatus;
   version: number;
+  resultsPublishedAt: string | null;
 };
 
 type Category = { id: string; code: string; name: string; description: string | null };
@@ -195,6 +197,8 @@ export default function ExamManagementDashboard() {
   const [categoryForm, setCategoryForm] = useState({ code: "", name: "", description: "" });
   const [scheduleExam, setScheduleExam] = useState<Exam | null>(null);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
+  const [scheduleSuccess, setScheduleSuccess] = useState("");
   const [scheduleStart, setScheduleStart] = useState("");
   const [scheduleEnd, setScheduleEnd] = useState("");
   const [lateEntryAllowed, setLateEntryAllowed] = useState(false);
@@ -225,6 +229,7 @@ export default function ExamManagementDashboard() {
   const [settingsForm, setSettingsForm] = useState<ExamSettings | null>(null);
   const [auditExam, setAuditExam] = useState<Exam | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [resultsExam, setResultsExam] = useState<Exam | null>(null);
   const [editingCategoryId, setEditingCategoryId] = useState("");
 
   const loadData = useCallback(async () => {
@@ -259,6 +264,13 @@ export default function ExamManagementDashboard() {
   }, [loadData]);
 
   const visibleExams = useMemo(() => exams, [exams]);
+  const startMillis = new Date(scheduleStart).getTime();
+  const endMillis = new Date(scheduleEnd).getTime();
+  const overlappingSchedule = Number.isFinite(startMillis) && Number.isFinite(endMillis)
+    ? schedules.find((schedule) => schedule.status === "SCHEDULED"
+      && startMillis < new Date(schedule.endTime).getTime()
+      && endMillis > new Date(schedule.startTime).getTime())
+    : undefined;
 
   const startCreate = () => {
     setEditing(null);
@@ -329,26 +341,38 @@ export default function ExamManagementDashboard() {
       setSuccess(action === "delete" ? `${exam.name} was deleted.` : `${exam.name} status was updated.`);
       await loadData();
     } catch (reason) {
-      setError(messageFrom(reason, "The requested examination action failed."));
+      const message = messageFrom(reason, "The requested examination action failed.");
+      setError(action === "publish" && (message.includes("must contain at least one question")
+        || message === "A draft question paper is required"
+        || message === "At least one examination section is required")
+        ? `${message} Return the exam to draft to edit its paper; it must then be submitted and approved again.`
+        : message);
     }
   };
 
   const openSchedules = async (exam: Exam) => {
     setScheduleExam(exam);
     setSchedules([]);
+    setSchedulesLoaded(false);
+    setScheduleStart("");
+    setScheduleEnd("");
+    setScheduleSuccess("");
     setError("");
     try {
       const response = await api.get<Schedule[]>(`/v1/exams/${exam.id}/schedules`);
       setSchedules(response.data);
+      setSchedulesLoaded(true);
     } catch (reason) {
       setError(messageFrom(reason, "Schedules could not be loaded."));
     }
   };
 
   const createSchedule = async () => {
-    if (!scheduleExam || !scheduleStart || !scheduleEnd) return;
+    if (!scheduleExam || !scheduleStart || !scheduleEnd || !schedulesLoaded || overlappingSchedule
+      || !Number.isFinite(startMillis) || !Number.isFinite(endMillis) || startMillis >= endMillis) return;
     setSaving(true);
     setError("");
+    setScheduleSuccess("");
     try {
       const response = await api.post<Schedule>(`/v1/exams/${scheduleExam.id}/schedules`, {
         startTime: new Date(scheduleStart).toISOString(),
@@ -359,9 +383,18 @@ export default function ExamManagementDashboard() {
       setSchedules((current) => [...current, response.data]);
       setScheduleStart("");
       setScheduleEnd("");
-      setSuccess("The examination schedule was created.");
+      setScheduleSuccess("The examination schedule was created. You can use it for publication.");
     } catch (reason) {
       setError(messageFrom(reason, "The schedule could not be created."));
+      if ((reason as ApiError).status === 409) {
+        try {
+          const response = await api.get<Schedule[]>(`/v1/exams/${scheduleExam.id}/schedules`);
+          setSchedules(response.data);
+        } catch (refreshError) {
+          setSchedulesLoaded(false);
+          setError(`${messageFrom(reason, "The schedule could not be created.")} ${messageFrom(refreshError, "Schedules could not be refreshed.")}`);
+        }
+      }
     } finally {
       setSaving(false);
     }
@@ -369,12 +402,15 @@ export default function ExamManagementDashboard() {
 
   const cancelSchedule = async (schedule: Schedule) => {
     if (!scheduleExam || !window.confirm("Cancel this schedule?")) return;
+    setError("");
+    setScheduleSuccess("");
     try {
       const response = await api.post<Schedule>(
         `/v1/exams/${scheduleExam.id}/schedules/${schedule.id}/cancel`,
         {},
       );
       setSchedules((current) => current.map((item) => item.id === schedule.id ? response.data : item));
+      setScheduleSuccess("Schedule cancelled.");
     } catch (reason) {
       setError(messageFrom(reason, "The schedule could not be cancelled."));
     }
@@ -756,6 +792,10 @@ export default function ExamManagementDashboard() {
               </Box>
             </Stack>
           </Button>
+          {(role === "ADMIN" || role === "SUPER_ADMIN") && <>
+            <Button color="inherit" onClick={() => navigate("/admin/question-bank")}>Question Bank</Button>
+            <Button color="inherit" onClick={() => navigate("/admin/departments")}>Departments</Button>
+          </>}
           <Chip size="small" variant="outlined" label={role ?? "User"} sx={{
             color: "white", borderColor: "rgba(255,255,255,.28)",
             bgcolor: "rgba(255,255,255,.08)",
@@ -986,9 +1026,9 @@ export default function ExamManagementDashboard() {
                                 onClick={() => void performAction(exam, "submit-review")}>Submit for review</Button>
                             </Tooltip>
                             {isAdmin && (
-                              <Tooltip title="Permanently delete this draft">
+                              <Tooltip title="Remove this draft from the list; its records and audit history are retained">
                                 <Button size="small" color="error" onClick={() =>
-                                  void performAction(exam, "delete", `Delete draft "${exam.name}"?`)
+                                  void performAction(exam, "delete", `Remove draft "${exam.name}"? Its records and audit history will be retained.`)
                                 }>Delete</Button>
                               </Tooltip>
                             )}
@@ -1009,6 +1049,14 @@ export default function ExamManagementDashboard() {
                             <Button size="small" onClick={() => void openSchedules(exam)}>Schedules</Button>
                           </Tooltip>
                         )}
+                        {exam.status === "APPROVED" && isAdmin && (
+                          <Tooltip title="Withdraw approval to edit the paper">
+                            <Button size="small" onClick={() => void performAction(exam, "return-to-draft",
+                              `Return "${exam.name}" to draft? Its approval will be withdrawn and it must be approved again.`)}>
+                              Return to draft
+                            </Button>
+                          </Tooltip>
+                        )}
                         {exam.status === "PUBLISHED" && isAdmin && (
                           <>
                             <Tooltip title="Stop accepting attempts and close this examination">
@@ -1022,6 +1070,9 @@ export default function ExamManagementDashboard() {
                               }>Cancel</Button>
                             </Tooltip>
                           </>
+                        )}
+                        {isAdmin && ["PUBLISHED", "CLOSED", "CANCELLED", "ARCHIVED"].includes(exam.status) && (
+                          <Button size="small" onClick={() => setResultsExam(exam)}>Submitted tests &amp; results</Button>
                         )}
                         {exam.status === "APPROVED" && (
                           isAdmin && <Tooltip title="Validate the exam and make it available to assigned candidates">
@@ -1065,6 +1116,9 @@ export default function ExamManagementDashboard() {
           </Stack>
         </Container>
       </Box>
+
+      {resultsExam && <ExamResultsDialog exam={resultsExam} onClose={() => setResultsExam(null)}
+        onPublished={() => void loadData()} />}
 
       <Dialog open={formOpen} onClose={() => setFormOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>{editing ? "Edit draft examination" : "Create examination"}</DialogTitle>
@@ -1113,6 +1167,7 @@ export default function ExamManagementDashboard() {
                 slotProps={{ htmlInput: { min: 0, step: 0.01 } }} fullWidth />
             </Stack>
             <TextField type="number" label="Passing percentage (optional)" value={form.passingPercentage}
+              helperText="When set, candidates must meet both the passing marks and percentage."
               onChange={(event) => updateForm("passingPercentage", event.target.value)}
               slotProps={{ htmlInput: { min: 0, max: 100, step: 0.01 } }} />
             <TextField label="Instructions" multiline minRows={3} value={form.instructions}
@@ -1437,13 +1492,18 @@ export default function ExamManagementDashboard() {
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             {error && <Alert severity="error">{error}</Alert>}
+            {scheduleSuccess && <Alert severity="success">{scheduleSuccess}</Alert>}
+            {schedulesLoaded && schedules.some((schedule) => schedule.status === "SCHEDULED"
+              && new Date(schedule.endTime).getTime() > Date.now()) && (
+              <Alert severity="info">An upcoming or active schedule already exists. You do not need to add another to publish.</Alert>
+            )}
             {schedules.map((schedule) => (
               <Box key={schedule.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
                 <Typography>{new Date(schedule.startTime).toLocaleString()} – {new Date(schedule.endTime).toLocaleString()}</Typography>
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Chip size="small" label={schedule.status} />
                   <Typography variant="caption">{schedule.timeZone}{schedule.lateEntryAllowed ? " · late entry allowed" : ""}</Typography>
-                  {schedule.status === "SCHEDULED" && (
+                  {schedule.status === "SCHEDULED" && new Date(schedule.startTime).getTime() > Date.now() && (
                     <Button size="small" color="error" onClick={() => void cancelSchedule(schedule)}>Cancel schedule</Button>
                   )}
                 </Stack>
@@ -1454,6 +1514,12 @@ export default function ExamManagementDashboard() {
               onChange={(event) => setScheduleStart(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
             <TextField type="datetime-local" label="End time" value={scheduleEnd}
               onChange={(event) => setScheduleEnd(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+            {overlappingSchedule && (
+              <Alert severity="warning">
+                This overlaps the existing schedule from {new Date(overlappingSchedule.startTime).toLocaleString()}
+                {" to "}{new Date(overlappingSchedule.endTime).toLocaleString()}. Choose another time or use the existing schedule.
+              </Alert>
+            )}
             <FormControl>
               <InputLabel id="late-entry-label">Late entry</InputLabel>
               <Select labelId="late-entry-label" label="Late entry" value={lateEntryAllowed ? "yes" : "no"}
@@ -1467,7 +1533,8 @@ export default function ExamManagementDashboard() {
         <DialogActions>
           <Button onClick={() => setScheduleExam(null)}>Close</Button>
           <Button variant="contained" onClick={() => void createSchedule()}
-            disabled={saving || !scheduleStart || !scheduleEnd || new Date(scheduleStart) >= new Date(scheduleEnd)}>
+            disabled={saving || !schedulesLoaded || !scheduleStart || !scheduleEnd || !!overlappingSchedule
+              || !Number.isFinite(startMillis) || !Number.isFinite(endMillis) || startMillis >= endMillis}>
             {saving ? <CircularProgress size={20} /> : "Add schedule"}
           </Button>
         </DialogActions>
@@ -1507,7 +1574,7 @@ export default function ExamManagementDashboard() {
               <Divider />
               <Typography variant="subtitle2" color="text.secondary">Proctoring and recovery</Typography>
               {([
-                ["webcamRequired", "Require webcam monitoring"],
+                ["webcamRequired", "Require camera during examination"],
                 ["screenSharingRequired", "Require screen sharing"],
                 ["tabChangeMonitoring", "Monitor tab changes"],
               ] as const).map(([field, label]) => (
@@ -1515,6 +1582,12 @@ export default function ExamManagementDashboard() {
                   control={<Checkbox checked={settingsForm[field]} disabled={settingsExam?.status !== "DRAFT"}
                     onChange={(event) => setSettingsForm({ ...settingsForm, [field]: event.target.checked })} />} />
               ))}
+              {settingsForm.webcamRequired && (
+                <Alert severity="info">
+                  Students must enable a camera in the exam page. The preview is local and is not recorded or
+                  transmitted. This browser-side check can be bypassed and is not secure remote proctoring.
+                </Alert>
+              )}
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <FormControl fullWidth>
                   <InputLabel id="result-visibility-label">Result visibility</InputLabel>

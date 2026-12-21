@@ -34,7 +34,7 @@ spring:
             - id: examination-management-service
               uri: ${EXAMINATION_MANAGEMENT_SERVICE_URL:http://localhost:5050}
               predicates:
-                - Path=/api/v1/exams/**,/api/v1/exam-categories/**,/api/v1/candidate/exams,/api/v1/candidate/exams/**
+                - Path=/api/v1/exams/**,/api/v1/exam-categories/**,/api/v1/candidate/exams,/api/v1/candidate/exams/**,/api/v1/question-bank/**
 
 app:
   jwt:

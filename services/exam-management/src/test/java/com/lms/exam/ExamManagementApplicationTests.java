@@ -10,6 +10,8 @@ import com.lms.exam.service.QuestionPublicationVerifier;
 import com.lms.exam.service.QuestionBankQuestionProvider;
 import com.lms.exam.service.QuestionGrader;
 import com.lms.exam.domain.QuestionDifficulty;
+import com.lms.exam.questionbank.QuestionBankService;
+import com.lms.exam.questionbank.LocalQuestionBankAdapter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
@@ -28,6 +30,7 @@ import java.util.concurrent.TimeoutException;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.junit.jupiter.api.Test;
@@ -96,12 +99,22 @@ class ExamManagementApplicationTests {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private LocalQuestionBankAdapter localQuestionBank;
+
+    @Autowired
+    private QuestionBankService localQuestions;
+
+    @Autowired
+    @Qualifier("questionBankQuestionProvider")
+    private QuestionBankQuestionProvider localQuestionSearch;
+
     @TestConfiguration(proxyBeanMethods = false)
     static class TestSupport {
         @Bean
         @Primary
         QuestionPublicationVerifier testQuestionPublicationVerifier() {
-            return questionVersionId -> true;
+            return (organisationId, questionVersionId) -> true;
         }
 
         @Bean
@@ -118,8 +131,13 @@ class ExamManagementApplicationTests {
 
         @Bean
         @Primary
-        CandidateQuestionContentProvider testCandidateQuestionContentProvider() {
-            return (questionVersionId, accessToken) -> {
+        CandidateQuestionContentProvider testCandidateQuestionContentProvider(
+                QuestionBankService questions,
+                @Qualifier("candidateQuestionContentProvider") CandidateQuestionContentProvider localProvider) {
+            return (organisationId, questionVersionId, accessToken) -> {
+                if (questions.exists(organisationId, questionVersionId)) {
+                    return localProvider.fetch(organisationId, questionVersionId, accessToken);
+                }
                 var content = tools.jackson.databind.node.JsonNodeFactory.instance.objectNode()
                         .put("text", "Which language runs on the JVM?")
                         .put("answerKey", "Java");
@@ -136,7 +154,7 @@ class ExamManagementApplicationTests {
         @Bean
         @Primary
         QuestionBankQuestionProvider testQuestionBankQuestionProvider() {
-            return (filter, accessToken) -> java.util.stream.IntStream.range(0, filter.size())
+            return (organisationId, filter, accessToken) -> java.util.stream.IntStream.range(0, filter.size())
                     .mapToObj(index -> new QuestionBankQuestionProvider.Question(
                             UUID.nameUUIDFromBytes(("test-question-" + index).getBytes()),
                             filter.difficulty() == null ? QuestionDifficulty.MEDIUM : filter.difficulty(),
@@ -146,11 +164,19 @@ class ExamManagementApplicationTests {
 
         @Bean
         @Primary
-        QuestionGrader testQuestionGrader() {
-            return (examId, candidateId, attemptId, answers, accessToken) -> answers.stream()
+        QuestionGrader testQuestionGrader(JdbcTemplate jdbc, QuestionBankService questions,
+                @Qualifier("questionGrader") QuestionGrader localGrader) {
+            return (examId, candidateId, attemptId, answers, accessToken) -> {
+                UUID organisation = jdbc.queryForObject("SELECT organisation_id FROM examinations WHERE id = ?",
+                        UUID.class, examId);
+                if (!answers.isEmpty() && questions.exists(organisation, answers.getFirst().questionVersionId())) {
+                    return localGrader.grade(examId, candidateId, attemptId, answers, accessToken);
+                }
+                return answers.stream()
                     .map(answer -> new QuestionGrader.GradeResult(
                             answer.questionVersionId(), BigDecimal.ONE.min(answer.marks())))
                     .toList();
+            };
         }
     }
 
@@ -211,6 +237,185 @@ class ExamManagementApplicationTests {
 
         assertThatThrownBy(() -> insertExam(organisationId, code, categoryId, creatorId))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void questionBankVersionsAreTenantScopedAndPublishedContentIsImmutable() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID subject = UUID.randomUUID();
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var department = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DEPARTMENT"));
+        var candidate = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var otherTenant = adminToken(UUID.randomUUID(), UUID.randomUUID());
+        String question = """
+                {"subjectId":"%s","difficulty":"EASY","questionType":"SINGLE_CHOICE",
+                 "text":"Which language?","options":[{"text":"Java","correct":true},{"text":"Ruby","correct":false}]}
+                """.formatted(subject);
+        JsonNode draft = responseBody(mockMvc.perform(post("/api/v1/question-bank/questions").with(department)
+                        .contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("DRAFT"))
+                .andReturn().getResponse().getContentAsString());
+        String version = draft.get("versionId").asText();
+        String questionId = draft.get("questionId").asText();
+        mockMvc.perform(get("/api/v1/question-bank/versions").with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/v1/question-bank/versions").with(admin).param("status", "DRAFT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].questionVersionId").value(version));
+        mockMvc.perform(get("/api/v1/question-bank/versions").with(otherTenant).param("status", "DRAFT"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/v1/question-bank/versions").with(candidate).param("status", "DRAFT"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/question-bank/versions/{id}/publish", version).with(department))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/question-bank/versions/{id}", version).with(candidate))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/question-bank/versions/{id}", version).with(otherTenant))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/question-bank/versions/{id}/publish", version).with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PUBLISHED"));
+        var filter = new QuestionBankQuestionProvider.Filter(QuestionDifficulty.EASY, null, "SINGLE_CHOICE", 10);
+        assertThat(localQuestionSearch.search(organisation, filter, "token"))
+                .extracting(QuestionBankQuestionProvider.Question::questionVersionId)
+                .contains(UUID.fromString(version));
+        assertThat(localQuestionSearch.search(UUID.randomUUID(), filter, "token")).isEmpty();
+        assertThatThrownBy(() -> localQuestionSearch.search(organisation,
+                new QuestionBankQuestionProvider.Filter(null, UUID.randomUUID(), null, 10), "token"))
+                .isInstanceOf(ApiException.class).hasMessageContaining("category filters");
+        mockMvc.perform(get("/api/v1/question-bank/versions").with(admin).param("subjectId", subject.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].questionVersionId").value(version))
+                .andExpect(jsonPath("$[0].options").doesNotExist());
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "UPDATE question_bank_options SET is_correct = false WHERE version_id = ?", UUID.fromString(version)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        mockMvc.perform(post("/api/v1/question-bank/questions/{id}/versions", questionId).with(department)
+                        .contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.versionNumber").value(2))
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @Test
+    void localQuestionBankDeliversSafeContentAndGradesExactOptionSetsByOrganisation() {
+        UUID organisation = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        var draft = localQuestions.create(organisation, UUID.randomUUID(), UUID.randomUUID(),
+                QuestionDifficulty.EASY, "MULTIPLE_CHOICE", "Select both", List.of(
+                        new QuestionBankService.OptionInput("First", true),
+                        new QuestionBankService.OptionInput("Second", true),
+                        new QuestionBankService.OptionInput("Third", false)));
+        assertThat(localQuestionBank.publishable(organisation, draft.versionId())).isFalse();
+        assertThatThrownBy(() -> localQuestionBank.candidateView(organisation, draft.versionId()))
+                .isInstanceOf(ApiException.class);
+        var published = localQuestions.publish(organisation, draft.versionId(), UUID.randomUUID());
+        assertThat(localQuestionBank.publishable(organisation, published.versionId())).isTrue();
+        assertThat(localQuestionBank.publishable(other, published.versionId())).isFalse();
+        var view = localQuestionBank.candidateView(organisation, published.versionId());
+        assertThat(view.content().asText()).isEqualTo("Select both");
+        assertThat(view.options().toString()).doesNotContain("correct", "true", "false");
+        assertThatThrownBy(() -> localQuestionBank.candidateView(other, published.versionId()))
+                .isInstanceOf(ApiException.class);
+        String first = published.options().get(0).id().toString();
+        String second = published.options().get(1).id().toString();
+        String answer = "[\"" + second + "\",\"" + first + "\"]";
+        var right = new QuestionGrader.Answer(published.versionId(), answer, BigDecimal.TEN, BigDecimal.ONE);
+        var partial = new QuestionGrader.Answer(published.versionId(), "[\"" + first + "\"]",
+                BigDecimal.TEN, BigDecimal.ONE);
+        assertThat(localQuestionBank.grade(organisation, List.of(right)).getFirst().awardedMarks())
+                .isEqualByComparingTo("10");
+        assertThat(localQuestionBank.grade(organisation, List.of(partial)).getFirst().awardedMarks())
+                .isEqualByComparingTo("-1");
+        assertThatThrownBy(() -> localQuestionBank.grade(other, List.of(right))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> localQuestionBank.grade(organisation, List.of(
+                new QuestionGrader.Answer(published.versionId(), "[\"" + first + "\",\"" + first + "\"]",
+                        BigDecimal.TEN, BigDecimal.ONE)))).isInstanceOf(ApiException.class);
+        assertThat(localQuestionBank.grade(organisation, List.of(
+                new QuestionGrader.Answer(published.versionId(), "[]", BigDecimal.TEN, BigDecimal.ONE)))
+                .getFirst().awardedMarks()).isEqualByComparingTo("0");
+        assertThatThrownBy(() -> localQuestionBank.grade(organisation, List.of(
+                new QuestionGrader.Answer(published.versionId(), "[\"" + UUID.randomUUID() + "\"]",
+                        BigDecimal.TEN, BigDecimal.ONE)))).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void questionSubjectNamesAreReusedWithinOrganisationAndRemainIsolated() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var other = adminToken(UUID.randomUUID(), UUID.randomUUID());
+        var candidate = jwt().jwt(token -> token.subject(UUID.randomUUID().toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        String question = """
+                {"subjectName":" Mathematics ","difficulty":"EASY","questionType":"SINGLE_CHOICE",
+                 "text":"One plus one?","options":[{"text":"Two","correct":true},{"text":"Three","correct":false}]}
+                """;
+        JsonNode first = responseBody(mockMvc.perform(post("/api/v1/question-bank/questions").with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.subjectName").value("Mathematics"))
+                .andReturn().getResponse().getContentAsString());
+        String secondQuestion = question.replace(" Mathematics ", "mathematics");
+        JsonNode second = responseBody(mockMvc.perform(post("/api/v1/question-bank/questions").with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(secondQuestion))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(second.get("subjectId").asText()).isEqualTo(first.get("subjectId").asText());
+        JsonNode foreign = responseBody(mockMvc.perform(post("/api/v1/question-bank/questions").with(other)
+                        .contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(foreign.get("subjectId").asText()).isNotEqualTo(first.get("subjectId").asText());
+        mockMvc.perform(get("/api/v1/question-bank/versions").with(admin)
+                        .param("status", "DRAFT").param("subjectName", "MATHEMATICS"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mockMvc.perform(get("/api/v1/question-bank/versions").with(candidate).param("status", "DRAFT"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/question-bank/questions/{id}/versions", first.get("questionId").asText())
+                        .with(admin).contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.subjectId").value(first.get("subjectId").asText()));
+        mockMvc.perform(post("/api/v1/question-bank/questions").with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(question.replace(" Mathematics ", "   ")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/question-bank/questions").with(admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(question.replace(
+                                "\"subjectName\":\" Mathematics \"", "\"subjectId\":\"" + UUID.randomUUID()
+                                        + "\",\"subjectName\":\"Mathematics\"")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void candidateReceivesLocalQuestionsAndSubmitsForLocalGrading() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID candidateId = UUID.randomUUID();
+        var draft = localQuestions.create(organisation, UUID.randomUUID(), UUID.randomUUID(),
+                QuestionDifficulty.EASY, "SINGLE_CHOICE", "Choose Java", List.of(
+                        new QuestionBankService.OptionInput("Java", true),
+                        new QuestionBankService.OptionInput("Other", false)));
+        var question = localQuestions.publish(organisation, draft.versionId(), UUID.randomUUID());
+        UUID examId = createPublishedExamWithAssignment(candidateId, organisation, false, true, true, false,
+                question.versionId());
+        var candidate = jwt().jwt(token -> token.subject(candidateId.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var outsider = jwt().jwt(token -> token.subject(UUID.randomUUID().toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        mockMvc.perform(get("/api/v1/candidate/exams/{examId}/paper", examId).with(candidate))
+                .andExpect(status().isConflict());
+        JsonNode attempt = responseBody(mockMvc.perform(post("/api/v1/candidate/exams/{examId}/attempts", examId)
+                        .with(candidate)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String attemptId = attempt.get("attemptId").asText();
+        mockMvc.perform(get("/api/v1/candidate/exams/{examId}/paper", examId).with(outsider))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/candidate/exams/{examId}/paper", examId).with(candidate))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sections[0].questions[0].content").value("Choose Java"))
+                .andExpect(jsonPath("$.sections[0].questions[0].options[0].text").value("Java"))
+                .andExpect(jsonPath("$.sections[0].questions[0].options[0].correct").doesNotExist());
+        mockMvc.perform(put("/api/v1/candidate/exams/attempts/{attemptId}/answers/{questionId}",
+                        attemptId, question.versionId()).with(candidate).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answer\":\"" + question.options().getFirst().id() + "\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/candidate/exams/attempts/{attemptId}/submit", attemptId).with(candidate))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.gradingStatus").value("COMPLETE"));
+        assertThat(jdbcTemplate.queryForObject("SELECT score FROM exam_attempts WHERE id = ?", BigDecimal.class,
+                UUID.fromString(attemptId))).isEqualByComparingTo("10");
     }
 
     @Test
@@ -470,6 +675,25 @@ class ExamManagementApplicationTests {
                         .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(
                                 "ROLE_ADMIN"))))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void candidateExamListExposesConfiguredCameraRequirementOnlyForAssignedExams() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID candidateId = UUID.randomUUID();
+        createPublishedExamWithAssignment(candidateId, organisation, false, true, true,
+                false, UUID.randomUUID(), "AFTER_PUBLICATION", true);
+        createPublishedExamWithAssignment(candidateId, organisation, false, true, true,
+                false, UUID.randomUUID(), "AFTER_PUBLICATION", false);
+        createPublishedExamWithAssignment(UUID.randomUUID(), organisation, false, true, true,
+                false, UUID.randomUUID(), "AFTER_PUBLICATION", true);
+        var candidate = jwt().jwt(token -> token.subject(candidateId.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        JsonNode response = responseBody(mockMvc.perform(get("/api/v1/candidate/exams").with(candidate))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(response).hasSize(2);
+        assertThat(response.get(0).get("webcamRequired").asBoolean()
+                != response.get(1).get("webcamRequired").asBoolean()).isTrue();
     }
 
     @Test
@@ -752,6 +976,188 @@ class ExamManagementApplicationTests {
                                  "type":"OBJECTIVE","mode":"ONLINE","durationMinutes":60,"passingMarks":5}
                                 """.formatted(UUID.randomUUID(), categoryId)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void submittedAttemptsCanBeReviewedAndResultsReleasedWithoutLeakingToCandidates() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID candidateId = UUID.randomUUID();
+        UUID examId = createPublishedExamWithAssignment(candidateId, organisation);
+        UUID questionId = jdbcTemplate.queryForObject(
+                "SELECT question_version_id FROM exam_paper_items WHERE exam_id = ?", UUID.class, examId);
+        var candidate = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var otherCandidate = jwt().jwt(token -> token.subject(UUID.randomUUID().toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        var otherAdmin = adminToken(UUID.randomUUID(), UUID.randomUUID());
+        String attemptId = responseBody(mockMvc.perform(post("/api/v1/candidate/exams/{examId}/attempts", examId)
+                        .with(candidate)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("attemptId").asText();
+        mockMvc.perform(put("/api/v1/candidate/exams/attempts/{attemptId}/answers/{questionId}", attemptId, questionId)
+                        .with(candidate).contentType(MediaType.APPLICATION_JSON).content("{\"answer\":\"option-1\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/candidate/exams/attempts/{attemptId}/submit", attemptId).with(candidate))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.score").doesNotExist())
+                .andExpect(jsonPath("$.outcome").doesNotExist());
+        String list = "/api/v1/exams/{examId}/submitted-attempts";
+        String detail = "/api/v1/exams/{examId}/submitted-attempts/{attemptId}";
+        mockMvc.perform(get(list, examId).with(candidate)).andExpect(status().isForbidden());
+        mockMvc.perform(get(list, examId).with(otherAdmin)).andExpect(status().isNotFound());
+        mockMvc.perform(get(detail, examId, attemptId).with(otherAdmin)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/candidate/exams/attempts/{attemptId}", attemptId).with(otherCandidate))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get(list, examId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].candidateId").value(candidateId.toString()))
+                .andExpect(jsonPath("$.content[0].outcome").value("FAIL"));
+        mockMvc.perform(get(detail, examId, attemptId).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[0].answer").value("option-1"))
+                .andExpect(jsonPath("$.questions[0].content.answerKey").doesNotExist())
+                .andExpect(jsonPath("$.questions[0].options[0].isCorrect").doesNotExist());
+        UUID secondCandidateId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO exam_assignments (exam_id, candidate_id, assigned_by) VALUES (?, ?, ?)
+                """, examId, secondCandidateId, UUID.randomUUID());
+        var secondCandidate = jwt().jwt(token -> token.subject(secondCandidateId.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        String secondAttempt = responseBody(mockMvc.perform(post("/api/v1/candidate/exams/{examId}/attempts", examId)
+                        .with(secondCandidate)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("attemptId").asText();
+        mockMvc.perform(post("/api/v1/exams/{examId}/results/publish", examId).with(admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/exams/{examId}/close", examId).with(admin)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/exams/{examId}/results/publish", examId).with(admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/candidate/exams/attempts/{attemptId}/submit", secondAttempt)
+                        .with(secondCandidate)).andExpect(status().isOk());
+        jdbcTemplate.update("UPDATE exam_attempts SET grading_status = 'PENDING', score = NULL WHERE id = ?",
+                UUID.fromString(secondAttempt));
+        mockMvc.perform(post("/api/v1/exams/{examId}/results/publish", examId).with(admin))
+                .andExpect(status().isConflict());
+        jdbcTemplate.update("UPDATE exam_attempts SET grading_status = 'COMPLETE', score = 0 WHERE id = ?",
+                UUID.fromString(secondAttempt));
+        mockMvc.perform(post("/api/v1/exams/{examId}/results/publish", examId).with(candidate))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/exams/{examId}/results/publish", examId).with(admin))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/exams/{examId}/results/publish", examId).with(admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/v1/candidate/exams/attempts/{attemptId}", attemptId).with(candidate))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.score").value(1))
+                .andExpect(jsonPath("$.outcome").value("FAIL"))
+                .andExpect(jsonPath("$.examName").value("Candidate Accessible Exam"));
+    }
+
+    @Test
+    void candidateOutcomeFollowsVisibilityPolicy() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID candidateId = UUID.randomUUID();
+        var candidate = jwt().jwt(token -> token.subject(candidateId.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CANDIDATE"));
+        var admin = adminToken(UUID.randomUUID(), organisation);
+        for (String visibility : List.of("AFTER_SUBMISSION", "ADMIN_ONLY")) {
+            UUID examId = createPublishedExamWithAssignment(candidateId, organisation, false, true, true,
+                    false, UUID.randomUUID(), visibility);
+            String attemptId = responseBody(mockMvc.perform(post("/api/v1/candidate/exams/{examId}/attempts", examId)
+                            .with(candidate)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                    .get("attemptId").asText();
+            var submission = mockMvc.perform(post("/api/v1/candidate/exams/attempts/{attemptId}/submit", attemptId)
+                    .with(candidate)).andExpect(status().isOk());
+            if (visibility.equals("AFTER_SUBMISSION")) {
+                submission.andExpect(jsonPath("$.score").value(0))
+                        .andExpect(jsonPath("$.outcome").value("FAIL"));
+            } else {
+                submission.andExpect(jsonPath("$.score").doesNotExist())
+                        .andExpect(jsonPath("$.outcome").doesNotExist());
+                mockMvc.perform(post("/api/v1/exams/{examId}/close", examId).with(admin)).andExpect(status().isOk());
+                mockMvc.perform(post("/api/v1/exams/{examId}/results/publish", examId).with(admin))
+                        .andExpect(status().isOk());
+                mockMvc.perform(get("/api/v1/candidate/exams/attempts/{attemptId}", attemptId).with(candidate))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.score").doesNotExist())
+                        .andExpect(jsonPath("$.outcome").doesNotExist());
+                mockMvc.perform(get("/api/v1/exams/{examId}/submitted-attempts", examId).with(admin))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].outcome").value("FAIL"));
+            }
+        }
+    }
+
+    @Test
+    void administratorsCanRemoveDraftWithRelatedRecordsAndRetainItsHistory() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        UUID category = insertCategory();
+        String code = "DELETE-" + UUID.randomUUID();
+        var admin = adminToken(actor, organisation);
+        JsonNode exam = responseBody(mockMvc.perform(post("/api/v1/exams").with(admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"%s","name":"Draft to remove","categoryId":"%s",
+                                 "type":"OBJECTIVE","mode":"ONLINE","durationMinutes":60,"passingMarks":5}
+                                """.formatted(code, category)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        UUID examId = UUID.fromString(exam.get("id").asText());
+        UUID section = jdbcTemplate.queryForObject("""
+                INSERT INTO exam_sections (exam_id, section_name, sequence_no)
+                VALUES (?, 'MCQ', 1) RETURNING id
+                """, UUID.class, examId);
+        UUID snapshot = jdbcTemplate.queryForObject("""
+                INSERT INTO exam_paper_snapshots (exam_id, version_no, content_hash, created_by)
+                VALUES (?, 1, 'pending', ?) RETURNING id
+                """, UUID.class, examId, actor);
+        jdbcTemplate.update("""
+                INSERT INTO exam_paper_items (snapshot_id, exam_id, section_id, question_version_id,
+                    question_sequence, marks) VALUES (?, ?, ?, ?, 1, 10)
+                """, snapshot, examId, section, UUID.randomUUID());
+        Instant start = Instant.now().plusSeconds(3600);
+        jdbcTemplate.update("""
+                INSERT INTO exam_schedules (exam_id, start_time, end_time) VALUES (?, ?, ?)
+                """, examId, Timestamp.from(start), Timestamp.from(start.plusSeconds(3600)));
+        mockMvc.perform(post("/api/v1/exams/{examId}/submit-review", examId).with(admin))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/exams/{examId}", examId).with(admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/exams/{examId}/return-to-draft", examId).with(admin))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/exams/{examId}", examId)
+                        .with(adminToken(UUID.randomUUID(), UUID.randomUUID())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/exams/{examId}", examId).with(jwt()
+                        .jwt(token -> token.subject(actor.toString()).claim("organisation_id", organisation.toString()))
+                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_EXAMINER"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/exams/{examId}", examId).with(admin))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/exams/{examId}", examId).with(admin))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/exams/{examId}/sections", examId).with(admin))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/exams").with(admin).param("q", code))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(0));
+        mockMvc.perform(delete("/api/v1/exams/{examId}", examId).with(admin))
+                .andExpect(status().isNotFound());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT deleted_at IS NOT NULL FROM examinations WHERE id = ?", Boolean.class, examId)).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM exam_settings WHERE exam_id = ?", Integer.class, examId)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM exam_paper_items WHERE exam_id = ?", Integer.class, examId)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM exam_schedules WHERE exam_id = ?", Integer.class, examId)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM exam_status_history WHERE exam_id = ?", Integer.class, examId)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM exam_audit_logs WHERE exam_id = ? AND action IN ('EXAM_CREATED', 'EXAM_DELETED')
+                """, Integer.class, examId)).isEqualTo(2);
+        mockMvc.perform(post("/api/v1/exams").with(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code":"%s","name":"Replacement","categoryId":"%s",
+                                 "type":"OBJECTIVE","mode":"ONLINE","durationMinutes":60,"passingMarks":5}
+                                """.formatted(code, category)))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -1228,6 +1634,62 @@ class ExamManagementApplicationTests {
     }
 
     @Test
+    void approvedExamCanBeReturnedToDraftByAdminAndRequiresNewApprovalToPublish() throws Exception {
+        UUID organisation = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        UUID examId = insertExam(organisation, "WITHDRAW-" + UUID.randomUUID(), insertCategory(), owner);
+        jdbcTemplate.update("INSERT INTO exam_settings (exam_id) VALUES (?)", examId);
+        UUID section = jdbcTemplate.queryForObject("""
+                INSERT INTO exam_sections (exam_id, section_name, sequence_no)
+                VALUES (?, 'MCQ', 1) RETURNING id
+                """, UUID.class, examId);
+        UUID snapshot = jdbcTemplate.queryForObject("""
+                INSERT INTO exam_paper_snapshots (exam_id, version_no, content_hash, created_by)
+                VALUES (?, 1, 'pending', ?) RETURNING id
+                """, UUID.class, examId, owner);
+        Instant start = Instant.now().plusSeconds(3600);
+        jdbcTemplate.update("""
+                INSERT INTO exam_schedules (exam_id, start_time, end_time, time_zone)
+                VALUES (?, ?, ?, 'UTC')
+                """, examId, Timestamp.from(start), Timestamp.from(start.plusSeconds(3600)));
+        jdbcTemplate.update("UPDATE examinations SET status = 'APPROVED', approved_by = ? WHERE id = ?", adminId, examId);
+        var examiner = jwt().jwt(token -> token.subject(owner.toString())
+                        .claim("organisation_id", organisation.toString()))
+                .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_EXAMINER"));
+        var admin = adminToken(adminId, organisation);
+        mockMvc.perform(post("/api/v1/exams/{examId}/publish", examId).with(admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Question paper must contain at least one question"));
+        mockMvc.perform(post("/api/v1/exams/{examId}/return-to-draft", examId).with(examiner))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/exams/{examId}/return-to-draft", examId)
+                        .with(adminToken(UUID.randomUUID(), UUID.randomUUID())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/exams/{examId}/return-to-draft", examId).with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT"));
+        assertThat(jdbcTemplate.queryForObject("SELECT approved_by FROM examinations WHERE id = ?",
+                UUID.class, examId)).isNull();
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM exam_status_history WHERE exam_id = ?
+                AND previous_status = 'APPROVED' AND new_status = 'DRAFT'
+                """, Integer.class, examId)).isEqualTo(1);
+        mockMvc.perform(post("/api/v1/exams/{examId}/publish", examId).with(admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/exams/{examId}/paper/snapshots/{snapshotId}/items", examId, snapshot)
+                        .with(admin).contentType(MediaType.APPLICATION_JSON).content("""
+                                {"sectionId":"%s","questionVersionId":"%s","sequence":1,"marks":10}
+                                """.formatted(section, UUID.randomUUID())))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/exams/{examId}/submit-review", examId).with(admin))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/exams/{examId}/approve", examId).with(admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        mockMvc.perform(post("/api/v1/exams/{examId}/publish", examId).with(admin))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void databaseRejectsOverlappingActiveSchedulesForOneExam() {
         UUID examId = insertDraftExam();
         Instant start = Instant.parse("2026-01-01T10:00:00Z");
@@ -1308,6 +1770,27 @@ class ExamManagementApplicationTests {
     private UUID createPublishedExamWithAssignment(
             UUID candidateId, UUID organisationId, boolean shuffle, boolean allowBack, boolean allowReview,
             boolean tabMonitoring) {
+        return createPublishedExamWithAssignment(candidateId, organisationId, shuffle, allowBack, allowReview,
+                tabMonitoring, UUID.randomUUID());
+    }
+
+    private UUID createPublishedExamWithAssignment(
+            UUID candidateId, UUID organisationId, boolean shuffle, boolean allowBack, boolean allowReview,
+            boolean tabMonitoring, UUID questionVersionId) {
+        return createPublishedExamWithAssignment(candidateId, organisationId, shuffle, allowBack, allowReview,
+                tabMonitoring, questionVersionId, "AFTER_PUBLICATION");
+    }
+
+    private UUID createPublishedExamWithAssignment(
+            UUID candidateId, UUID organisationId, boolean shuffle, boolean allowBack, boolean allowReview,
+            boolean tabMonitoring, UUID questionVersionId, String resultVisibility) {
+        return createPublishedExamWithAssignment(candidateId, organisationId, shuffle, allowBack, allowReview,
+                tabMonitoring, questionVersionId, resultVisibility, false);
+    }
+
+    private UUID createPublishedExamWithAssignment(
+            UUID candidateId, UUID organisationId, boolean shuffle, boolean allowBack, boolean allowReview,
+            boolean tabMonitoring, UUID questionVersionId, String resultVisibility, boolean webcamRequired) {
         UUID categoryId = insertCategory();
         UUID creatorId = UUID.randomUUID();
         UUID examId = jdbcTemplate.queryForObject("""
@@ -1320,9 +1803,9 @@ class ExamManagementApplicationTests {
                 """, UUID.class, organisationId, "CAND-" + UUID.randomUUID(), categoryId, creatorId);
         jdbcTemplate.update("""
                 INSERT INTO exam_settings (exam_id, shuffle_questions, shuffle_options,
-                    allow_back_navigation, allow_mark_for_review, tab_change_monitoring)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, examId, shuffle, shuffle, allowBack, allowReview, tabMonitoring);
+                    allow_back_navigation, allow_mark_for_review, tab_change_monitoring, result_visibility, webcam_required)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, examId, shuffle, shuffle, allowBack, allowReview, tabMonitoring, resultVisibility, webcamRequired);
         UUID sectionId = jdbcTemplate.queryForObject("""
                 INSERT INTO exam_sections (exam_id, section_name, sequence_no)
                 VALUES (?, 'Core', 1) RETURNING id
@@ -1335,7 +1818,7 @@ class ExamManagementApplicationTests {
                 INSERT INTO exam_paper_items (
                     snapshot_id, exam_id, section_id, question_version_id, question_sequence, marks
                 ) VALUES (?, ?, ?, ?, 1, 10)
-                """, snapshotId, examId, sectionId, UUID.randomUUID());
+                """, snapshotId, examId, sectionId, questionVersionId);
         if (shuffle) {
             for (int sequence = 2; sequence <= 9; sequence++) {
                 jdbcTemplate.update("""

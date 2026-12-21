@@ -12,6 +12,7 @@ import {
   FormControl,
   InputLabel,
   MenuItem,
+  Pagination,
   Select,
   Stack,
   TextField,
@@ -22,22 +23,31 @@ import {
   listCandidateExams,
   type CandidateAttempt,
   type CandidateExam,
+  type CandidateExamSchedule,
 } from "./examinationApi";
 import CandidateExamPaperDialog from "./CandidateExamPaperDialog";
 import "./examination-management.css";
 
 type ScheduleState = "upcoming" | "live" | "past" | "unscheduled";
 type ExamFilter = "all" | ScheduleState;
-const INITIAL_NOW = Date.now();
 const EMPTY_EXAMS: CandidateExam[] = [];
 
+function currentSchedule(schedules: CandidateExamSchedule[], now: number): {
+  state: ScheduleState;
+  schedule: CandidateExamSchedule | null;
+} {
+  const ordered = [...schedules].sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
+  const live = ordered.find((schedule) =>
+    Date.parse(schedule.startTime) <= now && now < Date.parse(schedule.endTime));
+  if (live) return { state: "live", schedule: live };
+  const next = ordered.find((schedule) => Date.parse(schedule.startTime) > now);
+  if (next) return { state: "upcoming", schedule: next };
+  if (ordered.length > 0) return { state: "past", schedule: ordered[ordered.length - 1] };
+  return { state: "unscheduled", schedule: null };
+}
+
 function classify(exam: CandidateExam, now: number): ScheduleState {
-  const starts = exam.schedules.map((schedule) => Date.parse(schedule.startTime));
-  const ends = exam.schedules.map((schedule) => Date.parse(schedule.endTime));
-  if (starts.some((start, index) => start <= now && now < ends[index])) return "live";
-  if (starts.some((start) => start > now)) return "upcoming";
-  if (starts.length > 0) return "past";
-  return "unscheduled";
+  return currentSchedule(exam.schedules, now).state;
 }
 
 function formatDate(value: string, timeZone: string): string {
@@ -66,6 +76,8 @@ function messageForExamLoadError(reason: unknown): string {
 export default function ExaminationManagementTab() {
   const [exams, setExams] = useState<CandidateExam[] | null>(null);
   const [attempts, setAttempts] = useState<CandidateAttempt[]>([]);
+  const [attemptPage, setAttemptPage] = useState(0);
+  const [attemptPages, setAttemptPages] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [attemptError, setAttemptError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -73,7 +85,7 @@ export default function ExaminationManagementTab() {
   const [filter, setFilter] = useState<ExamFilter>("all");
   const [expandedExam, setExpandedExam] = useState<string | null>(null);
   const [paperExam, setPaperExam] = useState<CandidateExam | null>(null);
-  const [now, setNow] = useState(INITIAL_NOW);
+  const [now, setNow] = useState(() => Date.now());
   const loadedExams = exams ?? EMPTY_EXAMS;
   const loading = (exams === null && error === null) || refreshing;
 
@@ -86,9 +98,12 @@ export default function ExaminationManagementTab() {
     }
   }, []);
 
-  const loadAttempts = useCallback(async () => {
+  const loadAttempts = useCallback(async (page = 0) => {
     try {
-      setAttempts(await listCandidateAttempts());
+      const result = await listCandidateAttempts(page);
+      setAttempts(result.content);
+      setAttemptPages(result.page?.totalPages ?? result.totalPages ?? 0);
+      setAttemptPage(page);
       setAttemptError(null);
     } catch (reason) {
       const failure = reason as { message?: string };
@@ -112,7 +127,8 @@ export default function ExaminationManagementTab() {
       listCandidateAttempts()
         .then((result) => {
           if (active) {
-            setAttempts(result);
+            setAttempts(result.content);
+            setAttemptPages(result.page?.totalPages ?? result.totalPages ?? 0);
             setAttemptError(null);
           }
         })
@@ -280,10 +296,10 @@ export default function ExaminationManagementTab() {
       ) : (
         <Stack spacing={1.5}>
           {visibleExams.map((exam) => {
-            const state = classify(exam, now);
+            const { state, schedule } = currentSchedule(exam.schedules, now);
             const expanded = expandedExam === exam.examId;
             return (
-              <Card className="exam-card" key={exam.assignmentId}>
+              <Card className={`exam-card exam-card--${state}`} key={exam.assignmentId}>
                 <CardContent className="exam-card-content">
                   <Box className="exam-card-topline">
                     <Chip
@@ -299,14 +315,46 @@ export default function ExaminationManagementTab() {
                       <Typography className="exam-description">
                         {exam.description || "No description provided."}
                       </Typography>
+                      <Box className="exam-session" aria-label="Session schedule">
+                        <Box className="exam-session-icon" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                            strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="3" y="5" width="18" height="16" rx="2" />
+                            <path d="M7 3v4M17 3v4M3 10h18" />
+                            <path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" />
+                          </svg>
+                        </Box>
+                        <Box className="exam-session-content">
+                          <Typography className="exam-session-label">
+                            {state === "live" ? "Current session" : state === "upcoming" ? "Next session"
+                              : state === "past" ? "Most recent session" : "Session schedule"}
+                          </Typography>
+                          {schedule ? (
+                            <>
+                              <Typography className="exam-session-time">
+                                {formatDate(schedule.startTime, schedule.timeZone)} –{" "}
+                                {formatDate(schedule.endTime, schedule.timeZone)}
+                              </Typography>
+                              <Typography className="exam-session-meta">
+                                {schedule.timeZone}
+                                {schedule.lateEntryAllowed ? " · Late entry allowed" : ""}
+                                {exam.schedules.length > 1 ? ` · ${exam.schedules.length} sessions in total` : ""}
+                              </Typography>
+                            </>
+                          ) : (
+                            <Typography className="exam-session-time">Not scheduled yet</Typography>
+                          )}
+                        </Box>
+                      </Box>
                       <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap" }}>
                         <Chip variant="outlined" size="small" label={exam.type.toLowerCase()} />
                         <Chip variant="outlined" size="small" label={exam.mode.toLowerCase()} />
                         <Chip variant="outlined" size="small" label={`${exam.durationMinutes} min`} />
                         <Chip variant="outlined" size="small" label={`${exam.maxAttempts} attempt${exam.maxAttempts === 1 ? "" : "s"}`} />
+                        {exam.webcamRequired && <Chip color="warning" variant="outlined" size="small" label="Camera required" />}
                       </Stack>
                     </Box>
-                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} className="exam-card-actions">
                       <Button
                         variant={state === "live" ? "contained" : "outlined"}
                         onClick={() => setPaperExam(exam)}
@@ -336,22 +384,22 @@ export default function ExaminationManagementTab() {
                           <Typography className="detail-label">Assigned</Typography>
                           <Typography>{formatDate(exam.assignedAt, "UTC")}</Typography>
                         </Box>
-                        <Box>
-                          <Typography className="detail-label">Session schedule</Typography>
-                          {exam.schedules.length === 0 ? (
-                            <Typography color="text.secondary">Not scheduled yet</Typography>
-                          ) : (
+                        {exam.schedules.length > 1 && (
+                          <Box className="exam-all-sessions">
+                            <Typography className="detail-label">All sessions</Typography>
                             <Stack spacing={1}>
                               {exam.schedules.map((schedule) => (
                                 <Typography key={`${schedule.startTime}-${schedule.endTime}`}>
                                   {formatDate(schedule.startTime, schedule.timeZone)} –{" "}
-                                  {formatDate(schedule.endTime, schedule.timeZone)}
+                                  {formatDate(schedule.endTime, schedule.timeZone)} · {schedule.timeZone}
                                   {schedule.lateEntryAllowed ? " · Late entry allowed" : ""}
                                 </Typography>
                               ))}
                             </Stack>
-                          )}
-                        </Box>
+                            {attemptPages > 1 && <Pagination sx={{ mt: 2 }} count={attemptPages} page={attemptPage + 1}
+                              onChange={(_, selected) => void loadAttempts(selected - 1)} />}
+                          </Box>
+                        )}
                         {exam.instructions && (
                           <Box className="exam-instructions">
                             <Typography className="detail-label">Instructions</Typography>
@@ -377,16 +425,16 @@ export default function ExaminationManagementTab() {
                 <Card key={attempt.attemptId}>
                   <CardContent sx={{ display: "flex", justifyContent: "space-between", gap: 2 }}>
                     <Box>
-                      <Typography variant="subtitle1">{exam?.name ?? "Examination"}</Typography>
+                      <Typography variant="subtitle1">{attempt.examName || exam?.name || "Examination"}</Typography>
                       <Typography variant="body2" color="text.secondary">
                         Attempt {attempt.attemptNumber} · {attempt.status.toLowerCase().replace("_", " ")}
                         {attempt.submittedAt ? ` · ${formatDate(attempt.submittedAt, "UTC")}` : ""}
                       </Typography>
                     </Box>
-                    <Typography fontWeight={700} aria-label="Attempt score">
+                    <Typography sx={{ fontWeight: 700 }} aria-label="Attempt score and outcome">
                       {attempt.score === null
                         ? attempt.gradingStatus === "PENDING" ? "Grading pending" : "Result not released"
-                        : `${attempt.score} / ${attempt.maximumScore}`}
+                        : `${attempt.score} / ${attempt.maximumScore}${attempt.outcome ? ` · ${attempt.outcome}` : ""}`}
                     </Typography>
                   </CardContent>
                 </Card>
@@ -399,8 +447,9 @@ export default function ExaminationManagementTab() {
         <CandidateExamPaperDialog
           examId={paperExam.examId}
           examName={paperExam.name}
+          webcamRequired={paperExam.webcamRequired}
           open
-          onClose={() => setPaperExam(null)}
+          onClose={() => { setPaperExam(null); void loadAttempts(); }}
         />
       )}
     </Box>

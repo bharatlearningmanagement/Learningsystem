@@ -22,6 +22,8 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
     Optional<ExamAttempt> findFirstByAssignmentIdOrderByAttemptNumberDesc(UUID assignmentId);
     Optional<ExamAttempt> findByIdAndCandidateId(UUID id, UUID candidateId);
     Page<ExamAttempt> findByCandidateIdOrderByStartedAtDesc(UUID candidateId, Pageable pageable);
+    Page<ExamAttempt> findByExamIdAndStatus(UUID examId, AttemptStatus status, Pageable pageable);
+    Optional<ExamAttempt> findByIdAndExamIdAndStatus(UUID id, UUID examId, AttemptStatus status);
     long countByAssignmentId(UUID assignmentId);
     long countByExamIdAndStatusAndGradingStatus(
             UUID examId, AttemptStatus status, GradingStatus gradingStatus);

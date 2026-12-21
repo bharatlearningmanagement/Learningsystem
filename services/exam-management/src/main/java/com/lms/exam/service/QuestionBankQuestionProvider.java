@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface QuestionBankQuestionProvider {
-    List<Question> search(Filter filter, String accessToken);
+    List<Question> search(UUID organisationId, Filter filter, String accessToken);
 
     record Filter(QuestionDifficulty difficulty, UUID categoryId, String questionType, int size) {
     }

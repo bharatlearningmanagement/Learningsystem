@@ -22,6 +22,7 @@ public record CandidateExamResponse(
         String instructions,
         AssignmentStatus assignmentStatus,
         int maxAttempts,
+        boolean webcamRequired,
         Instant assignedAt,
         List<Schedule> schedules) {
 

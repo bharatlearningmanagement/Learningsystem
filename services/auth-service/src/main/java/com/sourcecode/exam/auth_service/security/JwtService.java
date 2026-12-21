@@ -57,12 +57,18 @@ public class JwtService {
     public UUID organisationId(String token) {
         String organisationId = Jwts.parser().verifyWith(key).build().parseSignedClaims(token)
                 .getPayload().get("organisation_id", String.class);
+        if (organisationId == null || organisationId.isBlank()) {
+            throw new IllegalArgumentException("JWT organisation ID is missing");
+        }
         return UUID.fromString(organisationId);
     }
 
     public UUID userId(String token) {
         String subject = Jwts.parser().verifyWith(key).build().parseSignedClaims(token)
                 .getPayload().getSubject();
+        if (subject == null || subject.isBlank()) {
+            throw new IllegalArgumentException("JWT subject is missing");
+        }
         return UUID.fromString(subject);
     }
 

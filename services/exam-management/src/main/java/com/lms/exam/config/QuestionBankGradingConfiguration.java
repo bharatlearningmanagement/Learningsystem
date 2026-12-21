@@ -2,6 +2,8 @@ package com.lms.exam.config;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.QuestionGrader;
+import com.lms.exam.questionbank.LocalQuestionBankAdapter;
+import com.lms.exam.repository.ExaminationRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,11 +23,13 @@ public class QuestionBankGradingConfiguration {
     QuestionGrader questionGrader(
             @Value("${question-bank.base-url:}") String baseUrl,
             @Value("${question-bank.grading-path:/api/v1/question-attempts/grade}") String gradingPath,
-            RestClient.Builder clientBuilder) {
+            RestClient.Builder clientBuilder, LocalQuestionBankAdapter localQuestions,
+            ExaminationRepository examinations) {
         return (examId, candidateId, attemptId, answers, accessToken) -> {
             if (baseUrl == null || baseUrl.isBlank()) {
-                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Attempt grading is unavailable: QUESTION_BANK_BASE_URL is not configured");
+                UUID organisationId = examinations.findById(examId)
+                        .orElseThrow(() -> ApiException.notFound("Examination")).getOrganisationId();
+                return localQuestions.grade(organisationId, answers);
             }
             GradeRequest request = new GradeRequest(
                     attemptId, examId, candidateId,

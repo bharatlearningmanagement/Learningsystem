@@ -50,7 +50,7 @@ class FlywayUpgradeTests {
                 .schemas("exam_management", "public")
                 .defaultSchema("exam_management")
                 .load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(8);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(11);
         latest.validate();
 
         try (var connection = DriverManager.getConnection(
@@ -75,12 +75,28 @@ class FlywayUpgradeTests {
                 .filteredOn(migration -> migration.getVersion() != null)
                 .extracting(migration -> migration.getChecksum())
                 .startsWith(-236136126, 1902813918, -1673705080, -1024245270)
-                .hasSize(9);
+                .hasSize(12);
         assertThat(latest.info().applied())
                 .filteredOn(migration -> migration.getVersion() != null
                         && migration.getVersion().getVersion().equals("7"))
                 .extracting(migration -> migration.getChecksum())
                 .containsExactly(16571262);
+        try (var connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement();
+             var seed = getClass().getResourceAsStream("/db/sample-data.sql")) {
+            assertThat(seed).isNotNull();
+            String sql = new String(seed.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            statement.execute("SET search_path TO exam_management, public");
+            statement.execute(sql);
+            statement.execute(sql);
+            try (var result = statement.executeQuery("""
+                    SELECT count(*) FROM examinations WHERE exam_code = 'JAVA-2026-001'
+                    """)) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getInt(1)).isEqualTo(1);
+            }
+        }
     }
 
     @Test
@@ -143,6 +159,7 @@ class FlywayUpgradeTests {
                         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '1 hour')
                     """.formatted(attemptId, assignmentId, examId, candidateId, questionId));
         }
+
         Flyway versionSeven = Flyway.configure().dataSource(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema, "public").defaultSchema(schema).target("7").load();
@@ -155,7 +172,7 @@ class FlywayUpgradeTests {
         Flyway latest = Flyway.configure().dataSource(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema, "public").defaultSchema(schema).load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
         latest.validate();
         try (var connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -176,6 +193,43 @@ class FlywayUpgradeTests {
             assertThat(result.getObject(4, UUID.class)).isEqualTo(snapshotId);
             assertThat(result.getBoolean(5)).isTrue();
             assertThat(result.getBoolean(6)).isTrue();
+        }
+    }
+
+    @Test
+    void upgradesVersionTenWithoutChangingExistingQuestionVersions() throws Exception {
+        String schema = "exam_subject_upgrade";
+        Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas(schema, "public").defaultSchema(schema).target("10").load().migrate();
+        UUID question = UUID.randomUUID();
+        UUID version = UUID.randomUUID();
+        UUID subject = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute("SET search_path TO " + schema);
+            statement.executeUpdate("""
+                    INSERT INTO question_bank_questions (id, organisation_id, created_by)
+                    VALUES ('%s', '%s', '%s')
+                    """.formatted(question, UUID.randomUUID(), actor));
+            statement.executeUpdate("""
+                    INSERT INTO question_bank_versions (id, question_id, version_number, subject_id, difficulty,
+                        question_type, question_text, status, created_by)
+                    VALUES ('%s', '%s', 1, '%s', 'EASY', 'SINGLE_CHOICE', 'Preserve me', 'DRAFT', '%s')
+                    """.formatted(version, question, subject, actor));
+        }
+        Flyway latest = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas(schema, "public").defaultSchema(schema).load();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+        latest.validate();
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement();
+             var result = statement.executeQuery("""
+                     SELECT subject_id, question_text FROM %s.question_bank_versions WHERE id = '%s'
+                     """.formatted(schema, version))) {
+            assertThat(result.next()).isTrue();
+            assertThat(result.getObject(1, UUID.class)).isEqualTo(subject);
+            assertThat(result.getString(2)).isEqualTo("Preserve me");
         }
     }
 

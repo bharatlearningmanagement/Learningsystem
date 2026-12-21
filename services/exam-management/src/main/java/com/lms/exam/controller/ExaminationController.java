@@ -118,7 +118,7 @@ public class ExaminationController {
 
     @DeleteMapping("/{examId}")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
-    @Operation(summary = "Delete a draft examination without related records")
+    @Operation(summary = "Remove a draft examination while retaining its records and audit history")
     public ResponseEntity<Void> delete(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         service.delete(actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
                 isAdministrator(authentication));
@@ -163,7 +163,7 @@ public class ExaminationController {
 
     @PostMapping("/{examId}/return-to-draft")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
-    @Operation(summary = "Return an examination awaiting review to draft")
+    @Operation(summary = "Return an examination to draft; only administrators may withdraw approval")
     public ExamResponse returnToDraft(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {

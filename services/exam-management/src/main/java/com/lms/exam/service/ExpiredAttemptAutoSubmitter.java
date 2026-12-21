@@ -26,8 +26,9 @@ public class ExpiredAttemptAutoSubmitter {
     public ExpiredAttemptAutoSubmitter(
             ExamAttemptRepository attempts,
             CandidateAttemptService candidateAttempts,
-            @Value("${question-bank.service-token}") String serviceToken) {
-        if (serviceToken == null || serviceToken.isBlank()) {
+            @Value("${question-bank.service-token:}") String serviceToken,
+            @Value("${question-bank.base-url:}") String baseUrl) {
+        if (baseUrl != null && !baseUrl.isBlank() && (serviceToken == null || serviceToken.isBlank())) {
             throw new IllegalArgumentException(
                     "QUESTION_BANK_SERVICE_TOKEN is required when scheduled auto-submit is enabled");
         }

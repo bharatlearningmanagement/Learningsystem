@@ -14,7 +14,11 @@ public interface CandidateAttemptService {
     CandidateAttemptResponse saveAnswer(
             UUID candidateId, UUID attemptId, UUID questionVersionId, String answer);
     CandidateAttemptResponse submit(UUID candidateId, UUID attemptId, String accessToken);
-    boolean autoSubmitExpired(UUID attemptId, String serviceToken);
+    CandidateAttemptResponse navigate(UUID candidateId, UUID attemptId, UUID questionVersionId);
+    CandidateAttemptResponse markForReview(
+            UUID candidateId, UUID attemptId, UUID questionVersionId, boolean marked);
+    boolean finalizeExpired(UUID attemptId);
+    boolean gradePending(UUID attemptId, String serviceToken);
     CandidateAttemptResponse get(UUID candidateId, UUID attemptId);
     Page<CandidateAttemptResponse> list(UUID candidateId, Pageable pageable);
     ProctorEventResponse recordProctorEvent(

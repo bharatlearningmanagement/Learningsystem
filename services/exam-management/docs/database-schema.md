@@ -1,6 +1,6 @@
 # Examination database
 
-The service owns the `exam_db` PostgreSQL database and manages its schema through Flyway. `src/main/resources/db/migration/V1__create_examination_schema.sql` is the canonical, executable DDL; it defines every table, key, check, index, trigger and the derived section-totals view. Do not execute `exam_db.sql` as a Flyway migration: it is a pre-existing, standalone SQL artifact. Optional local seed statements are in `src/main/resources/db/sample-data.sql`.
+The service owns the `exam_db` PostgreSQL database and manages its schema through the versioned SQL files in `src/main/resources/db/migration`. V1 defines the initial schema, V2 adds attempts and proctor events, V3 adds a section-rule uniqueness index, V4 adds result publication metadata, V5 adds attempt navigation and review state, V6 adds examiner delegations, V7 pins attempts to snapshots, V8 adds proctor alert acknowledgements, and V9 validates existing pins and adds paper revisions and snapshot immutability. Do not edit an applied migration or execute `exam_db.sql` as a Flyway migration: it is a pre-existing, standalone SQL artifact. Optional local seed statements are in `src/main/resources/db/sample-data.sql`.
 
 ## Tables and relationships
 
@@ -12,9 +12,13 @@ The service owns the `exam_db` PostgreSQL database and manages its schema throug
 | `exam_sections` | Ordered exam sections; unique `(exam_id, sequence_no)`. A composite `(id, exam_id)` key supports section-to-exam consistency in paper items. |
 | `exam_section_rules` | Manual/automatic selection rules per section; JSONB contains the flexible Question Bank filter criteria (difficulty, category, question type). |
 | `exam_paper_snapshots` | Versioned paper header, content hash, selection criteria and draft/published/retired state; unique `(exam_id, version_no)`. |
+| `exam_paper_revisions` | Controlled revision snapshot and its source; composite foreign keys require both snapshots to belong to the same exam. |
 | `exam_paper_items` | Exact question-version references, section, order and marks in a snapshot. Composite foreign keys ensure the section and snapshot belong to the same exam. |
 | `exam_schedules` | Exam schedule window, IANA time-zone label, late-entry flag and status. |
 | `exam_assignments` | Candidate assignment state, attempt limit and assigning actor. Candidate UUID is an external User Service reference. |
+| `exam_attempts` | Candidate attempts, answers, timing, grading state and score, with an immutable same-exam paper snapshot reference. |
+| `exam_proctor_events` | Client-reported events, constrained metadata and optional first acknowledgement actor/time; each event is also a polling alert. |
+| `exam_examiner_delegations` | Administrator-granted per-exam access for an external examiner UUID; unique per exam and examiner. |
 | `exam_assignment_history` | Append-only status history for each assignment. |
 | `exam_status_history` | Append-only examination lifecycle transition history. |
 | `exam_audit_logs` | Administrative before/after audit documents and correlation ID. JSONB is used only for these change documents. |
@@ -31,6 +35,7 @@ UUIDs for organisations, users/candidates and Question Bank question versions ar
 - `uq_examinations_organisation_code` enforces code uniqueness per organisation. The partial assignment index permits historical cancelled/completed rows but only one active assignment for an exam/candidate pair.
 - The `btree_gist` exclusion constraint rejects overlapping `[start, end)` active schedules for a single exam while allowing adjacent windows. Provision this trusted PostgreSQL extension before migrations if the deployment role cannot create it.
 - Published exam metadata/settings/sections/rules and published paper contents are protected by database triggers. Paper items can only be modified while their parent snapshot is a draft. A published paper revision is a new snapshot, not an update to the old one.
+- An attempt's snapshot reference cannot be changed after insertion. V7 backfills it from the exam's current paper; V9 checks existing snapshot history and answers and stops if that mapping is ambiguous. Investigate and reconcile against verified historical records before upgrading.
 - Schedule conflict detection, uniqueness and published-paper immutability are database-enforced. Passing marks versus total paper marks, lifecycle transition policy, authorization, rich-text sanitization and external candidate/question validation remain application responsibilities.
 
 ## Indexes and query paths

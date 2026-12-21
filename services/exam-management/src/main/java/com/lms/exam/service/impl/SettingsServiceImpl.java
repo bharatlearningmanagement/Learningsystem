@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.SettingsService;
+import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.entity.ExamSettings;
 import com.lms.exam.entity.ExamAuditLog;
 import com.lms.exam.domain.ExamStatus;
@@ -12,7 +13,6 @@ import com.lms.exam.domain.LateEntryPolicy;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExamSettingsRepository;
 import com.lms.exam.repository.ExaminationRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,14 +25,16 @@ public class SettingsServiceImpl implements SettingsService {
     private final ExaminationRepository examinations;
     private final ExamAuditLogRepository auditLogs;
     private final ObjectMapper objectMapper;
+    private final ExamAccessPolicy accessPolicy;
 
     public SettingsServiceImpl(
             ExamSettingsRepository settings, ExaminationRepository examinations,
-            ExamAuditLogRepository auditLogs, ObjectMapper objectMapper) {
+            ExamAuditLogRepository auditLogs, ObjectMapper objectMapper, ExamAccessPolicy accessPolicy) {
         this.settings = settings;
         this.examinations = examinations;
         this.auditLogs = auditLogs;
         this.objectMapper = objectMapper;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -80,6 +82,15 @@ public class SettingsServiceImpl implements SettingsService {
     }
 
     @Override
+    public void validate(ExamSettings entity) {
+        validate(new SettingsCommand(entity.isShuffleQuestions(), entity.isShuffleOptions(),
+                entity.isNegativeMarking(), entity.isAllowBackNavigation(), entity.isAllowMarkForReview(),
+                entity.isAutoSubmit(), entity.getMaxAttempts(), entity.isWebcamRequired(),
+                entity.isScreenSharingRequired(), entity.isTabChangeMonitoring(), entity.getResultVisibility(),
+                entity.getLateEntryPolicy(), entity.getLateEntryGraceMinutes(), entity.getSessionRecoveryPolicy()));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public void validateForExam(UUID organisationId, UUID examId, UUID actorId,
                                 boolean administrator, SettingsCommand command) {
@@ -90,9 +101,7 @@ public class SettingsServiceImpl implements SettingsService {
     private Examination findExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        if (!administrator && !exam.getCreatedBy().equals(actorId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
-        }
+        accessPolicy.requireAccess(exam, actorId, administrator);
         return exam;
     }
 

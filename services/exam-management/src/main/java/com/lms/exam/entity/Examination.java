@@ -146,6 +146,13 @@ public class Examination {
         this.publishedPaperSnapshotId = snapshotId;
     }
 
+    public void publishPaperRevision(UUID snapshotId) {
+        if (status != ExamStatus.PUBLISHED) {
+            throw new IllegalStateException("Only a published examination can have a paper revision");
+        }
+        this.publishedPaperSnapshotId = snapshotId;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

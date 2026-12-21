@@ -31,6 +31,10 @@ public class ExamProctorEvent {
     private Instant occurredAt;
     @Column(name = "received_at", nullable = false, updatable = false)
     private Instant receivedAt;
+    @Column(name = "acknowledged_at")
+    private Instant acknowledgedAt;
+    @Column(name = "acknowledged_by")
+    private UUID acknowledgedBy;
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, String> metadata;
@@ -60,4 +64,10 @@ public class ExamProctorEvent {
     public Instant getOccurredAt() { return occurredAt; }
     public Instant getReceivedAt() { return receivedAt; }
     public Map<String, String> getMetadata() { return Map.copyOf(metadata); }
+    public boolean acknowledge(UUID actorId) {
+        if (acknowledgedAt != null) return false;
+        acknowledgedAt = Instant.now();
+        acknowledgedBy = actorId;
+        return true;
+    }
 }

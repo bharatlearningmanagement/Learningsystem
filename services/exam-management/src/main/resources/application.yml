@@ -36,9 +36,13 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET}
+    mode: ${JWT_MODE:shared-secret}
+    secret: ${JWT_SECRET:}
     issuer: ${JWT_ISSUER:auth-service}
     audience: ${JWT_AUDIENCE:examination-service}
+    keycloak:
+      issuer: ${KEYCLOAK_ISSUER:}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:}
 
 user-service:
   base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
@@ -57,6 +61,7 @@ exam:
   attempts:
     auto-submit-enabled: ${EXAM_AUTO_SUBMIT_ENABLED:false}
     auto-submit-interval: ${EXAM_AUTO_SUBMIT_INTERVAL:30s}
+    start-grace-minutes: ${EXAM_START_GRACE_MINUTES:5}
 
 springdoc:
   swagger-ui:

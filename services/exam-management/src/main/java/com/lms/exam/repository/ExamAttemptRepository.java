@@ -28,6 +28,10 @@ public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> 
     long countByExamIdAndStatus(UUID examId, AttemptStatus status);
     List<ExamAttempt> findByStatusAndDeadlineAtLessThanEqualOrderByDeadlineAtAsc(
             AttemptStatus status, Instant deadlineAt, Pageable pageable);
+    List<ExamAttempt> findByStatusAndGradingStatusOrderByIdAsc(
+            AttemptStatus status, GradingStatus gradingStatus, Pageable pageable);
+    List<ExamAttempt> findByStatusAndGradingStatusAndIdGreaterThanOrderByIdAsc(
+            AttemptStatus status, GradingStatus gradingStatus, UUID id, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select attempt from ExamAttempt attempt where attempt.id = :id and attempt.candidateId = :candidateId")

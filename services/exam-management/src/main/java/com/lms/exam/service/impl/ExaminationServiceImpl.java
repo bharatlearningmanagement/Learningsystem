@@ -2,6 +2,9 @@ package com.lms.exam.service.impl;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.ExaminationService;
+import com.lms.exam.service.ExamLifecyclePolicy;
+import com.lms.exam.service.ExamAccessPolicy;
+import com.lms.exam.entity.ExamExaminerDelegation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lms.exam.entity.ExamCategory;
@@ -26,20 +29,15 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.UUID;
 
 @Service
 @Transactional
 public class ExaminationServiceImpl implements ExaminationService {
-    private static final Map<ExamStatus, ExamStatus[]> TRANSITIONS = transitions();
-
     private final ExaminationRepository examinations;
     private final ExamCategoryRepository categories;
     private final ExamStatusHistoryRepository history;
@@ -48,6 +46,8 @@ public class ExaminationServiceImpl implements ExaminationService {
     private final OutboxEventRepository outbox;
     private final ObjectMapper objectMapper;
     private final ExamAttemptRepository attempts;
+    private final ExamLifecyclePolicy lifecycle;
+    private final ExamAccessPolicy accessPolicy;
 
     public ExaminationServiceImpl(
             ExaminationRepository examinations,
@@ -57,7 +57,9 @@ public class ExaminationServiceImpl implements ExaminationService {
             ExamAuditLogRepository auditLogs,
             OutboxEventRepository outbox,
             ObjectMapper objectMapper,
-            ExamAttemptRepository attempts) {
+            ExamAttemptRepository attempts,
+            ExamLifecyclePolicy lifecycle,
+            ExamAccessPolicy accessPolicy) {
         this.examinations = examinations;
         this.categories = categories;
         this.history = history;
@@ -66,6 +68,8 @@ public class ExaminationServiceImpl implements ExaminationService {
         this.outbox = outbox;
         this.objectMapper = objectMapper;
         this.attempts = attempts;
+        this.lifecycle = lifecycle;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -93,8 +97,9 @@ public class ExaminationServiceImpl implements ExaminationService {
 
     @Override
     public Examination update(
-            UUID organisationId, UUID examId, UUID actorId, long expectedVersion, UpdateExamCommand command) {
-        Examination exam = get(organisationId, examId, actorId);
+            UUID organisationId, UUID examId, UUID actorId, boolean administrator,
+            long expectedVersion, UpdateExamCommand command) {
+        Examination exam = get(organisationId, examId, actorId, administrator);
         if (exam.getStatus() != ExamStatus.DRAFT) {
             throw ApiException.conflict("Only draft examinations can be edited");
         }
@@ -123,10 +128,10 @@ public class ExaminationServiceImpl implements ExaminationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Examination get(UUID organisationId, UUID examId, UUID actorId) {
+    public Examination get(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        ensureOwnerOrThrow(exam, actorId);
+        accessPolicy.requireAccess(exam, actorId, administrator);
         return exam;
     }
 
@@ -139,8 +144,16 @@ public class ExaminationServiceImpl implements ExaminationService {
         Specification<Examination> specification = (root, criteria, builder) ->
                 builder.equal(root.get("organisationId"), organisationId);
         if (!administrator) {
-            specification = specification.and((root, criteria, builder) ->
-                    builder.equal(root.get("createdBy"), actorId));
+            boolean examiner = accessPolicy.isAuthenticatedExaminer(actorId);
+            specification = specification.and((root, criteria, builder) -> {
+                var owner = builder.equal(root.get("createdBy"), actorId);
+                if (!examiner) return owner;
+                var subquery = criteria.subquery(UUID.class);
+                var delegation = subquery.from(ExamExaminerDelegation.class);
+                subquery.select(delegation.get("examId"))
+                        .where(builder.equal(delegation.get("examinerId"), actorId));
+                return builder.or(owner, root.get("id").in(subquery));
+            });
         }
         if (status != null) {
             specification = specification.and((root, criteria, builder) ->
@@ -171,7 +184,7 @@ public class ExaminationServiceImpl implements ExaminationService {
     public void delete(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        if (!administrator) ensureOwnerOrThrow(exam, actorId);
+        accessPolicy.requireAccess(exam, actorId, administrator);
         if (exam.getStatus() != ExamStatus.DRAFT) {
             throw ApiException.conflict("Only draft examinations can be deleted");
         }
@@ -194,7 +207,7 @@ public class ExaminationServiceImpl implements ExaminationService {
             UUID organisationId, UUID examId, UUID actorId, boolean administrator, UUID correlationId) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        if (!administrator) ensureOwnerOrThrow(exam, actorId);
+        accessPolicy.requireAccess(exam, actorId, administrator);
         if (exam.getStatus() != ExamStatus.CLOSED) {
             throw ApiException.conflict("Results can only be published after the examination is closed");
         }
@@ -222,14 +235,11 @@ public class ExaminationServiceImpl implements ExaminationService {
             boolean administrator, ExamStatus target, String reason) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        if (!administrator) ensureOwnerOrThrow(exam, actorId);
+        accessPolicy.requireAccess(exam, actorId, administrator);
         if (target == ExamStatus.PUBLISHED) {
             throw ApiException.badRequest("Publishing requires the dedicated publication workflow");
         }
-        ExamStatus[] allowed = TRANSITIONS.get(exam.getStatus());
-        if (allowed == null || !java.util.Arrays.asList(allowed).contains(target)) {
-            throw ApiException.conflict("Invalid examination transition: " + exam.getStatus() + " -> " + target);
-        }
+        lifecycle.validate(exam.getStatus(), target);
         ExamStatus previous = exam.getStatus();
         exam.transition(target, actorId);
         history.save(ExamStatusHistory.create(exam.getId(), previous, target, actorId, reason));
@@ -260,22 +270,8 @@ public class ExaminationServiceImpl implements ExaminationService {
         return category;
     }
 
-    private void ensureOwnerOrThrow(Examination exam, UUID actorId) {
-        if (!exam.getCreatedBy().equals(actorId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
-        }
-    }
-
     private String sanitize(String html) {
         return html == null ? null : Jsoup.clean(html, Safelist.basic());
     }
 
-    private static Map<ExamStatus, ExamStatus[]> transitions() {
-        Map<ExamStatus, ExamStatus[]> map = new EnumMap<>(ExamStatus.class);
-        map.put(ExamStatus.DRAFT, new ExamStatus[]{ExamStatus.READY_FOR_REVIEW});
-        map.put(ExamStatus.READY_FOR_REVIEW, new ExamStatus[]{ExamStatus.APPROVED, ExamStatus.DRAFT});
-        map.put(ExamStatus.PUBLISHED, new ExamStatus[]{ExamStatus.CLOSED, ExamStatus.CANCELLED});
-        map.put(ExamStatus.CLOSED, new ExamStatus[]{ExamStatus.ARCHIVED});
-        return Map.copyOf(map);
-    }
 }

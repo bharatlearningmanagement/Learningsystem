@@ -33,6 +33,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import com.lms.exam.service.ExamAccessPolicy;
+import com.lms.exam.repository.ExamExaminerDelegationRepository;
 
 @ExtendWith(MockitoExtension.class)
 class AssignmentServiceImplTest {
@@ -64,7 +66,8 @@ class AssignmentServiceImplTest {
     void createService() {
         service = new AssignmentServiceImpl(assignments, history, auditLogs, examinations,
                 candidateVerifier, candidateGroupMemberProvider,
-                settings, outbox, new ObjectMapper());
+                settings, outbox, new ObjectMapper(),
+                new ExamAccessPolicy(mock(ExamExaminerDelegationRepository.class)));
     }
 
     @BeforeEach

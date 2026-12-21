@@ -52,6 +52,40 @@ public class PaperController {
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(snapshot));
     }
 
+    @PostMapping("/paper/revisions")
+    @Operation(summary = "Create a draft revision of the published paper")
+    public ResponseEntity<PaperSnapshotResponse> createRevision(
+            @PathVariable UUID examId, JwtAuthenticationToken authentication, HttpServletRequest request) {
+        Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
+        UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(service.createRevision(
+                actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
+                isAdministrator(authentication), correlationId)));
+    }
+
+    @PostMapping("/paper/revisions/{snapshotId}/publish")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @Operation(summary = "Publish a validated paper revision for new attempts")
+    public PaperSnapshotResponse publishRevision(
+            @PathVariable UUID examId, @PathVariable UUID snapshotId,
+            JwtAuthenticationToken authentication, HttpServletRequest request) {
+        Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
+        UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
+        return mapper.toResponse(service.publishRevision(actorContext.organisationId(authentication),
+                examId, snapshotId, actorContext.userId(authentication), correlationId));
+    }
+
+    @DeleteMapping("/paper/revisions/{snapshotId}")
+    @Operation(summary = "Discard a draft paper revision")
+    public ResponseEntity<Void> discardRevision(@PathVariable UUID examId, @PathVariable UUID snapshotId,
+            JwtAuthenticationToken authentication, HttpServletRequest request) {
+        Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
+        UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
+        service.discardRevision(actorContext.organisationId(authentication), examId, snapshotId,
+                actorContext.userId(authentication), isAdministrator(authentication), correlationId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/paper/snapshots")
     @Operation(summary = "List immutable and draft question paper versions")
     public List<PaperSnapshotResponse> listSnapshots(

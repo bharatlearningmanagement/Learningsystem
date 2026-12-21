@@ -5,10 +5,10 @@ import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExaminationRepository;
+import com.lms.exam.service.ExamAccessPolicy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,12 +26,14 @@ public class ExamAuditController {
     private final ExaminationRepository examinations;
     private final ExamAuditLogRepository auditLogs;
     private final ActorContext actorContext;
+    private final ExamAccessPolicy accessPolicy;
 
     public ExamAuditController(ExaminationRepository examinations, ExamAuditLogRepository auditLogs,
-                               ActorContext actorContext) {
+                               ActorContext actorContext, ExamAccessPolicy accessPolicy) {
         this.examinations = examinations;
         this.auditLogs = auditLogs;
         this.actorContext = actorContext;
+        this.accessPolicy = accessPolicy;
     }
 
     @GetMapping
@@ -47,9 +49,7 @@ public class ExamAuditController {
         boolean administrator = authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
                         || authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
-        if (!administrator && !exam.getCreatedBy().equals(actorContext.userId(authentication))) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
-        }
+        accessPolicy.requireAccess(exam, actorContext.userId(authentication), administrator);
         return auditLogs.findByExamIdOrderByCreatedAtDesc(examId,
                         PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")))
                 .map(log -> new ExamAuditResponse(log.getId(), log.getExamId(), log.getAction(),

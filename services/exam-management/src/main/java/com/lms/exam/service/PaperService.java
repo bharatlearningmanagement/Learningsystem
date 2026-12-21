@@ -12,6 +12,12 @@ import java.util.UUID;
 
 public interface PaperService {
     ExamPaperSnapshot createDraft(UUID organisationId, UUID examId, UUID actorId, boolean administrator);
+    ExamPaperSnapshot createRevision(UUID organisationId, UUID examId, UUID actorId, boolean administrator,
+                                     UUID correlationId);
+    ExamPaperSnapshot publishRevision(UUID organisationId, UUID examId, UUID snapshotId,
+                                      UUID actorId, UUID correlationId);
+    void discardRevision(UUID organisationId, UUID examId, UUID snapshotId, UUID actorId,
+                         boolean administrator, UUID correlationId);
     ExamPaperItem addItem(
             UUID organisationId, UUID examId, UUID snapshotId, UUID actorId,
             boolean administrator, PaperItemCommand command);

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.SectionService;
+import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.entity.ExamSection;
 import com.lms.exam.entity.ExamAuditLog;
 import com.lms.exam.domain.ExamStatus;
@@ -18,7 +19,6 @@ import com.lms.exam.repository.ExamSectionRuleRepository;
 import com.lms.exam.entity.ExamSectionRule;
 import com.lms.exam.domain.PaperSnapshotStatus;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,11 +36,12 @@ public class SectionServiceImpl implements SectionService {
     private final ExamAuditLogRepository auditLogs;
     private final ExamSectionRuleRepository sectionRules;
     private final ObjectMapper objectMapper;
+    private final ExamAccessPolicy accessPolicy;
 
     public SectionServiceImpl(ExamSectionRepository sections, ExaminationRepository examinations,
                               ExamPaperItemRepository paperItems, ExamPaperSnapshotRepository snapshots,
                               ExamAuditLogRepository auditLogs, ExamSectionRuleRepository sectionRules,
-                              ObjectMapper objectMapper) {
+                              ObjectMapper objectMapper, ExamAccessPolicy accessPolicy) {
         this.sections = sections;
         this.examinations = examinations;
         this.paperItems = paperItems;
@@ -48,6 +49,7 @@ public class SectionServiceImpl implements SectionService {
         this.auditLogs = auditLogs;
         this.sectionRules = sectionRules;
         this.objectMapper = objectMapper;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -199,9 +201,7 @@ public class SectionServiceImpl implements SectionService {
 
     private Examination editableExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = findExam(organisationId, examId);
-        if (!administrator && !exam.getCreatedBy().equals(actorId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to manage this examination");
-        }
+        accessPolicy.requireAccess(exam, actorId, administrator);
         if (exam.getStatus() != ExamStatus.DRAFT) {
             throw ApiException.conflict("Only draft examinations can have sections modified");
         }
@@ -211,9 +211,7 @@ public class SectionServiceImpl implements SectionService {
     private Examination editableOrReadableExam(
             UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = findExam(organisationId, examId);
-        if (!administrator && !exam.getCreatedBy().equals(actorId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
-        }
+        accessPolicy.requireAccess(exam, actorId, administrator);
         return exam;
     }
 

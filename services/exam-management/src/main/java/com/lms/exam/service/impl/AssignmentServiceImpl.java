@@ -2,6 +2,7 @@ package com.lms.exam.service.impl;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.AssignmentService;
+import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.service.CandidateEligibilityVerifier;
 import com.lms.exam.service.CandidateGroupMemberProvider;
 import com.lms.exam.domain.AssignmentStatus;
@@ -20,7 +21,6 @@ import com.lms.exam.repository.ExamSettingsRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -44,6 +44,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private final ExamSettingsRepository settings;
     private final OutboxEventRepository outbox;
     private final ObjectMapper objectMapper;
+    private final ExamAccessPolicy accessPolicy;
 
     public AssignmentServiceImpl(ExamAssignmentRepository assignments,
                                  ExamAssignmentHistoryRepository history,
@@ -53,7 +54,8 @@ public class AssignmentServiceImpl implements AssignmentService {
                                  CandidateGroupMemberProvider candidateGroupMemberProvider,
                                  ExamSettingsRepository settings,
                                  OutboxEventRepository outbox,
-                                 ObjectMapper objectMapper) {
+                                 ObjectMapper objectMapper,
+                                 ExamAccessPolicy accessPolicy) {
         this.assignments = assignments;
         this.history = history;
         this.auditLogs = auditLogs;
@@ -63,6 +65,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         this.settings = settings;
         this.outbox = outbox;
         this.objectMapper = objectMapper;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -246,9 +249,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private Examination findExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        if (!administrator && !exam.getCreatedBy().equals(actorId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
-        }
+        accessPolicy.requireAccess(exam, actorId, administrator);
         return exam;
     }
 }

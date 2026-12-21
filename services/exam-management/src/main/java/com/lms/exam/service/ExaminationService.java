@@ -4,7 +4,6 @@ import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.domain.ExamType;
 import com.lms.exam.domain.ExamMode;
-import com.lms.exam.domain.ExamType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -14,9 +13,10 @@ import java.util.UUID;
 public interface ExaminationService {
     Examination create(UUID organisationId, UUID actorId, CreateExamCommand command);
 
-    Examination update(UUID organisationId, UUID examId, UUID actorId, long expectedVersion, UpdateExamCommand command);
+    Examination update(UUID organisationId, UUID examId, UUID actorId, boolean administrator,
+                       long expectedVersion, UpdateExamCommand command);
 
-    Examination get(UUID organisationId, UUID examId, UUID actorId);
+    Examination get(UUID organisationId, UUID examId, UUID actorId, boolean administrator);
 
     Page<Examination> search(UUID organisationId, UUID actorId, boolean administrator,
                              ExamStatus status, UUID categoryId, ExamType type, ExamMode mode,

@@ -6,6 +6,7 @@ import com.lms.exam.api.response.CandidateAttemptResponse;
 import com.lms.exam.api.response.ProctorEventResponse;
 import com.lms.exam.api.request.ProctorEventRequest;
 import com.lms.exam.api.request.SaveAttemptAnswerRequest;
+import com.lms.exam.api.request.MarkForReviewRequest;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.CandidateAttemptService;
 import com.lms.exam.service.CandidateExamService;
@@ -21,7 +22,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -68,6 +68,21 @@ public class CandidateExamController {
             @Valid @RequestBody SaveAttemptAnswerRequest request, JwtAuthenticationToken authentication) {
         return attempts.saveAnswer(actorContext.userId(authentication), attemptId,
                 questionVersionId, request.answer());
+    }
+
+    @PutMapping("/attempts/{attemptId}/questions/{questionVersionId}/navigation")
+    public CandidateAttemptResponse navigate(
+            @PathVariable UUID attemptId, @PathVariable UUID questionVersionId,
+            JwtAuthenticationToken authentication) {
+        return attempts.navigate(actorContext.userId(authentication), attemptId, questionVersionId);
+    }
+
+    @PutMapping("/attempts/{attemptId}/questions/{questionVersionId}/review")
+    public CandidateAttemptResponse markForReview(
+            @PathVariable UUID attemptId, @PathVariable UUID questionVersionId,
+            @Valid @RequestBody MarkForReviewRequest request, JwtAuthenticationToken authentication) {
+        return attempts.markForReview(actorContext.userId(authentication), attemptId,
+                questionVersionId, request.marked());
     }
 
     @PostMapping("/attempts/{attemptId}/submit")

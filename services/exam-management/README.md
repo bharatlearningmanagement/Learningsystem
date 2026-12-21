@@ -6,7 +6,7 @@ Spring Boot microservice for managing exam categories, draft exams, settings, se
 
 - Java 21 and Docker Compose
 - PostgreSQL 17 (local installation or Compose)
-- A shared `JWT_SECRET` with Auth Service and API Gateway; User Service and Question Bank integrations are needed for assignment and publishing
+- A shared `JWT_SECRET` with Auth Service and API Gateway, or an explicitly configured Keycloak realm; User Service and Question Bank integrations are needed for assignment and publishing
 
 Set secrets in your shell or a local, untracked `.env` file. Do not commit credentials:
 
@@ -43,9 +43,70 @@ OpenAPI JSON: `http://localhost:5050/v3/api-docs`
 
 Requests from the frontend go through API Gateway on port `8080`, which validates the login session and forwards API calls to this service on port `5050`. Exam Management verifies the HS256 signature, expiry, configured `JWT_ISSUER` (default `auth-service`) and `JWT_AUDIENCE` (default `examination-service`) using the shared `JWT_SECRET`. Auth Service emits matching `JWT_ISSUER` and `JWT_AUDIENCE` claims; users must sign in again after changing these settings. Candidate access is granted to the `STUDENT` role as `CANDIDATE`. Management endpoints require the UUID `organisation_id` claim issued by Auth Service.
 
+For Keycloak instead of the shared-secret issuer, set `JWT_MODE=keycloak`, `KEYCLOAK_ISSUER` to the exact realm issuer URL, `KEYCLOAK_JWK_SET_URI` to that realm's HTTPS certificate endpoint, and `JWT_AUDIENCE` to the configured client audience. Configure Keycloak to issue a UUID subject, a UUID `organisation_id` claim, the audience and recognised realm roles. Only the selected mode is active; Keycloak mode does not accept existing shared-secret tokens. Protect and restrict the configured JWK endpoint, and use TLS in production.
+
 Auth Service issues the `organisation_id` claim using `DEFAULT_ORGANISATION_ID` (defaults to `30000000-0000-4000-8000-000000000002` for local development). Configure it to the organisation UUID used by this service and have users sign in again to receive a token with the claim. The Examination Assignment page is available only to `DEPARTMENT`, `CONSULTANT`, and `TEAMLEADER` roles; those roles can see published exams and assign active students in that organisation. Candidate eligibility is checked against Auth Service, configured with `USER_SERVICE_BASE_URL` (local default `http://localhost:8081`).
 
 After updating Auth Service, rebuild and restart it so the `/auth/students` and candidate eligibility endpoints are available; users must sign in again to receive an organisation claim. Public `/auth/register` now only creates student accounts. Administrators provision EXAMINER and PROCTOR users through `POST /auth/admin/users`; only SUPER_ADMIN can provision ADMIN or SUPER_ADMIN accounts. The local demo student accounts are `student1@test.com`, `student2@test.com`, `student3@test.com`, and `student4@test.com`. To create published exam options for assignment, apply `src/main/resources/db/sample-candidate-exams.sql` after Flyway has migrated the `exam_management` schema, then assign them from the DEPARTMENT, CONSULTANT, or TEAMLEADER portal. The script deliberately creates no student assignments or question items; the seeded exams are for dashboard and assignment-flow testing, not exam delivery.
+
+New attempts must begin during an active schedule. When either the schedule disallows late entry or the exam policy is `DENY`, candidates may start within `EXAM_START_GRACE_MINUTES` (default 5) after the schedule begins. `ALLOW_WITH_GRACE` applies its configured limit, or the shorter limit if the schedule disallows late entry. Resuming an existing attempt is not treated as a new entry.
+
+Candidates must start an attempt before requesting its paper. If enabled in the exam settings, question and option order are shuffled per attempt and remain stable on repeated requests while the Question Bank version content remains unchanged; a restarted attempt receives its own order.
+
+Use `PUT /api/v1/candidate/exams/attempts/{attemptId}/questions/{questionVersionId}/navigation` to track the current question and `PUT .../questions/{questionVersionId}/review` with `{"marked":true}` or `{"marked":false}` to change a review mark. If backward navigation is disabled, clients must navigate before saving an answer or changing its review mark; moving to an earlier question is rejected. Review marks are rejected when mark-for-review is disabled.
+
+To process expired attempts without a candidate request, set `EXAM_AUTO_SUBMIT_ENABLED=true` and provide `QUESTION_BANK_SERVICE_TOKEN` for grading. At the deadline the worker submits attempts whose exam has auto-submit enabled, and expires the others. Automatic submissions are saved as pending before grading; failed grading is retried by the worker without losing answers. Keep the worker disabled until its Question Bank credentials and connectivity are configured.
+
+The worker also requires `QUESTION_BANK_BASE_URL` and a token accepted by the Question Bank grading endpoint. Supply and rotate the token through your deployment's secret manager; restart the service after rotation because the token is read at startup. `EXAM_AUTO_SUBMIT_INTERVAL` defaults to `30s`. Monitor worker warnings and the `SUBMITTED`/`PENDING` backlog, for example:
+
+```sql
+SELECT COUNT(*) FROM exam_management.exam_attempts
+WHERE status = 'SUBMITTED' AND grading_status = 'PENDING';
+```
+
+Finalization is batched and continues on subsequent polls. A grader outage leaves automatically submitted answers in the pending state for retry; it does not mean grading succeeded. The Question Bank must authorize the service token and handle retried grading requests safely.
+
+Administrators can grant or revoke access using `PUT` or `DELETE /api/v1/exams/{examId}/examiners/{examinerId}` and list grants with `GET /api/v1/exams/{examId}/examiners`. Grants are scoped to the exam's organisation and audited. They are effective only while the matching authenticated user has the `EXAMINER` role and the same organisation claim; the grant itself does not verify the user against the identity provider.
+
+### Published paper revisions
+
+The exam owner, an assigned examiner, or an administrator can create a paper-only draft revision with `POST /api/v1/exams/{examId}/paper/revisions`. The response contains the new snapshot ID; its items are copied from the current published paper. Use the existing snapshot preview, item add/remove, and validation endpoints to edit it. Automatic selection is unavailable for revisions because it would change the published section rules. Only one revision draft is allowed at a time; discard it with `DELETE /api/v1/exams/{examId}/paper/revisions/{snapshotId}`.
+
+An administrator publishes a validated revision with `POST /api/v1/exams/{examId}/paper/revisions/{snapshotId}/publish`. Publication rechecks settings, section coverage, marks and Question Bank publication/answer-key availability. It atomically publishes the immutable snapshot, changes the current-paper pointer, records an audit entry and enqueues `exam.paper.revised.v1`. The exam remains published; original approval and publication metadata are not overwritten. Existing attempts keep their pinned paper, including for answer validation and grading; new attempts use the new paper. Attempt creation and revision publication serialize on the examination row. Old snapshots and Question Bank versions must remain available for the lifetime of attempts and grading.
+
+For example, after creating and editing a revision, an administrator publishes it with:
+
+```sh
+curl -X POST 'http://localhost:5050/api/v1/exams/<exam-uuid>/paper/revisions/<snapshot-uuid>/publish' \
+  -H 'Authorization: Bearer <admin-token>' \
+  -H 'X-Correlation-ID: 8b643fb3-8793-4f80-a8c7-8fdcddbd30dd'
+```
+
+The response is a `PaperSnapshotResponse` with the snapshot `id`, `examId`, `version`, `contentHash`, `status: "PUBLISHED"` and timestamps. The corresponding outbox payload follows the common event envelope:
+
+```json
+{
+  "eventId": "<uuid>",
+  "eventType": "EXAM_PAPER_REVISED",
+  "version": 1,
+  "aggregateId": "<exam-uuid>",
+  "occurredAt": "2026-01-01T10:00:00Z",
+  "correlationId": "<uuid>",
+  "payload": {
+    "examId": "<exam-uuid>",
+    "previousSnapshotId": "<old-snapshot-uuid>",
+    "paperSnapshotId": "<new-snapshot-uuid>"
+  }
+}
+```
+
+Flyway V7 backfills existing attempts from the exam's current paper. V9 then checks that each affected exam has exactly one published/retired paper, that the pinned snapshot is the current published paper, and that every stored answer belongs to it. If these conditions are not met, V9 stops startup without changing the existing mapping. Investigate the original paper history and preserve a verified attempt-to-snapshot mapping before planning a manual, reviewed remediation; do not use Flyway repair to bypass this check.
+
+### Proctor alerts
+
+Each accepted proctor event is also a durable alert; no second write or message delivery is needed. Proctors and administrators can poll `GET /api/v1/exams/{examId}/proctor-alerts?page=0&size=50` for unacknowledged alerts, or include `unacknowledgedOnly=false` to include acknowledged events. An owner or delegated examiner can also access alerts for their exam. All access is organisation-scoped; proctors currently have access to all exams in their organisation. Acknowledge an alert with `POST /api/v1/exams/{examId}/proctor-alerts/{eventId}/acknowledge`. Repeated acknowledgements are safe, preserve the first actor/time and create only one audit record. Existing recorded events are initially unacknowledged after migration.
+
+Alerts are client-reported metadata, not trusted evidence that monitoring was continuously active. No webcam or screen media is captured, and the service does not independently detect unreported violations, block, or terminate attempts. Poll regularly and revisit the first page: offset pagination over a changing alert list does not guarantee a one-pass, gap-free stream. Client retries can create duplicate events and should be handled operationally. Retain events according to your organisation's privacy and retention requirements.
 
 ### Example: create and configure a draft exam
 
@@ -79,7 +140,7 @@ curl -X PUT http://localhost:5050/api/v1/exams/<exam-uuid> \
 
 `POST /api/v1/exams/{examId}/submit-review` and `/approve` perform only legal lifecycle transitions. `/return-to-draft` and `/archive` expose the remaining legal lifecycle transitions; every transition is checked against the state machine. Create sections at `/sections`, settings at `/settings`, schedules at `/schedules`, and draft paper snapshots/items at `/paper/snapshots`. Read an individual schedule at `/schedules/{scheduleId}`. Assign one candidate with `POST /assignments`, submit up to 500 candidate UUIDs to `/assignments/bulk`, upload a one-column CSV of candidate UUIDs to `/assignments/bulk/csv` (multipart field `file`, optional `maxAttempts`), or assign an Auth Service group with `/assignments/groups`; bulk results report assigned candidates and per-row/per-candidate validation rejections. The paginated listing is `/assignments/page?page=0&size=50`; the original unpaginated route remains available. Assignment attempts cannot exceed the examination's configured maximum. Cancel an active assignment with `/assignments/{assignmentId}/cancel`; cancellation preserves assignment history and an audit record. Group management is organisation-scoped in Auth Service: `POST /auth/groups` creates a group, `GET /auth/groups` lists groups, and `PUT /auth/groups/{groupId}/members` replaces its active-student membership. Group expansion and candidate eligibility are checked server-side using the caller's signed JWT; candidate IDs supplied by a browser are never trusted as eligible without Auth Service validation. Assignment and history writes are atomic and create transactional `exam.assignment.created.v1` outbox events.
 
-Only administrators can call `/publish`. Publication checks approval state, settings, section coverage, paper marks, at least one upcoming or in-progress schedule, and each question version's publication and answer-key availability. It then freezes and hashes the exact paper-item references, persists publication metadata and audit/history rows, updates the exam state and commits an `exam.published.v1` outbox event in the same transaction. After closing an exam, administrators release results using `POST /api/v1/exams/{examId}/results/publish`; release is blocked while attempts are active or grades are pending, and `AFTER_PUBLICATION` results remain hidden until this explicit release. Candidates use `GET /api/v1/candidate/exams` to view their own published assignments and active schedules and `/api/v1/candidate/exams/{examId}/paper` to receive sanitized question content during the active schedule. The candidate API never exposes answer keys. Candidate attempts, Question Bank-backed grading, metadata-only proctor event capture, paginated proctor event review at `/api/v1/exams/{examId}/proctor-events`, CSV assignment import and paginated assignment listing are implemented. Scheduled auto-submit can be enabled with `EXAM_AUTO_SUBMIT_ENABLED=true` and an explicitly configured `QUESTION_BANK_SERVICE_TOKEN` that the grading service accepts; failed attempts remain active and are retried by later scheduler polls, but a single grader request is not retried. Raw webcam/screen capture is intentionally not accepted; automatic selection criteria are recorded both per section and with the draft paper snapshot.
+Only administrators can call `/publish`. Publication checks approval state, settings, section coverage, paper marks, at least one upcoming or in-progress schedule, and each question version's publication and answer-key availability. It then freezes and hashes the exact paper-item references, persists publication metadata and audit/history rows, updates the exam state and commits an `exam.published.v1` outbox event in the same transaction. After closing an exam, administrators release results using `POST /api/v1/exams/{examId}/results/publish`; release is blocked while attempts are active or grades are pending, and `AFTER_PUBLICATION` results remain hidden until this explicit release. Candidates use `GET /api/v1/candidate/exams` to view their own published assignments and active schedules and `/api/v1/candidate/exams/{examId}/paper` to receive sanitized question content during the active schedule. The candidate API never exposes answer keys. Candidate attempts, Question Bank-backed grading, metadata-only proctor event capture, paginated proctor event review at `/api/v1/exams/{examId}/proctor-events`, CSV assignment import and paginated assignment listing are implemented. Raw webcam/screen capture is intentionally not accepted; automatic selection criteria are recorded both per section and with the draft paper snapshot.
 
 List exams with pagination and filters for status, category, examination type, mode, and partial name/code search, e.g. `GET /api/v1/exams?page=0&size=20&status=DRAFT&type=OBJECTIVE&mode=ONLINE&categoryId=<uuid>&q=java`. Sorting is allow-listed. Section responses derive question counts and marks from the latest draft paper, or the immutable published paper after publication. `GET /api/v1/exams/{examId}/audit-logs` returns paginated administrative audit history.
 
@@ -91,7 +152,22 @@ Set `USER_SERVICE_BASE_URL` for candidate validation and group membership. Candi
 
 Candidate attempt APIs are `POST /api/v1/candidate/exams/{examId}/attempts`, `PUT /api/v1/candidate/exams/attempts/{attemptId}/answers/{questionVersionId}`, `POST /api/v1/candidate/exams/attempts/{attemptId}/submit`, and `GET /api/v1/candidate/exams/attempts/{attemptId}`; the candidate's paginated history is `GET /api/v1/candidate/exams/attempts`. Attempts are owned by the authenticated candidate, limited by assignment and exam settings, deadline-capped by the schedule, and resume/restart/deny behavior follows the configured session recovery policy. String answers are accepted only for questions in the published snapshot. Submission calls the Question Bank grading contract at `POST ${QUESTION_BANK_GRADING_PATH}` (default `/api/v1/question-attempts/grade`) using the candidate bearer token; scheduled submissions use `QUESTION_BANK_SERVICE_TOKEN`. The request shape is `{"attemptId":"UUID","examId":"UUID","candidateId":"UUID","answers":[{"questionVersionId":"UUID","answer":"candidate response","marks":1.0,"negativeMarks":0.0}]}`; the response shape is `{"items":[{"questionVersionId":"UUID","awardedMarks":1.0}]}`. The grader must return exactly one score per submitted answer, with each score between the item's negative marks and maximum marks. Grade failures fail closed and do not submit the attempt. Candidate result scores are hidden unless the exam result-visibility setting permits them and, for `AFTER_PUBLICATION`, until an administrator explicitly releases them. Proctor metadata events are accepted at `POST /api/v1/candidate/exams/attempts/{attemptId}/proctor-events` only when the corresponding monitoring setting is enabled; only small scalar metadata fields are accepted, never webcam or screen media. Proctors review events via `GET /api/v1/exams/{examId}/proctor-events?page=0&size=50`.
 
-Outbox delivery is at-least-once. Kafka consumers must deduplicate on `eventId`. Topics use the versioned event type as the topic name; exhausted retries are sent to `<event-type>.DLT`. Kafka broker bootstrap servers are configured with `KAFKA_BOOTSTRAP_SERVERS`.
+### Kafka consumer idempotency
+
+Outbox delivery is at-least-once: a crash after a Kafka send but before marking the outbox row published can produce duplicates. Producer idempotence does not remove this application-level duplication. This service has no downstream Kafka consumers; each consuming service must implement its own durable inbox in its own database. Topics use the versioned event type as the topic name, including `exam.paper.revised.v1`; exhausted retries are sent to `<event-type>.DLT`. Kafka broker bootstrap servers are configured with `KAFKA_BOOTSTRAP_SERVERS`.
+
+For each logical consumer, process an event's `eventId` and business update in **one local database transaction**. Insert `(consumer_name, event_id)` into a table with a unique primary key using `ON CONFLICT DO NOTHING RETURNING ...`; only apply the business update when the insert returns a row. Roll back both on any failure. Acknowledge or commit the Kafka offset only after the database transaction commits; if a duplicate is seen, commit the offset after confirming the inbox row. For example, each consumer can provision:
+
+```sql
+CREATE TABLE processed_events (
+    consumer_name VARCHAR(100) NOT NULL,
+    event_id UUID NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (consumer_name, event_id)
+);
+```
+
+Retain inbox records for at least the maximum topic retention, replay, DLT redrive and backup-restore horizon; deleting them earlier permits repeated effects. Redrives must preserve the original event ID. A new logical consumer or an intentional full rebuild needs its own consumer name and offset strategy. Side effects outside the consumer database require a separate transactional outbox or a downstream idempotency key; a local inbox alone cannot make external calls exactly once.
 
 ## Package structure
 
@@ -119,3 +195,14 @@ com.lms.exam
 ```
 
 Integration tests run Flyway against PostgreSQL and Kafka Testcontainers. They exercise the transactional outbox through a real Kafka broker and verify schema constraints, schedule exclusion, published paper immutability, and an authenticated end-to-end REST workflow. JWT tests cryptographically verify HS256 signatures, issuer, audience, and expiration. User Service and Question Bank client contracts run against local HTTP stubs, including unavailable and negative responses. These tests do not contact a deployed Keycloak, User Service, or Question Bank; configure their real endpoints and credentials separately for an environment smoke test. Docker must be running for `./mvnw test`.
+
+| Area | Automated coverage |
+|---|---|
+| Database and migration | V1–V4 checksums, V4 data preservation, ambiguous snapshot rejection, exam constraints and immutable snapshots |
+| Lifecycle and publication | Allowed transitions, publication validation, audit/outbox creation and invalid publication rollback |
+| Revisions and attempts | Old/new snapshot isolation, candidate navigation/answers/grading, admin-only publication, discard and concurrent attempt start |
+| Proctoring | Enabled/disabled event types, tenant and role boundaries, polling and idempotent acknowledgement |
+| Auto-submit | Deadline finalization, pending grading, retry behavior and marking policy |
+| Security and integrations | JWT validation and role mapping, delegation, mocked service contracts, and a real Kafka publish |
+
+This is not the complete specification test matrix. In particular, production deployments still need end-to-end Keycloak and downstream-consumer idempotency tests, Kafka failure/DLT and replay tests, broader concurrency/load tests, and operational checks against the actual Question Bank and User Service.

@@ -16,8 +16,8 @@ import com.lms.exam.repository.ExamSectionRepository;
 import com.lms.exam.repository.ExamSectionRuleRepository;
 import com.lms.exam.repository.ExaminationRepository;
 import com.lms.exam.service.SectionRuleService;
+import com.lms.exam.service.ExamAccessPolicy;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,18 +35,21 @@ public class SectionRuleServiceImpl implements SectionRuleService {
     private final ExamSectionRuleRepository rules;
     private final ExamAuditLogRepository auditLogs;
     private final ObjectMapper objectMapper;
+    private final ExamAccessPolicy accessPolicy;
 
     public SectionRuleServiceImpl(
             ExaminationRepository examinations,
             ExamSectionRepository sections,
             ExamSectionRuleRepository rules,
             ExamAuditLogRepository auditLogs,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ExamAccessPolicy accessPolicy) {
         this.examinations = examinations;
         this.sections = sections;
         this.rules = rules;
         this.auditLogs = auditLogs;
         this.objectMapper = objectMapper;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -133,9 +136,7 @@ public class SectionRuleServiceImpl implements SectionRuleService {
     private Examination findExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        if (!administrator && !exam.getCreatedBy().equals(actorId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
-        }
+        accessPolicy.requireAccess(exam, actorId, administrator);
         return exam;
     }
 

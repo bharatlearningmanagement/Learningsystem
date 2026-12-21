@@ -25,9 +25,12 @@ import com.lms.exam.repository.ExamPaperSnapshotRepository;
 import com.lms.exam.repository.ExamProctorEventRepository;
 import com.lms.exam.repository.ExamScheduleRepository;
 import com.lms.exam.repository.ExamSettingsRepository;
+import com.lms.exam.repository.ExamSectionRepository;
 import com.lms.exam.repository.ExaminationRepository;
 import com.lms.exam.service.CandidateAttemptService;
 import com.lms.exam.service.QuestionGrader;
+import com.lms.exam.service.LateEntryPolicyValidator;
+import com.lms.exam.service.CandidatePaperOrder;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -58,8 +61,10 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     private final ExamProctorEventRepository proctorEvents;
     private final ExamScheduleRepository schedules;
     private final ExamSettingsRepository settings;
+    private final ExamSectionRepository sections;
     private final ExaminationRepository examinations;
     private final QuestionGrader grader;
+    private final LateEntryPolicyValidator lateEntryValidator;
 
     public CandidateAttemptServiceImpl(
             ExamAssignmentRepository assignments,
@@ -69,8 +74,10 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
             ExamProctorEventRepository proctorEvents,
             ExamScheduleRepository schedules,
             ExamSettingsRepository settings,
+            ExamSectionRepository sections,
             ExaminationRepository examinations,
-            QuestionGrader grader) {
+            QuestionGrader grader,
+            LateEntryPolicyValidator lateEntryValidator) {
         this.assignments = assignments;
         this.attempts = attempts;
         this.paperItems = paperItems;
@@ -78,8 +85,10 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
         this.proctorEvents = proctorEvents;
         this.schedules = schedules;
         this.settings = settings;
+        this.sections = sections;
         this.examinations = examinations;
         this.grader = grader;
+        this.lateEntryValidator = lateEntryValidator;
     }
 
     @Override
@@ -87,7 +96,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
         ExamAssignment assignment = assignments.findLockedActiveAssignment(
                         examId, candidateId, AssignmentStatus.ASSIGNED)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Assigned examination not found"));
-        Examination exam = examinations.findById(examId)
+        Examination exam = examinations.findLockedById(examId)
                 .filter(value -> value.getStatus() == ExamStatus.PUBLISHED)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Assigned examination not found"));
         ExamSettings examSettings = getSettings(examId);
@@ -97,7 +106,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                 assignment.getId(), AttemptStatus.IN_PROGRESS).orElse(null);
         Instant now = Instant.now();
         if (activeAttempt != null && !now.isBefore(activeAttempt.getDeadlineAt())) {
-            activeAttempt.expire();
+            finalizeExpiredAttempt(activeAttempt, examSettings);
             attempts.flush();
             activeAttempt = null;
         }
@@ -109,6 +118,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                     if (attempts.countByAssignmentId(assignment.getId()) >= attemptLimit) {
                         throw ApiException.conflict("The maximum number of examination attempts has been reached");
                     }
+                    lateEntryValidator.validateNewAttempt(schedule, examSettings, now);
                     activeAttempt.expire();
                     attempts.flush();
                     yield createAttempt(assignment, exam, examSettings, schedule, now);
@@ -127,6 +137,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
             throw ApiException.conflict("The maximum number of examination attempts has been reached");
         }
         ExamSchedule schedule = activeSchedule(examId);
+        lateEntryValidator.validateNewAttempt(schedule, examSettings, now);
         return createAttempt(assignment, exam, examSettings, schedule, now);
     }
 
@@ -138,53 +149,141 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
             throw ApiException.conflict("Answers can only be saved to an in-progress attempt");
         }
         if (!Instant.now().isBefore(attempt.getDeadlineAt())) {
-            attempt.expire();
-            return response(attempt, getSettings(attempt.getExamId()), findExam(attempt.getExamId()));
+            ExamSettings examSettings = getSettings(attempt.getExamId());
+            finalizeExpiredAttempt(attempt, examSettings);
+            return response(attempt, examSettings, findExam(attempt.getExamId()));
         }
-        UUID snapshotId = findExam(attempt.getExamId()).getPublishedPaperSnapshotId();
+        UUID snapshotId = attempt.getPaperSnapshotId();
         if (snapshotId == null || !paperItems.existsBySnapshotIdAndQuestionVersionId(
                 snapshotId, questionVersionId)) {
             throw ApiException.badRequest("Question does not belong to this published examination");
+        }
+        ExamSettings examSettings = getSettings(attempt.getExamId());
+        if (!examSettings.isAllowBackNavigation()
+                && !questionVersionId.equals(attempt.getCurrentQuestionVersionId())) {
+            throw ApiException.conflict("Navigate to this question before saving an answer");
         }
         if (answer == null || answer.isBlank() || answer.length() > 10_000) {
             throw ApiException.badRequest("Answer must be non-empty and no larger than 10 KB");
         }
         attempt.saveAnswer(questionVersionId, answer);
-        return response(attempt, getSettings(attempt.getExamId()), findExam(attempt.getExamId()));
+        return response(attempt, examSettings, findExam(attempt.getExamId()));
+    }
+
+    @Override
+    public CandidateAttemptResponse navigate(UUID candidateId, UUID attemptId, UUID questionVersionId) {
+        ExamAttempt attempt = findLockedAttempt(candidateId, attemptId);
+        ensureActive(attempt);
+        Examination exam = findExam(attempt.getExamId());
+        ExamSettings examSettings = getSettings(attempt.getExamId());
+        UUID snapshotId = attempt.getPaperSnapshotId();
+        if (snapshotId == null) throw ApiException.conflict("Published question paper not found");
+        var grouped = paperItems.findBySnapshotIdOrderBySectionIdAscQuestionSequenceAsc(snapshotId).stream()
+                .collect(Collectors.groupingBy(ExamPaperItem::getSectionId));
+        List<UUID> order = sections.findByExamIdOrderBySequenceAsc(exam.getId()).stream()
+                .flatMap(section -> CandidatePaperOrder.section(
+                        grouped.getOrDefault(section.getId(), List.of()), attempt.getId(), section.getId(),
+                        examSettings.isShuffleQuestions()).stream())
+                .map(ExamPaperItem::getQuestionVersionId).toList();
+        int target = order.indexOf(questionVersionId);
+        if (target < 0) throw ApiException.badRequest("Question does not belong to this published examination");
+        UUID current = attempt.getCurrentQuestionVersionId();
+        if (current != null) {
+            int currentIndex = order.indexOf(current);
+            if (currentIndex < 0) throw ApiException.conflict("Current question is not in the published paper");
+            if (!examSettings.isAllowBackNavigation() && target < currentIndex) {
+                throw ApiException.conflict("Backward navigation is disabled for this examination");
+            }
+        }
+        attempt.navigateTo(questionVersionId);
+        return response(attempt, examSettings, exam);
+    }
+
+    @Override
+    public CandidateAttemptResponse markForReview(
+            UUID candidateId, UUID attemptId, UUID questionVersionId, boolean marked) {
+        ExamAttempt attempt = findLockedAttempt(candidateId, attemptId);
+        ensureActive(attempt);
+        ExamSettings examSettings = getSettings(attempt.getExamId());
+        if (!examSettings.isAllowMarkForReview()) {
+            throw ApiException.conflict("Mark for review is disabled for this examination");
+        }
+        Examination exam = findExam(attempt.getExamId());
+        UUID snapshotId = attempt.getPaperSnapshotId();
+        if (snapshotId == null || !paperItems.existsBySnapshotIdAndQuestionVersionId(
+                snapshotId, questionVersionId)) {
+            throw ApiException.badRequest("Question does not belong to this published examination");
+        }
+        if (!examSettings.isAllowBackNavigation()
+                && !questionVersionId.equals(attempt.getCurrentQuestionVersionId())) {
+            throw ApiException.conflict("Navigate to this question before changing its review mark");
+        }
+        attempt.setMarkedForReview(questionVersionId, marked);
+        return response(attempt, examSettings, exam);
+    }
+
+    private void ensureActive(ExamAttempt attempt) {
+        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS || !Instant.now().isBefore(attempt.getDeadlineAt())) {
+            throw ApiException.conflict("The examination attempt is no longer active");
+        }
     }
 
     @Override
     public CandidateAttemptResponse submit(UUID candidateId, UUID attemptId, String accessToken) {
         ExamAttempt attempt = findLockedAttempt(candidateId, attemptId);
-        return submitAttempt(attempt, candidateId, accessToken, false);
+        return submitAttempt(attempt, candidateId, accessToken);
     }
 
     @Override
-    public boolean autoSubmitExpired(UUID attemptId, String serviceToken) {
+    public boolean finalizeExpired(UUID attemptId) {
         ExamAttempt attempt = attempts.findLockedById(attemptId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Examination attempt not found"));
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS
                 || Instant.now().isBefore(attempt.getDeadlineAt())) {
             return false;
         }
-        submitAttempt(attempt, attempt.getCandidateId(), serviceToken, true);
+        finalizeExpiredAttempt(attempt, getSettings(attempt.getExamId()));
+        return true;
+    }
+
+    @Override
+    public boolean gradePending(UUID attemptId, String serviceToken) {
+        ExamAttempt attempt = attempts.findLockedById(attemptId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Examination attempt not found"));
+        if (attempt.getStatus() != AttemptStatus.SUBMITTED
+                || attempt.getGradingStatus() != GradingStatus.PENDING) {
+            return false;
+        }
+        gradeAttempt(attempt, attempt.getCandidateId(), serviceToken);
         return true;
     }
 
     private CandidateAttemptResponse submitAttempt(
-            ExamAttempt attempt, UUID candidateId, String accessToken, boolean automatic) {
+            ExamAttempt attempt, UUID candidateId, String accessToken) {
         if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
             throw ApiException.conflict("Only an in-progress attempt can be submitted");
         }
-        Instant submittedAt = automatic ? attempt.getDeadlineAt() : Instant.now();
-        if (!automatic && !submittedAt.isBefore(attempt.getDeadlineAt())) {
-            attempt.expire();
-            return response(attempt, getSettings(attempt.getExamId()), findExam(attempt.getExamId()));
+        Instant submittedAt = Instant.now();
+        if (!submittedAt.isBefore(attempt.getDeadlineAt())) {
+            ExamSettings examSettings = getSettings(attempt.getExamId());
+            finalizeExpiredAttempt(attempt, examSettings);
+            return response(attempt, examSettings, findExam(attempt.getExamId()));
         }
 
         Examination exam = findExam(attempt.getExamId());
+        attempt.submit(submittedAt);
+        gradeAttempt(attempt, candidateId, accessToken);
+        return response(attempt, getSettings(attempt.getExamId()), exam);
+    }
+
+    private void gradeAttempt(ExamAttempt attempt, UUID candidateId, String accessToken) {
+        Examination exam = findExam(attempt.getExamId());
+        ExamSettings examSettings = getSettings(attempt.getExamId());
+        Set<UUID> negativeMarkingSections = sections.findByExamIdOrderBySequenceAsc(exam.getId()).stream()
+                .filter(section -> section.isNegativeMarking())
+                .map(section -> section.getId()).collect(Collectors.toSet());
         List<ExamPaperItem> items = paperItems.findBySnapshotIdOrderBySectionIdAscQuestionSequenceAsc(
-                exam.getPublishedPaperSnapshotId());
+                attempt.getPaperSnapshotId());
         Map<UUID, ExamPaperItem> itemByQuestion = items.stream()
                 .collect(Collectors.toMap(ExamPaperItem::getQuestionVersionId, item -> item));
         List<QuestionGrader.Answer> answers = new java.util.ArrayList<>();
@@ -200,7 +299,9 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                 throw new ApiException(HttpStatus.CONFLICT, "Attempt contains a question outside its published paper");
             }
             answers.add(new QuestionGrader.Answer(
-                    questionId, answer, item.getMarks(), item.getNegativeMarks()));
+                    questionId, answer, item.getMarks(),
+                    examSettings.isNegativeMarking() && negativeMarkingSections.contains(item.getSectionId())
+                            ? item.getNegativeMarks() : BigDecimal.ZERO));
         });
 
         Map<UUID, BigDecimal> grades = answers.isEmpty()
@@ -209,9 +310,15 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                         attempt.getExamId(), candidateId, attempt.getId(), answers, accessToken));
         BigDecimal score = grades.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)
                 .max(BigDecimal.ZERO).min(attempt.getMaximumScore());
-        attempt.submit(submittedAt);
         attempt.completeGrading(score);
-        return response(attempt, getSettings(attempt.getExamId()), exam);
+    }
+
+    private void finalizeExpiredAttempt(ExamAttempt attempt, ExamSettings examSettings) {
+        if (examSettings.isAutoSubmit()) {
+            attempt.submit(attempt.getDeadlineAt());
+        } else {
+            attempt.expire();
+        }
     }
 
     @Override
@@ -220,7 +327,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Examination attempt not found"));
         if (attempt.getStatus() == AttemptStatus.IN_PROGRESS
                 && !Instant.now().isBefore(attempt.getDeadlineAt())) {
-            attempt.expire();
+            finalizeExpiredAttempt(attempt, getSettings(attempt.getExamId()));
         }
         return response(attempt, getSettings(attempt.getExamId()), findExam(attempt.getExamId()));
     }
@@ -280,7 +387,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
         if (schedule.getEndTime().isBefore(deadline)) deadline = schedule.getEndTime();
         int attemptNumber = Math.toIntExact(attempts.countByAssignmentId(assignment.getId()) + 1);
         ExamAttempt attempt = attempts.saveAndFlush(ExamAttempt.start(
-                assignment.getId(), exam.getId(), assignment.getCandidateId(), attemptNumber,
+                assignment.getId(), exam.getId(), snapshot.getId(), assignment.getCandidateId(), attemptNumber,
                 maximumScore, now, deadline));
         return response(attempt, examSettings, exam);
     }
@@ -336,7 +443,8 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                         && exam.getResultsPublishedAt() != null);
         return new CandidateAttemptResponse(
                 attempt.getId(), attempt.getExamId(), attempt.getAttemptNumber(), attempt.getStatus(),
-                attempt.getGradingStatus(), attempt.getAnswers(), visible ? attempt.getScore() : null,
+                attempt.getGradingStatus(), attempt.getAnswers(), attempt.getCurrentQuestionVersionId(),
+                attempt.getMarkedForReview(), visible ? attempt.getScore() : null,
                 attempt.getMaximumScore(),
                 attempt.getStartedAt(), attempt.getDeadlineAt(), attempt.getSubmittedAt());
     }

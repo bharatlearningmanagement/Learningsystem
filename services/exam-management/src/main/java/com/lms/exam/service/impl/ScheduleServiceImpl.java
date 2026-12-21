@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.ScheduleService;
+import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.entity.ExamSchedule;
 import com.lms.exam.entity.ExamAuditLog;
 import com.lms.exam.domain.ExamStatus;
@@ -13,7 +14,6 @@ import com.lms.exam.repository.ExamScheduleRepository;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExaminationRepository;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,14 +30,16 @@ public class ScheduleServiceImpl implements ScheduleService {
     private final ExaminationRepository examinations;
     private final ExamAuditLogRepository auditLogs;
     private final ObjectMapper objectMapper;
+    private final ExamAccessPolicy accessPolicy;
 
     public ScheduleServiceImpl(
             ExamScheduleRepository schedules, ExaminationRepository examinations,
-            ExamAuditLogRepository auditLogs, ObjectMapper objectMapper) {
+            ExamAuditLogRepository auditLogs, ObjectMapper objectMapper, ExamAccessPolicy accessPolicy) {
         this.schedules = schedules;
         this.examinations = examinations;
         this.auditLogs = auditLogs;
         this.objectMapper = objectMapper;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -143,9 +145,7 @@ public class ScheduleServiceImpl implements ScheduleService {
     private Examination findExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
-        if (!administrator && !exam.getCreatedBy().equals(actorId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "You are not authorised to access this examination");
-        }
+        accessPolicy.requireAccess(exam, actorId, administrator);
         return exam;
     }
 

@@ -1,6 +1,7 @@
 package com.lms.exam.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -46,6 +47,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.jwt.mode", havingValue = "shared-secret", matchIfMissing = true)
     JwtDecoder jwtDecoder(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.issuer:auth-service}") String issuer,
@@ -57,6 +59,25 @@ public class SecurityConfiguration {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(new SecretKeySpec(key, "HmacSHA256"))
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+        configureValidation(decoder, issuer, audience);
+        return decoder;
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.jwt.mode", havingValue = "keycloak")
+    JwtDecoder keycloakJwtDecoder(
+            @Value("${app.jwt.keycloak.issuer}") String issuer,
+            @Value("${app.jwt.keycloak.jwk-set-uri}") String jwkSetUri,
+            @Value("${app.jwt.audience:examination-service}") String audience) {
+        if (issuer.isBlank() || jwkSetUri.isBlank() || audience.isBlank()) {
+            throw new IllegalStateException("Keycloak issuer, JWK set URI and JWT audience are required");
+        }
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        configureValidation(decoder, issuer, audience);
+        return decoder;
+    }
+
+    private void configureValidation(NimbusJwtDecoder decoder, String issuer, String audience) {
         OAuth2TokenValidator<Jwt> issuerValidator = JwtValidators.createDefaultWithIssuer(issuer);
         OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience().contains(audience)
                 ? OAuth2TokenValidatorResult.success()
@@ -64,9 +85,13 @@ public class SecurityConfiguration {
                         new OAuth2Error("invalid_token", "Required JWT audience is missing", null));
         decoder.setJwtValidator(jwt -> {
             OAuth2TokenValidatorResult issuerResult = issuerValidator.validate(jwt);
-            return issuerResult.hasErrors() ? issuerResult : audienceValidator.validate(jwt);
+            if (issuerResult.hasErrors()) return issuerResult;
+            if (jwt.getExpiresAt() == null) {
+                return OAuth2TokenValidatorResult.failure(
+                        new OAuth2Error("invalid_token", "JWT expiry is required", null));
+            }
+            return audienceValidator.validate(jwt);
         });
-        return decoder;
     }
 
     Converter<Jwt, ? extends AbstractAuthenticationToken> jwtAuthenticationConverter() {

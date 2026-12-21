@@ -4,6 +4,7 @@ import com.lms.exam.api.response.ProctorEventResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.CandidateAttemptService;
+import com.lms.exam.service.ExaminationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -24,10 +25,13 @@ import java.util.UUID;
 public class ProctorReviewController {
     private final CandidateAttemptService attempts;
     private final ActorContext actorContext;
+    private final ExaminationService examinations;
 
-    public ProctorReviewController(CandidateAttemptService attempts, ActorContext actorContext) {
+    public ProctorReviewController(CandidateAttemptService attempts, ActorContext actorContext,
+                                   ExaminationService examinations) {
         this.attempts = attempts;
         this.actorContext = actorContext;
+        this.examinations = examinations;
     }
 
     @GetMapping
@@ -38,6 +42,14 @@ public class ProctorReviewController {
             JwtAuthenticationToken authentication) {
         if (page < 0 || size < 1 || size > 100) {
             throw ApiException.badRequest("page must be >= 0 and size must be from 1 to 100");
+        }
+        boolean proctorOrAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_PROCTOR")
+                        || authority.getAuthority().equals("ROLE_ADMIN")
+                        || authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
+        if (!proctorOrAdmin) {
+            examinations.get(actorContext.organisationId(authentication), examId,
+                    actorContext.userId(authentication), false);
         }
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "occurredAt"));
         return attempts.reviewProctorEvents(actorContext.organisationId(authentication), examId, pageable);

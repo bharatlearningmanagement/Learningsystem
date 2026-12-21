@@ -100,7 +100,7 @@ public class ExaminationController {
     @Operation(summary = "Get examination details")
     public ExamResponse get(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.get(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication)));
+                actorContext.userId(authentication), isAdministrator(authentication)));
     }
 
     @PutMapping("/{examId}")
@@ -112,7 +112,8 @@ public class ExaminationController {
             @Valid @RequestBody UpdateExamRequest request,
             JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.update(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), expectedVersion, mapper.toUpdateCommand(request)));
+                actorContext.userId(authentication), isAdministrator(authentication),
+                expectedVersion, mapper.toUpdateCommand(request)));
     }
 
     @DeleteMapping("/{examId}")

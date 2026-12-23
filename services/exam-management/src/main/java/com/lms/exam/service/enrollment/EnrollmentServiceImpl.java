@@ -117,6 +117,12 @@ public class EnrollmentServiceImpl implements EnrollmentService {
                 if (!current.status().equals("SUBMITTED")) throw ApiException.conflict("Only submitted enrolments can be reviewed");
                 yield "UNDER_REVIEW";
             }
+            case "APPROVE" -> {
+                if (!List.of("SUBMITTED", "UNDER_REVIEW").contains(current.status())) {
+                    throw ApiException.conflict("Only submitted or under-review enrolments can be approved");
+                }
+                yield "APPROVED";
+            }
             case "REJECT" -> {
                 if (!List.of("SUBMITTED", "UNDER_REVIEW").contains(current.status())) {
                     throw ApiException.conflict("Only submitted enrolments can be rejected");
@@ -136,14 +142,21 @@ public class EnrollmentServiceImpl implements EnrollmentService {
             default -> throw ApiException.badRequest("Unsupported review action");
         };
         if (actorId.equals(current.studentId())) throw ApiException.conflict("Students cannot review their own enrolment");
-        if (!action.equals("REVIEW") && (remarks == null || remarks.isBlank())) {
+        if (!List.of("REVIEW", "APPROVE").contains(action) && (remarks == null || remarks.isBlank())) {
             throw ApiException.badRequest("A reason is required");
         }
         if (remarks != null && remarks.length() > 2000) throw ApiException.badRequest("Remarks are too long");
-        jdbc.update("""
-                UPDATE student_enrollments SET status = ?, rejection_reason = ?,
-                    updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ?
-                """, target, target.equals("REJECTED") ? remarks.trim() : null, enrollmentId);
+        if (target.equals("APPROVED")) {
+            jdbc.update("""
+                    UPDATE student_enrollments SET status = ?, approved_at = CURRENT_TIMESTAMP, approved_by = ?,
+                        rejection_reason = NULL, updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ?
+                    """, target, actorId, enrollmentId);
+        } else {
+            jdbc.update("""
+                    UPDATE student_enrollments SET status = ?, rejection_reason = ?,
+                        updated_at = CURRENT_TIMESTAMP, version = version + 1 WHERE id = ?
+                    """, target, target.equals("REJECTED") ? remarks.trim() : null, enrollmentId);
+        }
         Application changed = get(organisationId, enrollmentId, null);
         audit(organisationId, changed, actorId, action, current.status(), remarks);
         return changed;

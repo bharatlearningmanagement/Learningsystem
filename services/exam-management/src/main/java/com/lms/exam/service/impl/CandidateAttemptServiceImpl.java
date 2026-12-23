@@ -32,6 +32,12 @@ import com.lms.exam.service.QuestionGrader;
 import com.lms.exam.service.LateEntryPolicyValidator;
 import com.lms.exam.service.ExamResultPolicy;
 import com.lms.exam.service.CandidatePaperOrder;
+import com.lms.exam.service.proctoring.configuration.ExamEntryValidationService;
+import com.lms.exam.service.proctoring.configuration.ProctoringPolicyService;
+import com.lms.exam.service.proctoring.livemonitoring.MonitoringSessionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,6 +58,7 @@ import java.util.stream.Collectors;
 @Service
 @Transactional
 public class CandidateAttemptServiceImpl implements CandidateAttemptService {
+    private static final Logger log = LoggerFactory.getLogger(CandidateAttemptServiceImpl.class);
     private static final Set<String> PROCTOR_METADATA_FIELDS =
             Set.of("visibilityState", "tabChangeCount", "reasonCode", "deviceState");
 
@@ -66,6 +73,19 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     private final ExaminationRepository examinations;
     private final QuestionGrader grader;
     private final LateEntryPolicyValidator lateEntryValidator;
+    private MonitoringSessionService monitoringSessions;
+    private ProctoringPolicyService proctoringPolicies;
+    private ExamEntryValidationService entryValidation;
+
+    @Autowired(required = false)
+    public void setProctoringServices(
+            MonitoringSessionService monitoringSessions,
+            ProctoringPolicyService proctoringPolicies,
+            ExamEntryValidationService entryValidation) {
+        this.monitoringSessions = monitoringSessions;
+        this.proctoringPolicies = proctoringPolicies;
+        this.entryValidation = entryValidation;
+    }
 
     public CandidateAttemptServiceImpl(
             ExamAssignmentRepository assignments,
@@ -139,6 +159,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
         }
         ExamSchedule schedule = activeSchedule(examId);
         lateEntryValidator.validateNewAttempt(schedule, examSettings, now);
+        validateProctoringEntry(exam.getOrganisationId(), examId, candidateId);
         return createAttempt(assignment, exam, examSettings, schedule, now);
     }
 
@@ -273,6 +294,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
 
         Examination exam = findExam(attempt.getExamId());
         attempt.submit(submittedAt);
+        stopMonitoringBestEffort(attempt.getId(), "SUBMITTED");
         gradeAttempt(attempt, candidateId, accessToken);
         return response(attempt, getSettings(attempt.getExamId()), exam);
     }
@@ -319,6 +341,29 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
             attempt.submit(attempt.getDeadlineAt());
         } else {
             attempt.expire();
+        }
+        stopMonitoringBestEffort(attempt.getId(), "EXPIRED");
+    }
+
+    private void validateProctoringEntry(UUID organisationId, UUID examId, UUID candidateId) {
+        if (proctoringPolicies == null || entryValidation == null) return;
+        ProctoringPolicyService.ProctoringPolicy policy = proctoringPolicies.getPolicy(organisationId, examId);
+        if (!policy.hasAnyPreExamRequirement()) return;
+        ExamEntryValidationService.EntryValidationResult result =
+                entryValidation.validateEntry(organisationId, examId, candidateId);
+        if (!result.preExamReadiness().ready()) {
+            throw ApiException.conflict("Pre-exam verification is incomplete: "
+                    + String.join("; ", result.preExamReadiness().pendingOrFailedChecks()));
+        }
+    }
+
+    private void stopMonitoringBestEffort(UUID attemptId, String reason) {
+        if (monitoringSessions == null) return;
+        try {
+            monitoringSessions.stopForAttempt(attemptId, reason);
+        } catch (RuntimeException exception) {
+            // Evidence/monitoring finalisation failures must never lose a completed submission.
+            log.warn("Failed to stop monitoring session for attempt {}: {}", attemptId, exception.getMessage());
         }
     }
 

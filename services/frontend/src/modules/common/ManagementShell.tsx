@@ -4,12 +4,18 @@ import { useAuthStore } from "../../shared/authStore";
 import { logoutOnServer } from "../auth/authApi";
 import PortalNavigation from "./PortalNavigation";
 import { managementNavigation } from "./navigationItems";
+import { useActiveUniversityBranding } from "../../shared/useActiveUniversityBranding";
 
 export default function ManagementShell() {
   const role = useAuthStore((state) => state.role);
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const items = role ? managementNavigation(role) : [];
+  const activeUniversity = useActiveUniversityBranding();
+  const headerBg = activeUniversity?.branding.primaryColor ?? "primary.dark";
+  const brandTitle = activeUniversity?.branding.displayTitle || activeUniversity?.name || "Examination Management";
+  const logoUrl = activeUniversity?.branding.logoUrl;
+  const bannerUrl = activeUniversity?.branding.bannerUrl;
 
   const signOut = async () => {
     await logoutOnServer();
@@ -20,17 +26,31 @@ export default function ManagementShell() {
   return <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
     <Box component="header" sx={{
       position: "sticky", top: 0, zIndex: 1100, borderBottom: 1,
-      borderColor: "rgba(255,255,255,.12)", bgcolor: "primary.dark", color: "common.white",
+      borderColor: "rgba(255,255,255,.12)", bgcolor: headerBg, color: "common.white",
       boxShadow: "0 4px 18px rgba(23,54,83,.18)",
     }}>
       <Container maxWidth="lg" sx={{ py: 1.5, display: "flex", alignItems: "center",
         gap: { xs: 1, sm: 2 }, flexWrap: "wrap" }}>
         <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", flexGrow: 1, minWidth: 0 }}>
-          <Box sx={{ width: 34, height: 34, borderRadius: 2, display: "grid", placeItems: "center",
-            bgcolor: "secondary.main", color: "white", fontWeight: 800, fontSize: 16 }}>E</Box>
-          <Typography variant="h6" sx={{ fontSize: { xs: "1rem", sm: "1.25rem" } }}>
-            Examination Management
-          </Typography>
+          {logoUrl ? (
+            <Box component="img" src={logoUrl} alt={`${brandTitle} logo`}
+              sx={{ height: 36, maxWidth: 110, objectFit: "contain", bgcolor: "#FFF", borderRadius: 1, p: 0.35 }} />
+          ) : (
+            <Box sx={{ width: 34, height: 34, borderRadius: 2, display: "grid", placeItems: "center",
+              bgcolor: activeUniversity?.branding.secondaryColor ?? "secondary.main", color: "white", fontWeight: 800, fontSize: 16 }}>
+              {brandTitle.charAt(0).toUpperCase()}
+            </Box>
+          )}
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="h6" sx={{ fontSize: { xs: "1rem", sm: "1.2rem" }, lineHeight: 1.2 }} noWrap>
+              {brandTitle}
+            </Typography>
+            {activeUniversity?.branding.tagline && (
+              <Typography variant="caption" sx={{ color: "rgba(255,255,255,.8)", display: { xs: "none", sm: "block" } }} noWrap>
+                {activeUniversity.branding.tagline}
+              </Typography>
+            )}
+          </Box>
         </Stack>
         <Chip size="small" variant="outlined" label={role ?? "User"} sx={{
           display: { xs: "none", sm: "inline-flex" }, color: "white",
@@ -41,6 +61,10 @@ export default function ManagementShell() {
       </Container>
       <PortalNavigation items={items} label="Management navigation" />
     </Box>
+    {bannerUrl && (
+      <Box component="img" src={bannerUrl} alt={`${brandTitle} banner`}
+        sx={{ width: "100%", maxHeight: 140, objectFit: "cover", display: "block", borderBottom: 1, borderColor: "divider" }} />
+    )}
     <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
       <Outlet />
     </Box>

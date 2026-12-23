@@ -51,7 +51,7 @@ public class AuthController {
                                   @Size(min = 8) String password,
                                   @NotNull Role role) {}
 
-    public record LoginRequest(@Email @NotBlank String email,
+    public record LoginRequest(@NotBlank String email,
                                @NotBlank String password) {}
 
     public record TokenResponse(String token, String role) {}
@@ -210,7 +210,10 @@ public class AuthController {
         } else if (request.role() != Role.STUDENT
                 && request.role() != Role.EXAMINER && request.role() != Role.PROCTOR
                 && request.role() != Role.DEPARTMENT && request.role() != Role.CONSULTANT
-                && request.role() != Role.TEAMLEADER && request.role() != Role.VENDOR) {
+                && request.role() != Role.TEAMLEADER && request.role() != Role.VENDOR
+                && request.role() != Role.UNIVERSITY_ADMIN && request.role() != Role.DEPARTMENT_ADMIN
+                && request.role() != Role.FACULTY && request.role() != Role.EXAM_CONTROLLER
+                && request.role() != Role.EVALUATOR && request.role() != Role.INVIGILATOR) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
                     "Unsupported account role");
         }
@@ -240,11 +243,12 @@ public class AuthController {
     })
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest r) {
-        String email = r.email().trim().toLowerCase();
-        User u = users.findByEmailHash(crypto.blindIndex(email))
+        String identifier = r.email().trim();
+        User u = users.findByEmailHash(crypto.blindIndex(identifier.toLowerCase()))
+                .or(() -> users.findByUsernameIgnoreCase(identifier))
                 .filter(User::isActive)
                 .filter(x -> encoder.matches(r.password(), x.getPasswordHash()))
-                .orElseThrow(() -> ApiException.unauthorized("Invalid email or password"));
+                .orElseThrow(() -> ApiException.unauthorized("Invalid credentials"));
         String sid = sessions.start(u.getId());
         return new TokenResponse(jwt.generate(u, sid), u.getRole().name());
     }

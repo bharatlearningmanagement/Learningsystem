@@ -19,7 +19,10 @@ public class EvidenceUploadServiceImpl implements EvidenceUploadService {
             "pdf", "application/pdf",
             "jpg", "image/jpeg",
             "jpeg", "image/jpeg",
-            "png", "image/png");
+            "png", "image/png",
+            "webp", "image/webp",
+            "webm", "video/webm",
+            "mp4", "video/mp4");
 
     private final JdbcTemplate jdbc;
     private final EvidenceStorageService storage;

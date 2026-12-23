@@ -124,7 +124,9 @@ public class SecurityConfiguration {
         }
         for (Object role : roles) {
             if (role instanceof String name
-                    && List.of("SUPER_ADMIN", "ADMIN", "EXAMINER", "PROCTOR", "CANDIDATE", "STUDENT",
+                    && List.of("SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "DEPARTMENT_ADMIN",
+                            "FACULTY", "EXAM_CONTROLLER", "EVALUATOR", "INVIGILATOR",
+                            "EXAMINER", "PROCTOR", "CANDIDATE", "STUDENT",
                             "DEPARTMENT", "CONSULTANT", "TEAMLEADER")
                             .contains(name)) {
                 if (name.equals("STUDENT")) name = "CANDIDATE";

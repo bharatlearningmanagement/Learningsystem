@@ -48,7 +48,7 @@ public class EnrollmentAdminController {
         return service.history(actor.organisationId(authentication), id, null, page, size);
     }
 
-    @PostMapping("/{id}/{action:review|reject|suspend|revoke}")
+    @PostMapping("/{id}/{action:review|approve|reject|suspend|revoke}")
     public EnrollmentService.Application review(@PathVariable UUID id, @PathVariable String action,
             @Valid @RequestBody ReviewRequest request, JwtAuthenticationToken authentication) {
         return service.review(actor.organisationId(authentication), id, actor.userId(authentication),

@@ -1,0 +1,596 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Container,
+  FormControlLabel,
+  MenuItem,
+  Paper,
+  Stack,
+  Switch,
+  Tab,
+  Tabs,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { api, type ApiError } from "../../shared/api";
+
+type AcademicStatus = "ACTIVE" | "INACTIVE";
+type DegreeLevel =
+  | "CERTIFICATE"
+  | "DIPLOMA"
+  | "UNDERGRADUATE"
+  | "POSTGRADUATE"
+  | "INTEGRATED"
+  | "DOCTORAL"
+  | "OTHER";
+
+type University = { id: string; code: string; name: string; status: AcademicStatus };
+type Department = {
+  id: string;
+  universityId: string;
+  universityName: string;
+  code: string;
+  name: string;
+  description: string | null;
+  status: AcademicStatus;
+  version: number;
+};
+type ProgrammeType = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  isIntegrated: boolean;
+  status: AcademicStatus;
+  version: number;
+};
+type Degree = {
+  id: string;
+  code: string;
+  name: string;
+  degreeLevel: DegreeLevel;
+  description: string | null;
+  status: AcademicStatus;
+  version: number;
+};
+type Programme = {
+  id: string;
+  degreeId: string;
+  degreeName: string;
+  programmeTypeId: string;
+  programmeTypeName: string;
+  isIntegrated: boolean;
+  code: string;
+  name: string;
+  description: string | null;
+  status: AcademicStatus;
+  version: number;
+};
+type Specialisation = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  status: AcademicStatus;
+  version: number;
+};
+type Offering = {
+  id: string;
+  universityId: string;
+  universityName: string;
+  departmentId: string;
+  departmentName: string;
+  degreeId: string;
+  degreeName: string;
+  programmeId: string;
+  programmeName: string;
+  programmeTypeName: string;
+  isIntegrated: boolean;
+  specialisationId: string | null;
+  specialisationName: string | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  status: AcademicStatus;
+  version: number;
+};
+type PageRes<T> = { content: T[] };
+
+const DEGREE_LEVELS: DegreeLevel[] = [
+  "CERTIFICATE",
+  "DIPLOMA",
+  "UNDERGRADUATE",
+  "POSTGRADUATE",
+  "INTEGRATED",
+  "DOCTORAL",
+  "OTHER",
+];
+
+const sectionSx = {
+  p: { xs: 2, sm: 3 },
+  bgcolor: "background.paper",
+  border: 1,
+  borderColor: "divider",
+  borderRadius: 3,
+  boxShadow: "0 4px 18px rgba(30,41,59,.045)",
+};
+
+export default function AcademicMastersPage() {
+  const [tab, setTab] = useState<
+    "departments" | "types" | "degrees" | "programmes" | "specialisations" | "offerings"
+  >("offerings");
+
+  const [universities, setUniversities] = useState<University[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [programmeTypes, setProgrammeTypes] = useState<ProgrammeType[]>([]);
+  const [degrees, setDegrees] = useState<Degree[]>([]);
+  const [programmes, setProgrammes] = useState<Programme[]>([]);
+  const [specialisations, setSpecialisations] = useState<Specialisation[]>([]);
+  const [offerings, setOfferings] = useState<Offering[]>([]);
+
+  // Cascading dropdown state for Programme Offerings
+  const [offUniversityId, setOffUniversityId] = useState("");
+  const [offDepartmentId, setOffDepartmentId] = useState("");
+  const [offDegreeId, setOffDegreeId] = useState("");
+  const [offProgrammeId, setOffProgrammeId] = useState("");
+  const [offSpecialisationId, setOffSpecialisationId] = useState("");
+  const [offFrom, setOffFrom] = useState("");
+  const [offTo, setOffTo] = useState("");
+  const [offDepartments, setOffDepartments] = useState<Department[]>([]);
+  const [offProgrammes, setOffProgrammes] = useState<Programme[]>([]);
+
+  // Form states for master creation
+  const [deptForm, setDeptForm] = useState({ universityId: "", code: "", name: "", description: "" });
+  const [typeForm, setTypeForm] = useState({ code: "", name: "", description: "", isIntegrated: false });
+  const [degreeForm, setDegreeForm] = useState({
+    code: "", name: "", degreeLevel: "UNDERGRADUATE" as DegreeLevel, description: "",
+  });
+  const [progForm, setProgForm] = useState({ degreeId: "", programmeTypeId: "", code: "", name: "", description: "" });
+  const [specForm, setSpecForm] = useState({ code: "", name: "", description: "" });
+
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [uRes, dRes, tRes, dgRes, pRes, sRes, oRes] = await Promise.all([
+        api.get<PageRes<University>>("/v1/academic/universities", { params: { page: 0, size: 100 } }),
+        api.get<PageRes<Department>>("/v1/academic/departments", { params: { page: 0, size: 100 } }),
+        api.get<PageRes<ProgrammeType>>("/v1/academic/programme-types", { params: { page: 0, size: 100 } }),
+        api.get<PageRes<Degree>>("/v1/academic/degrees", { params: { page: 0, size: 100 } }),
+        api.get<PageRes<Programme>>("/v1/academic/programmes", { params: { page: 0, size: 100 } }),
+        api.get<PageRes<Specialisation>>("/v1/academic/specialisations", { params: { page: 0, size: 100 } }),
+        api.get<PageRes<Offering>>("/v1/academic/programme-offerings", { params: { page: 0, size: 100 } }),
+      ]);
+      setUniversities(uRes.data.content);
+      setDepartments(dRes.data.content);
+      setProgrammeTypes(tRes.data.content);
+      setDegrees(dgRes.data.content);
+      setProgrammes(pRes.data.content);
+      setSpecialisations(sRes.data.content);
+      setOfferings(oRes.data.content);
+    } catch (reason) {
+      setError((reason as ApiError).message || "Academic masters could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  // Dynamic dependent reload: University -> Departments
+  useEffect(() => {
+    setOffDepartmentId("");
+    setOffDepartments([]);
+    if (!offUniversityId) return;
+    let active = true;
+    api
+      .get<PageRes<Department>>("/v1/academic/departments", {
+        params: { universityId: offUniversityId, status: "ACTIVE", page: 0, size: 100 },
+      })
+      .then((res) => { if (active) setOffDepartments(res.data.content); })
+      .catch(() => { if (active) setOffDepartments([]); });
+    return () => { active = false; };
+  }, [offUniversityId]);
+
+  // Dynamic dependent reload: Degree -> Programmes
+  useEffect(() => {
+    setOffProgrammeId("");
+    setOffSpecialisationId("");
+    setOffProgrammes([]);
+    if (!offDegreeId) return;
+    let active = true;
+    api
+      .get<PageRes<Programme>>("/v1/academic/programmes", {
+        params: { degreeId: offDegreeId, status: "ACTIVE", page: 0, size: 100 },
+      })
+      .then((res) => { if (active) setOffProgrammes(res.data.content); })
+      .catch(() => { if (active) setOffProgrammes([]); });
+    return () => { active = false; };
+  }, [offDegreeId]);
+
+  const mutate = async (action: () => Promise<void>, okMsg: string) => {
+    setBusy(true);
+    setError("");
+    setSuccess("");
+    try {
+      await action();
+      setSuccess(okMsg);
+      await loadAll();
+    } catch (reason) {
+      setError((reason as ApiError).message || "Operation failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleStatus = (resource: string, id: string, version: number, status: AcademicStatus) => {
+    const next: AcademicStatus = status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    return mutate(
+      () => api.post(`/v1/academic/${resource}/${id}/status`, { version, status: next }).then(() => undefined),
+      `Status updated to ${next}.`
+    );
+  };
+
+  return (
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
+      <Stack spacing={3}>
+        <Box
+          sx={{
+            p: { xs: 2.5, sm: 3.5 },
+            borderRadius: 4,
+            border: "1px solid #D9E6F1",
+            background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)",
+          }}
+        >
+          <Typography
+            variant="overline"
+            sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}
+          >
+            Academic Master Data · Phase 2
+          </Typography>
+          <Typography variant="h4" component="h1">
+            Academic Masters
+          </Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+            Manage departments, programme types, degrees, programmes, reusable specialisations, and programme offerings.
+          </Typography>
+        </Box>
+
+        {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
+        {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
+
+        <Paper sx={sectionSx}>
+          <Tabs
+            value={tab}
+            onChange={(_, v) => setTab(v)}
+            variant="scrollable"
+            scrollButtons="auto"
+            sx={{ mb: 2.5 }}
+          >
+            <Tab value="offerings" label="Programme Offerings" />
+            <Tab value="departments" label="Departments" />
+            <Tab value="types" label="Programme Types" />
+            <Tab value="degrees" label="Degrees" />
+            <Tab value="programmes" label="Programmes" />
+            <Tab value="specialisations" label="Specialisations" />
+          </Tabs>
+
+          {loading ? (
+            <CircularProgress size={28} aria-label="Loading academic masters" />
+          ) : tab === "departments" ? (
+            <Stack spacing={2.5}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                <TextField select fullWidth label="University" value={deptForm.universityId}
+                  onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}>
+                  {universities.filter((u) => u.status === "ACTIVE").map((u) => (
+                    <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
+                  ))}
+                </TextField>
+                <TextField label="Code" value={deptForm.code} sx={{ minWidth: 160 }}
+                  onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
+                <TextField fullWidth label="Department name" value={deptForm.name}
+                  onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} />
+                <Button variant="contained" disabled={busy || !deptForm.universityId || !deptForm.code.trim() || !deptForm.name.trim()}
+                  onClick={() => void mutate(async () => {
+                    await api.post("/v1/academic/departments", {
+                      universityId: deptForm.universityId, code: deptForm.code.trim(),
+                      name: deptForm.name.trim(), description: deptForm.description.trim() || null,
+                    });
+                    setDeptForm({ universityId: deptForm.universityId, code: "", name: "", description: "" });
+                  }, "Department created.")}>
+                  Add
+                </Button>
+              </Stack>
+              {departments.map((d) => (
+                <Box key={d.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <Box>
+                      <Typography sx={{ fontWeight: 700 }}>{d.name} ({d.code})</Typography>
+                      <Typography variant="body2" color="text.secondary">{d.universityName}</Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Chip size="small" color={d.status === "ACTIVE" ? "success" : "default"} label={d.status} />
+                      <Button size="small" disabled={busy} onClick={() => void toggleStatus("departments", d.id, d.version, d.status)}>
+                        {d.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          ) : tab === "types" ? (
+            <Stack spacing={2.5}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+                <TextField label="Code" placeholder="INTEGRATED" value={typeForm.code}
+                  onChange={(e) => setTypeForm({ ...typeForm, code: e.target.value })} />
+                <TextField fullWidth label="Programme type name" placeholder="Integrated Dual Degree" value={typeForm.name}
+                  onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })} />
+                <FormControlLabel
+                  control={<Switch checked={typeForm.isIntegrated}
+                    onChange={(e) => setTypeForm({ ...typeForm, isIntegrated: e.target.checked })} />}
+                  label="Integrated"
+                />
+                <Button variant="contained" disabled={busy || !typeForm.code.trim() || !typeForm.name.trim()}
+                  onClick={() => void mutate(async () => {
+                    await api.post("/v1/academic/programme-types", {
+                      code: typeForm.code.trim(), name: typeForm.name.trim(),
+                      description: typeForm.description.trim() || null, isIntegrated: typeForm.isIntegrated,
+                    });
+                    setTypeForm({ code: "", name: "", description: "", isIntegrated: false });
+                  }, "Programme type created.")}>
+                  Add
+                </Button>
+              </Stack>
+              {programmeTypes.map((pt) => (
+                <Box key={pt.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                      <Typography sx={{ fontWeight: 700 }}>{pt.name} ({pt.code})</Typography>
+                      {pt.isIntegrated && <Chip size="small" color="info" label="Integrated" />}
+                    </Stack>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Chip size="small" color={pt.status === "ACTIVE" ? "success" : "default"} label={pt.status} />
+                      <Button size="small" disabled={busy} onClick={() => void toggleStatus("programme-types", pt.id, pt.version, pt.status)}>
+                        {pt.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          ) : tab === "degrees" ? (
+            <Stack spacing={2.5}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                <TextField label="Code" placeholder="BSC" value={degreeForm.code}
+                  onChange={(e) => setDegreeForm({ ...degreeForm, code: e.target.value })} />
+                <TextField fullWidth label="Degree name" placeholder="Bachelor of Science" value={degreeForm.name}
+                  onChange={(e) => setDegreeForm({ ...degreeForm, name: e.target.value })} />
+                <TextField select label="Level" value={degreeForm.degreeLevel} sx={{ minWidth: 190 }}
+                  onChange={(e) => setDegreeForm({ ...degreeForm, degreeLevel: e.target.value as DegreeLevel })}>
+                  {DEGREE_LEVELS.map((lvl) => <MenuItem key={lvl} value={lvl}>{lvl}</MenuItem>)}
+                </TextField>
+                <Button variant="contained" disabled={busy || !degreeForm.code.trim() || !degreeForm.name.trim()}
+                  onClick={() => void mutate(async () => {
+                    await api.post("/v1/academic/degrees", {
+                      code: degreeForm.code.trim(), name: degreeForm.name.trim(),
+                      degreeLevel: degreeForm.degreeLevel, description: degreeForm.description.trim() || null,
+                    });
+                    setDegreeForm({ code: "", name: "", degreeLevel: "UNDERGRADUATE", description: "" });
+                  }, "Degree created.")}>
+                  Add
+                </Button>
+              </Stack>
+              {degrees.map((dg) => (
+                <Box key={dg.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <Box>
+                      <Typography sx={{ fontWeight: 700 }}>{dg.name} ({dg.code})</Typography>
+                      <Typography variant="body2" color="text.secondary">{dg.degreeLevel}</Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Chip size="small" color={dg.status === "ACTIVE" ? "success" : "default"} label={dg.status} />
+                      <Button size="small" disabled={busy} onClick={() => void toggleStatus("degrees", dg.id, dg.version, dg.status)}>
+                        {dg.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          ) : tab === "programmes" ? (
+            <Stack spacing={2.5}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                <TextField select fullWidth label="Degree" value={progForm.degreeId}
+                  onChange={(e) => setProgForm({ ...progForm, degreeId: e.target.value })}>
+                  {degrees.filter((d) => d.status === "ACTIVE").map((d) => (
+                    <MenuItem key={d.id} value={d.id}>{d.name} ({d.code})</MenuItem>
+                  ))}
+                </TextField>
+                <TextField select fullWidth label="Programme type" value={progForm.programmeTypeId}
+                  onChange={(e) => setProgForm({ ...progForm, programmeTypeId: e.target.value })}>
+                  {programmeTypes.filter((t) => t.status === "ACTIVE").map((t) => (
+                    <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                <TextField label="Code" placeholder="BSC-MATH" value={progForm.code}
+                  onChange={(e) => setProgForm({ ...progForm, code: e.target.value })} />
+                <TextField fullWidth label="Programme name" value={progForm.name}
+                  onChange={(e) => setProgForm({ ...progForm, name: e.target.value })} />
+                <Button variant="contained"
+                  disabled={busy || !progForm.degreeId || !progForm.programmeTypeId || !progForm.code.trim() || !progForm.name.trim()}
+                  onClick={() => void mutate(async () => {
+                    await api.post("/v1/academic/programmes", {
+                      degreeId: progForm.degreeId, programmeTypeId: progForm.programmeTypeId,
+                      code: progForm.code.trim(), name: progForm.name.trim(),
+                      description: progForm.description.trim() || null,
+                    });
+                    setProgForm({ ...progForm, code: "", name: "", description: "" });
+                  }, "Programme created.")}>
+                  Add
+                </Button>
+              </Stack>
+              {programmes.map((p) => (
+                <Box key={p.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <Box>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                        <Typography sx={{ fontWeight: 700 }}>{p.name} ({p.code})</Typography>
+                        {p.isIntegrated && <Chip size="small" color="info" label="Integrated" />}
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        {p.degreeName} · {p.programmeTypeName}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Chip size="small" color={p.status === "ACTIVE" ? "success" : "default"} label={p.status} />
+                      <Button size="small" disabled={busy} onClick={() => void toggleStatus("programmes", p.id, p.version, p.status)}>
+                        {p.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          ) : tab === "specialisations" ? (
+            <Stack spacing={2.5}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                <TextField label="Code" placeholder="MATH" value={specForm.code}
+                  onChange={(e) => setSpecForm({ ...specForm, code: e.target.value })} />
+                <TextField fullWidth label="Specialisation name" placeholder="Mathematics" value={specForm.name}
+                  onChange={(e) => setSpecForm({ ...specForm, name: e.target.value })} />
+                <Button variant="contained" disabled={busy || !specForm.code.trim() || !specForm.name.trim()}
+                  onClick={() => void mutate(async () => {
+                    await api.post("/v1/academic/specialisations", {
+                      code: specForm.code.trim(), name: specForm.name.trim(),
+                      description: specForm.description.trim() || null,
+                    });
+                    setSpecForm({ code: "", name: "", description: "" });
+                  }, "Specialisation created.")}>
+                  Add
+                </Button>
+              </Stack>
+              {specialisations.map((s) => (
+                <Box key={s.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <Typography sx={{ fontWeight: 700 }}>{s.name} ({s.code})</Typography>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Chip size="small" color={s.status === "ACTIVE" ? "success" : "default"} label={s.status} />
+                      <Button size="small" disabled={busy} onClick={() => void toggleStatus("specialisations", s.id, s.version, s.status)}>
+                        {s.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          ) : (
+            <Stack spacing={2.5}>
+              <Alert severity="info">
+                Dynamic cascade: University → Department → Degree → Programme → Specialisation. Changing a parent resets dependent selections.
+              </Alert>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                <TextField select fullWidth label="University" value={offUniversityId}
+                  onChange={(e) => setOffUniversityId(e.target.value)}>
+                  {universities.filter((u) => u.status === "ACTIVE").map((u) => (
+                    <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
+                  ))}
+                </TextField>
+                <TextField select fullWidth label="Department" value={offDepartmentId} disabled={!offUniversityId}
+                  onChange={(e) => setOffDepartmentId(e.target.value)}>
+                  {offDepartments.map((d) => (
+                    <MenuItem key={d.id} value={d.id}>{d.name} ({d.code})</MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                <TextField select fullWidth label="Degree" value={offDegreeId}
+                  onChange={(e) => setOffDegreeId(e.target.value)}>
+                  {degrees.filter((d) => d.status === "ACTIVE").map((d) => (
+                    <MenuItem key={d.id} value={d.id}>{d.name} ({d.code})</MenuItem>
+                  ))}
+                </TextField>
+                <TextField select fullWidth label="Programme" value={offProgrammeId} disabled={!offDegreeId}
+                  onChange={(e) => setOffProgrammeId(e.target.value)}>
+                  {offProgrammes.map((p) => (
+                    <MenuItem key={p.id} value={p.id}>{p.name} ({p.code})</MenuItem>
+                  ))}
+                </TextField>
+                <TextField select fullWidth label="Specialisation (optional)" value={offSpecialisationId}
+                  disabled={!offProgrammeId} onChange={(e) => setOffSpecialisationId(e.target.value)}>
+                  <MenuItem value="">General (no specialisation)</MenuItem>
+                  {specialisations.filter((s) => s.status === "ACTIVE").map((s) => (
+                    <MenuItem key={s.id} value={s.id}>{s.name} ({s.code})</MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+                <TextField type="date" label="Effective from" slotProps={{ inputLabel: { shrink: true } }}
+                  value={offFrom} onChange={(e) => setOffFrom(e.target.value)} />
+                <TextField type="date" label="Effective to" slotProps={{ inputLabel: { shrink: true } }}
+                  value={offTo} onChange={(e) => setOffTo(e.target.value)} />
+                <Button variant="contained"
+                  disabled={busy || !offUniversityId || !offDepartmentId || !offProgrammeId}
+                  onClick={() => void mutate(async () => {
+                    await api.post("/v1/academic/programme-offerings", {
+                      universityId: offUniversityId,
+                      departmentId: offDepartmentId,
+                      programmeId: offProgrammeId,
+                      specialisationId: offSpecialisationId || null,
+                      effectiveFrom: offFrom || null,
+                      effectiveTo: offTo || null,
+                    });
+                    setOffSpecialisationId("");
+                    setOffFrom("");
+                    setOffTo("");
+                  }, "Programme offering created.")}>
+                  Create offering
+                </Button>
+              </Stack>
+
+              {offerings.length === 0 ? (
+                <Typography color="text.secondary">No programme offerings created yet.</Typography>
+              ) : (
+                offerings.map((o) => (
+                  <Box key={o.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
+                      sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+                      <Box>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                          <Typography sx={{ fontWeight: 700 }}>
+                            {o.programmeName}{o.specialisationName ? ` — ${o.specialisationName}` : ""}
+                          </Typography>
+                          {o.isIntegrated && <Chip size="small" color="info" label="Integrated" />}
+                        </Stack>
+                        <Typography variant="body2" color="text.secondary">
+                          {o.universityName} → {o.departmentName} → {o.degreeName} · {o.programmeTypeName}
+                        </Typography>
+                      </Box>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                        <Chip size="small" color={o.status === "ACTIVE" ? "success" : "default"} label={o.status} />
+                        <Button size="small" disabled={busy}
+                          onClick={() => void toggleStatus("programme-offerings", o.id, o.version, o.status)}>
+                          {o.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  </Box>
+                ))
+              )}
+            </Stack>
+          )}
+        </Paper>
+      </Stack>
+    </Container>
+  );
+}

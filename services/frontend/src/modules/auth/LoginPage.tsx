@@ -8,13 +8,14 @@ import {
   FormControlLabel, Paper, TextField, Typography,
 } from "@mui/material";
 import { login } from "./authApi";
+import { api } from "../../shared/api";
 import { useAuthStore, useIsAuthenticated } from "../../shared/authStore";
 import { ROLE_HOME } from "../../shared/roles";
 import { messageFor } from "../../shared/errorMessages";
 import type { ApiError } from "../../shared/api";
 
 const schema = z.object({
-  email: z.string().trim().min(1, "Email is required").email("Enter a valid email address"),
+  email: z.string().trim().min(1, "Username or email is required"),
   // Login only requires a value. The password policy is not revealed here.
   password: z.string().min(1, "Password is required"),
 });
@@ -24,6 +25,12 @@ export default function LoginPage() {
   const [params] = useSearchParams();
   const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "forgot" | "reset">("login");
+  const [forgotId, setForgotId] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [modeBusy, setModeBusy] = useState(false);
+  const [modeMsg, setModeMsg] = useState<string | null>(null);
 
   const authed = useIsAuthenticated();
   const role = useAuthStore((s) => s.role);
@@ -96,29 +103,95 @@ export default function LoginPage() {
 
           {reasonText && <Alert severity="info" sx={{ mb: 2 }}>{reasonText}</Alert>}
           {formError && <Alert severity="error" role="alert" sx={{ mb: 2 }}>{formError}</Alert>}
+          {modeMsg && <Alert severity="success" sx={{ mb: 2 }}>{modeMsg}</Alert>}
 
-          <Box component="form" noValidate onSubmit={handleSubmit(onSubmit)}>
-            <TextField
-              {...field("email")}
-              label="Email" type="email" autoComplete="username" autoFocus
-              fullWidth margin="normal"
-              error={!!errors.email} helperText={errors.email?.message}
-            />
-            <TextField
-              {...field("password")}
-              label="Password" type={showPassword ? "text" : "password"}
-              autoComplete="current-password" fullWidth margin="normal"
-              error={!!errors.password} helperText={errors.password?.message}
-            />
-            <FormControlLabel
-              control={<Checkbox checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />}
-              label="Show password"
-            />
-            <Button type="submit" variant="contained" size="large" fullWidth
-                    disabled={isSubmitting} sx={{ mt: 2 }}>
-              {isSubmitting ? <CircularProgress size={24} /> : "Sign in"}
-            </Button>
-          </Box>
+          {authMode === "login" ? (
+            <Box component="form" noValidate onSubmit={handleSubmit(onSubmit)}>
+              <TextField
+                {...field("email")}
+                label="Username or email" type="text" autoComplete="username" autoFocus
+                fullWidth margin="normal"
+                error={!!errors.email} helperText={errors.email?.message}
+              />
+              <TextField
+                {...field("password")}
+                label="Password" type={showPassword ? "text" : "password"}
+                autoComplete="current-password" fullWidth margin="normal"
+                error={!!errors.password} helperText={errors.password?.message}
+              />
+              <FormControlLabel
+                control={<Checkbox checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />}
+                label="Show password"
+              />
+              <Button type="submit" variant="contained" size="large" fullWidth
+                      disabled={isSubmitting} sx={{ mt: 2 }}>
+                {isSubmitting ? <CircularProgress size={24} /> : "Sign in"}
+              </Button>
+              <Box sx={{ mt: 2, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
+                <Button size="small" onClick={() => { setAuthMode("forgot"); setFormError(null); setModeMsg(null); }}>
+                  Forgot password?
+                </Button>
+                <Button size="small" onClick={() => { setAuthMode("reset"); setFormError(null); setModeMsg(null); }}>
+                  Have a reset token?
+                </Button>
+              </Box>
+            </Box>
+          ) : authMode === "forgot" ? (
+            <Box>
+              <TextField
+                label="Username or email" fullWidth margin="normal" value={forgotId}
+                onChange={(e) => setForgotId(e.target.value)}
+              />
+              <Button
+                variant="contained" fullWidth disabled={modeBusy || !forgotId.trim()} sx={{ mt: 2 }}
+                onClick={async () => {
+                  setModeBusy(true); setFormError(null); setModeMsg(null);
+                  try {
+                    const { data } = await api.post<{ message: string }>("/auth/forgot-password", { identifier: forgotId.trim() });
+                    setModeMsg(data.message);
+                  } catch (e) {
+                    setFormError((e as ApiError).message || "Could not request password reset.");
+                  } finally { setModeBusy(false); }
+                }}
+              >
+                {modeBusy ? <CircularProgress size={22} /> : "Request reset link"}
+              </Button>
+              <Button size="small" sx={{ mt: 1.5 }} onClick={() => { setAuthMode("login"); setFormError(null); setModeMsg(null); }}>
+                Back to sign in
+              </Button>
+            </Box>
+          ) : (
+            <Box>
+              <TextField
+                label="Reset token" fullWidth margin="normal" value={resetToken}
+                onChange={(e) => setResetToken(e.target.value)}
+              />
+              <TextField
+                label="New password (min 8 characters)" type="password" fullWidth margin="normal" value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+              <Button
+                variant="contained" fullWidth disabled={modeBusy || !resetToken.trim() || newPassword.length < 8} sx={{ mt: 2 }}
+                onClick={async () => {
+                  setModeBusy(true); setFormError(null); setModeMsg(null);
+                  try {
+                    const { data } = await api.post<{ message: string }>("/auth/reset-password", {
+                      token: resetToken.trim(), newPassword,
+                    });
+                    setModeMsg(data.message);
+                    setResetToken(""); setNewPassword("");
+                  } catch (e) {
+                    setFormError((e as ApiError).message || "Could not reset password.");
+                  } finally { setModeBusy(false); }
+                }}
+              >
+                {modeBusy ? <CircularProgress size={22} /> : "Reset password"}
+              </Button>
+              <Button size="small" sx={{ mt: 1.5 }} onClick={() => { setAuthMode("login"); setFormError(null); setModeMsg(null); }}>
+                Back to sign in
+              </Button>
+            </Box>
+          )}
         </Paper>
       </Container>
     </Box>

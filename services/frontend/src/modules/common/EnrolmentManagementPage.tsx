@@ -109,16 +109,18 @@ export default function EnrolmentManagementPage() {
     } catch (reason) { setError((reason as ApiError).message || "Course could not be created."); }
     finally { setBusy(false); }
   };
-  const review = async (item: Application, action: "review" | "reject") => {
+  const review = async (item: Application, action: "review" | "approve" | "reject") => {
     if (action === "reject" && !remarks.trim()) { setError("Enter a reason before rejecting an application."); return; }
     if (action === "reject" && !window.confirm(`Reject ${item.enrollmentNumber}?`)) return;
+    if (action === "approve" && !window.confirm(`Approve ${item.enrollmentNumber}?`)) return;
     setBusy(true); setError(""); setSuccess("");
     try {
       await api.post(`/v1/admin/enrollments/${item.id}/${action}`, {
         version: item.version, remarks: remarks.trim() || null,
       });
       setSelected(null); setHistory([]); setRemarks("");
-      setSuccess(action === "review" ? "Application moved to review." : "Application rejected.");
+      setSuccess(action === "review" ? "Application moved to review."
+        : action === "approve" ? "Application approved." : "Application rejected.");
       await load();
     } catch (reason) { setError((reason as ApiError).message || "Application could not be updated."); }
     finally { setBusy(false); }
@@ -194,6 +196,7 @@ export default function EnrolmentManagementPage() {
             slotProps={{ htmlInput: { maxLength: 2000 } }} onChange={(e) => setRemarks(e.target.value)} />
           <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
             {selected.status === "SUBMITTED" && <Button disabled={busy} variant="contained" onClick={() => void review(selected, "review")}>Start review</Button>}
+            {(selected.status === "SUBMITTED" || selected.status === "UNDER_REVIEW") && <Button disabled={busy} color="success" variant="contained" onClick={() => void review(selected, "approve")}>Approve</Button>}
             <Button disabled={busy} color="error" onClick={() => void review(selected, "reject")}>Reject</Button>
             <Button disabled={busy} onClick={() => { setSelected(null); setHistory([]); }}>Close</Button>
           </Stack>

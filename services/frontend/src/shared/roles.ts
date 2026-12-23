@@ -8,6 +8,12 @@ export const ROLES = [
   "SUPER_ADMIN",
   "EXAMINER",
   "PROCTOR",
+  "UNIVERSITY_ADMIN",
+  "DEPARTMENT_ADMIN",
+  "FACULTY",
+  "EXAM_CONTROLLER",
+  "EVALUATOR",
+  "INVIGILATOR",
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -25,4 +31,10 @@ export const ROLE_HOME: Record<Role, string> = {
   SUPER_ADMIN: "/admin",
   EXAMINER: "/admin",
   PROCTOR: "/admin",
+  UNIVERSITY_ADMIN: "/admin",
+  DEPARTMENT_ADMIN: "/department",
+  FACULTY: "/department",
+  EXAM_CONTROLLER: "/admin",
+  EVALUATOR: "/admin",
+  INVIGILATOR: "/admin",
 };

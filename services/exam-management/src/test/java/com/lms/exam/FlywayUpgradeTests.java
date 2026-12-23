@@ -50,7 +50,7 @@ class FlywayUpgradeTests {
                 .schemas("exam_management", "public")
                 .defaultSchema("exam_management")
                 .load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(17);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(27);
         latest.validate();
 
         try (var connection = DriverManager.getConnection(
@@ -75,7 +75,7 @@ class FlywayUpgradeTests {
                 .filteredOn(migration -> migration.getVersion() != null)
                 .extracting(migration -> migration.getChecksum())
                 .startsWith(-236136126, 1902813918, -1673705080, -1024245270)
-                .hasSize(18);
+                .hasSize(28);
         assertThat(latest.info().applied())
                 .filteredOn(migration -> migration.getVersion() != null
                         && migration.getVersion().getVersion().equals("7"))
@@ -136,7 +136,7 @@ class FlywayUpgradeTests {
 
         Flyway latest = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema, "public").defaultSchema(schema).load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(14);
         latest.validate();
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement()) {
@@ -227,7 +227,7 @@ class FlywayUpgradeTests {
         Flyway latest = Flyway.configure().dataSource(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema, "public").defaultSchema(schema).load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(20);
         latest.validate();
         try (var connection = DriverManager.getConnection(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -275,7 +275,7 @@ class FlywayUpgradeTests {
         }
         Flyway latest = Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
                 .schemas(schema, "public").defaultSchema(schema).load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(8);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(18);
         latest.validate();
         try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
              var statement = connection.createStatement();

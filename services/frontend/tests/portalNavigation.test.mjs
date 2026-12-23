@@ -6,7 +6,7 @@ test("administrators retain all navigation links and highlight the current page"
   for (const role of ["ADMIN", "SUPER_ADMIN"]) {
     const items = managementNavigation(role);
     assert.deepEqual(items.map((item) => item.path),
-      ["/admin", "/admin/question-bank", "/admin/departments", "/admin/enrolments"]);
+      ["/admin", "/admin/question-bank", "/admin/departments", "/admin/universities", "/admin/academic-masters", "/admin/academic-structure", "/admin/subjects", "/admin/student-enrolments", "/admin/assessment-schemes", "/admin/descriptive-questions", "/admin/approvals", "/admin/enrolments", "/admin/profile"]);
     for (const item of items) {
       assert.equal(selectedNavigationPath(items, item.path), item.path);
       assert.equal(selectedNavigationPath(items, `${item.path}/`), item.path);
@@ -17,7 +17,7 @@ test("administrators retain all navigation links and highlight the current page"
 test("department navigation remains available and does not expose admin sections", () => {
   const items = managementNavigation("DEPARTMENT");
   assert.deepEqual(items.map((item) => item.path),
-    ["/department", "/department/question-bank", "/department/departments"]);
+    ["/department", "/department/question-bank", "/department/departments", "/department/approvals", "/department/profile"]);
   for (const item of items) assert.equal(selectedNavigationPath(items, item.path), item.path);
   assert.equal(selectedNavigationPath(items, "/department/question-bank/version"), "/department/question-bank");
   assert.equal(selectedNavigationPath(items, "/department/question-bank-other"), false);

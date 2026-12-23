@@ -4,19 +4,36 @@ export type PortalNavigationItem = { label: string; path: string; exact?: boolea
 
 export function managementNavigation(role: Role): PortalNavigationItem[] {
   if (role === "STUDENT" || role === "VENDOR") return [];
-  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
-  const base = role === "DEPARTMENT" ? "/department"
+  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN"
+    || role === "UNIVERSITY_ADMIN" || role === "EXAM_CONTROLLER";
+  const isDept = role === "DEPARTMENT" || role === "DEPARTMENT_ADMIN" || role === "FACULTY";
+  const base = isDept ? "/department"
     : role === "CONSULTANT" ? "/consultant"
       : role === "TEAMLEADER" ? "/teamleader" : "/admin";
   const items: PortalNavigationItem[] = [
-    { label: role === "DEPARTMENT" || role === "CONSULTANT" || role === "TEAMLEADER"
+    { label: isDept || role === "CONSULTANT" || role === "TEAMLEADER"
       ? "Examination assignments" : "Examinations", path: base, exact: true },
   ];
-  if (isAdmin || role === "DEPARTMENT") {
+  if (isAdmin || isDept) {
     items.push({ label: "Question Bank", path: `${base}/question-bank` });
     items.push({ label: isAdmin ? "Departments" : "My departments", path: `${base}/departments` });
   }
-  if (isAdmin) items.push({ label: "Enrolments", path: "/admin/enrolments" });
+  if (isAdmin) {
+    items.push({ label: "Universities", path: "/admin/universities" });
+    items.push({ label: "Academic Masters", path: "/admin/academic-masters" });
+    items.push({ label: "Academic Structure", path: "/admin/academic-structure" });
+    items.push({ label: "Subjects", path: "/admin/subjects" });
+    items.push({ label: "Student Enrolments", path: "/admin/student-enrolments" });
+    items.push({ label: "Marks & Timeframes", path: "/admin/assessment-schemes" });
+    items.push({ label: "Descriptive Qs", path: "/admin/descriptive-questions" });
+    items.push({ label: "Approvals", path: "/admin/approvals" });
+    items.push({ label: "Enrolments", path: "/admin/enrolments" });
+    items.push({ label: "Profile", path: "/admin/profile" });
+  }
+  if (isDept) {
+    items.push({ label: "Approvals", path: "/department/approvals" });
+    items.push({ label: "Profile", path: "/department/profile" });
+  }
   return items;
 }
 

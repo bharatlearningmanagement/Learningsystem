@@ -29,6 +29,12 @@ public class User {
     @Column(name = "email_hash", nullable = false, unique = true, length = 64)
     private String emailHash;
 
+    @Column(name = "username", unique = true, length = 100)
+    private String username;
+
+    @Column(name = "phone", length = 50)
+    private String phone;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role;

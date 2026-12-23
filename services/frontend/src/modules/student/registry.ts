@@ -3,6 +3,8 @@ import { createElement, lazy, type ComponentType, type LazyExoticComponent } fro
 const HomeTab = () => createElement("div", null, "Home");
 const EnrolmentTab = lazy(() => import("./features/EnrolmentTab"));
 const ExaminationManagementTab = lazy(() => import("./features/ExaminationManagementTab"));
+const StudentSubjectsTab = lazy(() => import("./features/StudentSubjectsTab"));
+const ProfileTab = lazy(() => import("../common/ProfilePage"));
 
 export type StudentTab = {
   id: string;
@@ -18,9 +20,13 @@ export const STUDENT_TABS: StudentTab[] = [
     component: lazy(() => Promise.resolve({ default: HomeTab })) },
   { id: "enrolment", label: "Enrolment", path: "enrolment", order: 20, enabled: true,
     component: EnrolmentTab },
+  { id: "subjects", label: "My Subjects", path: "subjects", order: 25, enabled: true,
+    component: StudentSubjectsTab },
   { id: "examination-management", label: "Examination management",
     path: "examination-management", order: 30, enabled: true,
     component: ExaminationManagementTab },
+  { id: "profile", label: "My Profile", path: "profile", order: 40, enabled: true,
+    component: ProfileTab },
 
   // Future tabs: fees, admit card, results, profile and notifications.
 ];

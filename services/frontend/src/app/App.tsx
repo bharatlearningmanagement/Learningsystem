@@ -10,6 +10,15 @@ import ExamManagementDashboard from "../modules/common/ExamManagementDashboard";
 import QuestionBankPage from "../modules/common/QuestionBankPage";
 import DepartmentsPage from "../modules/common/DepartmentsPage";
 import EnrolmentManagementPage from "../modules/common/EnrolmentManagementPage";
+import UniversityMasterPage from "../modules/common/UniversityMasterPage";
+import AcademicMastersPage from "../modules/common/AcademicMastersPage";
+import AcademicStructurePage from "../modules/common/AcademicStructurePage";
+import SubjectsPage from "../modules/common/SubjectsPage";
+import StudentEnrolmentsPage from "../modules/common/StudentEnrolmentsPage";
+import AssessmentSchemesPage from "../modules/common/AssessmentSchemesPage";
+import DescriptiveQuestionsPage from "../modules/common/DescriptiveQuestionsPage";
+import ApprovalWorkflowsPage from "../modules/common/ApprovalWorkflowsPage";
+import ProfilePage from "../modules/common/ProfilePage";
 import ManagementShell from "../modules/common/ManagementShell";
 
 export default function App() {
@@ -22,10 +31,12 @@ export default function App() {
       <Route element={<ProtectedRoute allow={["STUDENT"]} />}>
         <Route path="/student/*" element={<StudentShell />} />
       </Route>
-      <Route element={<ProtectedRoute allow={["DEPARTMENT"]} />}>
+      <Route element={<ProtectedRoute allow={["DEPARTMENT", "DEPARTMENT_ADMIN", "FACULTY"]} />}>
        <Route element={<ManagementShell />}>
          <Route path="/department/question-bank" element={<QuestionBankPage />} />
          <Route path="/department/departments" element={<DepartmentsPage />} />
+         <Route path="/department/approvals" element={<ApprovalWorkflowsPage />} />
+         <Route path="/department/profile" element={<ProfilePage />} />
          <Route path="/department/*" element={<ExamAssignmentDashboard />} />
        </Route>
       </Route>
@@ -39,16 +50,25 @@ export default function App() {
          <Route path="/teamleader/*" element={<ExamAssignmentDashboard />} />
        </Route>
       </Route>
-      <Route element={<ProtectedRoute allow={["SUPER_ADMIN", "ADMIN", "EXAMINER", "PROCTOR"]} />}>
+      <Route element={<ProtectedRoute allow={["SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER", "EVALUATOR", "INVIGILATOR", "EXAMINER", "PROCTOR"]} />}>
         <Route element={<ManagementShell />}>
           <Route path="/admin/*" element={<ExamManagementDashboard />} />
         </Route>
       </Route>
-      <Route element={<ProtectedRoute allow={["SUPER_ADMIN", "ADMIN"]} />}>
+      <Route element={<ProtectedRoute allow={["SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER"]} />}>
         <Route element={<ManagementShell />}>
           <Route path="/admin/question-bank" element={<QuestionBankPage />} />
           <Route path="/admin/departments" element={<DepartmentsPage />} />
+          <Route path="/admin/universities" element={<UniversityMasterPage />} />
+          <Route path="/admin/academic-masters" element={<AcademicMastersPage />} />
+          <Route path="/admin/academic-structure" element={<AcademicStructurePage />} />
+          <Route path="/admin/subjects" element={<SubjectsPage />} />
+          <Route path="/admin/student-enrolments" element={<StudentEnrolmentsPage />} />
+          <Route path="/admin/assessment-schemes" element={<AssessmentSchemesPage />} />
+          <Route path="/admin/descriptive-questions" element={<DescriptiveQuestionsPage />} />
+          <Route path="/admin/approvals" element={<ApprovalWorkflowsPage />} />
           <Route path="/admin/enrolments" element={<EnrolmentManagementPage />} />
+          <Route path="/admin/profile" element={<ProfilePage />} />
         </Route>
       </Route>
 

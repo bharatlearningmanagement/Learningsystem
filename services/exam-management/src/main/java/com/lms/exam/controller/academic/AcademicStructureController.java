@@ -15,6 +15,8 @@ import com.lms.exam.bean.response.academic.AcademicStructureResponses.SessionRes
 import com.lms.exam.bean.response.academic.AcademicStructureResponses.StructureResponse;
 import com.lms.exam.domain.academic.AcademicStatus;
 import com.lms.exam.service.academic.AcademicStructureService;
+import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
+import com.lms.exam.tenantmanagement.context.TenantContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -35,14 +37,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE')")
 public class AcademicStructureController {
     private final AcademicStructureService service;
     private final ActorContext actor;
+    private final TenantAccessValidator tenantAccess;
 
-    public AcademicStructureController(AcademicStructureService service, ActorContext actor) {
+    public AcademicStructureController(
+            AcademicStructureService service,
+            ActorContext actor,
+            TenantAccessValidator tenantAccess) {
         this.service = service;
         this.actor = actor;
+        this.tenantAccess = tenantAccess;
     }
 
     @GetMapping("/structures")
@@ -61,7 +68,7 @@ public class AcademicStructureController {
     }
 
     @PostMapping("/structures")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<StructureResponse> createStructure(
             @Valid @RequestBody CreateStructureRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -69,7 +76,7 @@ public class AcademicStructureController {
     }
 
     @PostMapping("/structures/{structureId}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public StructureResponse setStructureStatus(
             @PathVariable UUID structureId, @Valid @RequestBody UpdateStructureStatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -83,7 +90,7 @@ public class AcademicStructureController {
     }
 
     @PostMapping("/structures/{structureId}/phases")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<PhaseResponse> addPhase(
             @PathVariable UUID structureId, @Valid @RequestBody CreatePhaseRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -92,7 +99,7 @@ public class AcademicStructureController {
     }
 
     @PostMapping("/structures/{structureId}/generate-terms")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public List<AcademicYearResponse> generateTerms(
             @PathVariable UUID structureId, JwtAuthenticationToken auth, HttpServletRequest http) {
         return service.generateTerms(actor.organisationId(auth), structureId, actor.userId(auth), corrId(http));
@@ -119,19 +126,24 @@ public class AcademicStructureController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {
-        return service.listSessions(actor.organisationId(auth), universityId, status, page, size);
+        UUID effectiveUni = universityId != null ? universityId : TenantContextHolder.currentUniversityId();
+        if (effectiveUni != null) {
+            tenantAccess.requireUniversityMatch(effectiveUni);
+        }
+        return service.listSessions(actor.organisationId(auth), effectiveUni, status, page, size);
     }
 
     @PostMapping("/sessions")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<SessionResponse> createSession(
             @Valid @RequestBody CreateSessionRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
+        tenantAccess.requireUniversityMatch(req.universityId());
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 service.createSession(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
     }
 
     @PostMapping("/sessions/generate")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<List<SessionResponse>> generateSessions(
             @Valid @RequestBody GenerateSessionsRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -139,7 +151,7 @@ public class AcademicStructureController {
     }
 
     @PostMapping("/sessions/{sessionId}/set-current")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public SessionResponse setCurrentSession(
             @PathVariable UUID sessionId, @Valid @RequestBody SessionVersionRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {

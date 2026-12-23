@@ -31,13 +31,13 @@ public class PreExamVerificationController {
     }
 
     @GetMapping("/exams/{examId}/proctoring-policy")
-    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public ProctoringPolicyService.ProctoringPolicy getPolicy(@PathVariable UUID examId, JwtAuthenticationToken auth) {
         return policyService.getPolicy(actor.organisationId(auth), examId);
     }
 
     @PutMapping("/exams/{examId}/proctoring-policy")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public ProctoringPolicyService.ProctoringPolicy updatePolicy(
             @PathVariable UUID examId,
             @RequestBody ProctoringPolicyService.ProctoringPolicyRequest request,

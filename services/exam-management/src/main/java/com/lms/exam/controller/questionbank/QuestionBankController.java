@@ -22,7 +22,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/question-bank")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'DEPARTMENT')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'DEPARTMENT', 'DEPARTMENT_ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class QuestionBankController {
     private final QuestionBankService questions;
     private final ActorContext actor;
@@ -66,7 +66,7 @@ public class QuestionBankController {
     }
 
     @PostMapping("/versions/{versionId}/publish")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public QuestionBankService.Version publish(@PathVariable UUID versionId,
             JwtAuthenticationToken authentication) {
         return questions.publish(actor.organisationId(authentication), versionId, actor.userId(authentication));

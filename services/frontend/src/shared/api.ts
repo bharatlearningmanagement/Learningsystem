@@ -1,5 +1,6 @@
 import axios, { type AxiosError } from "axios";
 import { useAuthStore } from "./authStore";
+import { useTenantStore } from "./tenantStore";
 import { allowNextUnload } from "./refreshGuard";
 
 export type ApiError = {
@@ -28,6 +29,10 @@ export const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().token;
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  const activeUniversityId = useTenantStore.getState().activeUniversityId;
+  if (activeUniversityId && !config.headers["X-Tenant-Id"]) {
+    config.headers["X-Tenant-Id"] = activeUniversityId;
+  }
   return config;
 });
 

@@ -17,6 +17,9 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { useTenantStore } from "../../shared/tenantStore";
+import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 
 type AcademicPattern = "SEMESTER" | "ANNUAL" | "TRIMESTER" | "CUSTOM";
 type AcademicStatus = "ACTIVE" | "INACTIVE";
@@ -90,6 +93,11 @@ const sectionSx = {
 };
 
 export default function AcademicStructurePage() {
+  const role = useAuthStore((s) => s.role);
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
+  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const canSelectUniversity = isPlatformOrMultiUniversityRole(role);
+
   const [tab, setTab] = useState<"structures" | "sessions">("structures");
   const [universities, setUniversities] = useState<University[]>([]);
   const [degrees, setDegrees] = useState<Degree[]>([]);
@@ -157,7 +165,13 @@ export default function AcademicStructurePage() {
 
   useEffect(() => {
     void loadBase();
-  }, [loadBase]);
+  }, [loadBase, activeUniversityId]);
+
+  useEffect(() => {
+    if (!canSelectUniversity && activeUniversityId) {
+      setGenSessionForm((prev) => ({ ...prev, universityId: activeUniversityId }));
+    }
+  }, [canSelectUniversity, activeUniversityId]);
 
   const loadStructureDetails = useCallback(async (structureId: string, yearNum?: string) => {
     try {
@@ -252,27 +266,57 @@ export default function AcademicStructurePage() {
                   label="Pattern"
                   value={structForm.academicPattern}
                   sx={{ minWidth: 160 }}
-                  onChange={(e) => setStructForm({ ...structForm, academicPattern: e.target.value as AcademicPattern })}
+                  onChange={(e) => {
+                    const pattern = e.target.value as AcademicPattern;
+                    const yearsNum = Math.max(1, Number(structForm.totalDurationYears) || 1);
+                    const autoTerms = pattern === "SEMESTER"
+                      ? String(yearsNum * 2)
+                      : pattern === "ANNUAL"
+                        ? String(yearsNum)
+                        : pattern === "TRIMESTER"
+                          ? String(yearsNum * 3)
+                          : structForm.totalSemesters;
+                    setStructForm({ ...structForm, academicPattern: pattern, totalSemesters: autoTerms });
+                  }}
                 >
                   {(["SEMESTER", "ANNUAL", "TRIMESTER", "CUSTOM"] as AcademicPattern[]).map((p) => (
                     <MenuItem key={p} value={p}>{p}</MenuItem>
                   ))}
                 </TextField>
               </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "flex-start" }, flexWrap: "wrap" }}>
                 <TextField
                   type="number"
                   label="Duration (years)"
+                  sx={{ minWidth: 150 }}
                   slotProps={{ htmlInput: { min: 1, max: 12 } }}
                   value={structForm.totalDurationYears}
-                  onChange={(e) => setStructForm({ ...structForm, totalDurationYears: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const yearsNum = Math.max(1, Number(val) || 1);
+                    const autoTerms = structForm.academicPattern === "SEMESTER"
+                      ? String(yearsNum * 2)
+                      : structForm.academicPattern === "ANNUAL"
+                        ? String(yearsNum)
+                        : structForm.academicPattern === "TRIMESTER"
+                          ? String(yearsNum * 3)
+                          : structForm.totalSemesters;
+                    setStructForm({
+                      ...structForm,
+                      totalDurationYears: val,
+                      totalSemesters: val ? autoTerms : structForm.totalSemesters,
+                    });
+                  }}
+                  helperText="e.g. 3 yrs = 6 sems, 4 yrs = 8 sems"
                 />
                 <TextField
                   type="number"
-                  label="Total semesters / terms"
+                  label="Total semesters"
+                  sx={{ minWidth: 170 }}
                   slotProps={{ htmlInput: { min: 1, max: 30 } }}
                   value={structForm.totalSemesters}
                   onChange={(e) => setStructForm({ ...structForm, totalSemesters: e.target.value })}
+                  helperText={structForm.academicPattern === "SEMESTER" ? "Auto: 2 semesters per year" : "Manual term count"}
                 />
                 <FormControlLabel
                   control={
@@ -443,13 +487,17 @@ export default function AcademicStructurePage() {
             </Stack>
           ) : (
             <Stack spacing={2.5}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField select fullWidth label="University" value={genSessionForm.universityId}
-                  onChange={(e) => setGenSessionForm({ ...genSessionForm, universityId: e.target.value })}>
-                  {universities.filter((u) => u.status === "ACTIVE").map((u) => (
-                    <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
-                  ))}
-                </TextField>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+                {canSelectUniversity ? (
+                  <TextField select fullWidth label="University" value={genSessionForm.universityId}
+                    onChange={(e) => setGenSessionForm({ ...genSessionForm, universityId: e.target.value })}>
+                    {universities.filter((u) => u.status === "ACTIVE").map((u) => (
+                      <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
+                    ))}
+                  </TextField>
+                ) : activeUniversityName ? (
+                  <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "center" }} />
+                ) : null}
                 <TextField type="number" label="Starting year" value={genSessionForm.startYear}
                   onChange={(e) => setGenSessionForm({ ...genSessionForm, startYear: e.target.value })} />
                 <TextField type="number" label="Count (1–10)" value={genSessionForm.count}

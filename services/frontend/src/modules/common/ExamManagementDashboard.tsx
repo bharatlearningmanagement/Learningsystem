@@ -1,21 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Chip,
   CircularProgress,
   Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
   FormControl,
   FormControlLabel,
   InputLabel,
   MenuItem,
-  Pagination,
   Select,
   Stack,
   Step,
@@ -29,6 +25,8 @@ import {
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import ExamResultsDialog from "./ExamResultsDialog";
+import PaginationBar from "./PaginationBar";
+import { useTenantStore } from "../../shared/tenantStore";
 import TechnicalIncidentsDialog from "./TechnicalIncidentsDialog";
 import MonitoringConnectionsDialog from "./MonitoringConnectionsDialog";
 import PaperQuestionText from "./PaperQuestionText";
@@ -175,6 +173,7 @@ function messageFrom(reason: unknown, fallback: string): string {
 
 export default function ExamManagementDashboard() {
   const role = useAuthStore((state) => state.role);
+  const activeUniversityId = useTenantStore((state) => state.activeUniversityId);
   const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
   const canCreateCategory = isAdmin;
   const [incidentsExam, setIncidentsExam] = useState<Exam | null>(null);
@@ -186,7 +185,8 @@ export default function ExamManagementDashboard() {
   const [modeFilter, setModeFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalElements, setTotalElements] = useState(0);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -219,6 +219,9 @@ export default function ExamManagementDashboard() {
   const [paperItems, setPaperItems] = useState<PaperItem[]>([]);
   const [paperValidation, setPaperValidation] = useState<PaperValidation | null>(null);
   const [questionVersionId, setQuestionVersionId] = useState("");
+  const [questionSearchLabel, setQuestionSearchLabel] = useState("");
+  const [selectedBankIds, setSelectedBankIds] = useState<string[]>([]);
+  const [examTotalMarks, setExamTotalMarks] = useState<number>(100);
   const [paperSectionId, setPaperSectionId] = useState("");
   const [questionMarks, setQuestionMarks] = useState(1);
   const [questionNegativeMarks, setQuestionNegativeMarks] = useState(0);
@@ -240,7 +243,7 @@ export default function ExamManagementDashboard() {
       const [examResponse, categoryResponse] = await Promise.all([
         api.get<Page<Exam>>("/v1/exams", {
           params: {
-            page, size: 20, sort: "createdAt", direction: "DESC",
+            page, size: pageSize, sort: "createdAt", direction: "DESC",
             status: statusFilter === "ALL" ? undefined : statusFilter,
             type: typeFilter === "ALL" ? undefined : typeFilter,
             mode: modeFilter === "ALL" ? undefined : modeFilter,
@@ -251,14 +254,14 @@ export default function ExamManagementDashboard() {
         api.get<Page<Category>>("/v1/exam-categories", { params: { page: 0, size: 100 } }),
       ]);
       setExams(examResponse.data.content);
-      setTotalPages(examResponse.data.totalPages);
+      setTotalElements(examResponse.data.totalElements ?? examResponse.data.content.length);
       setCategories(categoryResponse.data.content);
     } catch (reason) {
       setError(messageFrom(reason, "Examinations could not be loaded."));
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, typeFilter, modeFilter, categoryFilter, search]);
+  }, [page, pageSize, statusFilter, typeFilter, modeFilter, categoryFilter, search, activeUniversityId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadData(), search.trim() ? 250 : 0);
@@ -628,6 +631,7 @@ export default function ExamManagementDashboard() {
         negativeMarks: questionNegativeMarks,
       });
       setQuestionVersionId("");
+      setQuestionSearchLabel("");
       setPaperValidation(null);
       await refreshPaperPreview();
     } catch (reason) {
@@ -700,6 +704,41 @@ export default function ExamManagementDashboard() {
     }
   };
 
+  const addSelectedBankQuestions = async () => {
+    if (!paperExam || !paperSnapshot || !paperSectionId || selectedBankIds.length === 0) return;
+    setSaving(true);
+    setError("");
+    try {
+      const existingIds = new Set(paperItems.map((item) => item.questionVersionId));
+      let seq = paperItems.filter((item) => item.sectionId === paperSectionId)
+        .reduce((max, item) => Math.max(max, item.sequence), 0);
+      let added = 0;
+      for (const qvId of selectedBankIds) {
+        if (existingIds.has(qvId)) continue;
+        const found = bankQuestions.find((q) => q.questionVersionId === qvId);
+        seq += 1;
+        await api.post(`/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/items`, {
+          sectionId: paperSectionId,
+          questionVersionId: qvId,
+          sequence: seq,
+          difficulty: found?.difficulty || questionDifficulty || null,
+          questionType: found?.questionType || questionType.trim() || null,
+          marks: questionMarks,
+          negativeMarks: questionNegativeMarks,
+        });
+        added += 1;
+      }
+      setSelectedBankIds([]);
+      setPaperValidation(null);
+      setSuccess(added > 0 ? `${added} selected question(s) added to the section.` : "All checked questions are already in this paper.");
+      await refreshPaperPreview();
+    } catch (reason) {
+      setError(messageFrom(reason, "Some selected questions could not be added to this paper."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const validatePaper = async () => {
     if (!paperExam || !paperSnapshot) return;
     setSaving(true);
@@ -709,7 +748,41 @@ export default function ExamManagementDashboard() {
       const { data } = await api.post<PaperValidation>(
         `/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/validate`,
       );
-      setPaperValidation(data);
+      const extraErrors: string[] = [];
+      const totalSelected = paperItems.length;
+      const totalPaperMarks = paperItems.reduce((sum, item) => sum + Number(item.marks), 0);
+      if (totalSelected === 0) {
+        extraErrors.push("At least one question must be selected in the paper.");
+      }
+      if (Number(paperExam.passingMarks) > totalPaperMarks) {
+        const deficit = (Number(paperExam.passingMarks) - totalPaperMarks).toFixed(2);
+        extraErrors.push(
+          `Passing marks (${paperExam.passingMarks}) cannot exceed total question paper marks (${totalPaperMarks}). Add at least ${deficit} more marks.`
+        );
+      }
+      for (const sec of paperSections) {
+        const secItems = paperItems.filter((item) => item.sectionId === sec.id);
+        const secMarks = secItems.reduce((sum, item) => sum + Number(item.marks), 0);
+        if (sec.questionCount > 0 && secItems.length < sec.questionCount) {
+          extraErrors.push(
+            `Section "${sec.name}": ${secItems.length} of ${sec.questionCount} questions selected (${sec.questionCount - secItems.length} remaining).`
+          );
+        } else if (sec.questionCount > 0 && secItems.length > sec.questionCount) {
+          extraErrors.push(
+            `Section "${sec.name}": ${secItems.length} questions selected exceeds target ${sec.questionCount} by ${secItems.length - sec.questionCount}.`
+          );
+        }
+        if (Number(sec.totalMarks) > 0 && secMarks > Number(sec.totalMarks)) {
+          extraErrors.push(
+            `Section "${sec.name}": marks (${secMarks}) exceed section limit (${sec.totalMarks}) by ${(secMarks - Number(sec.totalMarks)).toFixed(2)}.`
+          );
+        }
+      }
+      const mergedErrors = Array.from(new Set([...(data.errors ?? []), ...extraErrors]));
+      setPaperValidation({
+        valid: data.valid && extraErrors.length === 0,
+        errors: mergedErrors,
+      });
     } catch (reason) {
       setError(messageFrom(reason, "The question paper could not be validated."));
     } finally {
@@ -721,6 +794,9 @@ export default function ExamManagementDashboard() {
     setSettingsExam(exam);
     setSettingsForm(null);
     setError("");
+    window.requestAnimationFrame(() => {
+      document.getElementById("exam-configuration-flow")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     try {
       const { data } = await api.get<ExamSettings>(`/v1/exams/${exam.id}/settings`);
       setSettingsForm(data);
@@ -768,6 +844,14 @@ export default function ExamManagementDashboard() {
   const updateForm = <K extends keyof ExamForm>(key: K, value: ExamForm[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  const anyInlineFlowOpen = Boolean(
+    formOpen || categoryOpen || sectionExam || paperExam || scheduleExam || settingsExam || auditExam
+  );
+  useEffect(() => {
+    if (!anyInlineFlowOpen) return;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [anyInlineFlowOpen, formOpen, categoryOpen, sectionExam, paperExam, scheduleExam, settingsExam, auditExam]);
+
   return (
     <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
       <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
@@ -809,6 +893,1033 @@ export default function ExamManagementDashboard() {
               </Stack>
             </Stack>
           </Box>
+
+      {settingsExam && (
+        <Box
+          id="exam-configuration-flow"
+          component="section"
+          sx={{
+            p: { xs: 2.5, sm: 3.5 },
+            borderRadius: 4,
+            border: 1,
+            borderColor: "primary.light",
+            bgcolor: "background.paper",
+            boxShadow: "0 12px 32px rgba(23,54,83,.09)",
+            transition: "all .25s ease",
+          }}
+        >
+          <Stack spacing={3}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1.5}
+              sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
+            >
+              <Box>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5 }}>
+                  <Chip size="small" color="primary" variant="outlined" label="EXAM CONFIGURATION FLOW" />
+                  <Chip
+                    size="small"
+                    label={settingsExam.status}
+                    color={settingsExam.status === "PUBLISHED" ? "success" : settingsExam.status === "DRAFT" ? "default" : "info"}
+                  />
+                </Stack>
+                <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                  {settingsExam.name}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {settingsExam.code} · {settingsExam.durationMinutes} min · Pass marks: {settingsExam.passingMarks}
+                </Typography>
+              </Box>
+              <Stack direction="row" spacing={1}>
+                <Button variant="outlined" onClick={() => setSettingsExam(null)}>
+                  ← Back to list
+                </Button>
+                {settingsExam.status === "DRAFT" && (
+                  <Button
+                    variant="contained"
+                    onClick={() => void saveSettings()}
+                    disabled={saving || !settingsForm}
+                  >
+                    {saving ? <CircularProgress size={20} /> : "Validate & save"}
+                  </Button>
+                )}
+              </Stack>
+            </Stack>
+
+            {!settingsForm ? (
+              <Box role="status" sx={{ py: 5, display: "flex", justifyContent: "center" }}>
+                <CircularProgress />
+              </Box>
+            ) : (
+              <Stack spacing={2.5}>
+                {settingsExam.status !== "DRAFT" && (
+                  <Alert severity="info">
+                    Configuration is read-only after draft. Use an approved revision workflow before changing an approved or published examination.
+                  </Alert>
+                )}
+
+                <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
+                  {/* Step 1: Question Behavior */}
+                  <Box
+                    sx={{
+                      p: 2.5,
+                      borderRadius: 3,
+                      border: 1,
+                      borderColor: "divider",
+                      bgcolor: "#F8FAFC",
+                      "&:hover": { borderColor: "primary.light" },
+                    }}
+                  >
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
+                      1. Question Behavior & Attempts
+                    </Typography>
+                    <Stack spacing={0.5}>
+                      {([
+                        ["shuffleQuestions", "Randomize question order"],
+                        ["shuffleOptions", "Randomize multiple-choice options"],
+                        ["negativeMarking", "Enable negative marking"],
+                        ["allowBackNavigation", "Allow backward navigation"],
+                        ["allowMarkForReview", "Allow marking questions for review"],
+                        ["autoSubmit", "Automatically submit when time expires"],
+                      ] as const).map(([field, label]) => (
+                        <FormControlLabel
+                          key={field}
+                          label={label}
+                          disabled={settingsExam.status !== "DRAFT"}
+                          control={
+                            <Checkbox
+                              checked={settingsForm[field]}
+                              disabled={settingsExam.status !== "DRAFT"}
+                              onChange={(event) => setSettingsForm({ ...settingsForm, [field]: event.target.checked })}
+                            />
+                          }
+                        />
+                      ))}
+                    </Stack>
+                    <TextField
+                      fullWidth
+                      type="number"
+                      label="Maximum attempts"
+                      sx={{ mt: 2, bgcolor: "background.paper" }}
+                      value={settingsForm.maxAttempts}
+                      disabled={settingsExam.status !== "DRAFT"}
+                      onChange={(event) => setSettingsForm({ ...settingsForm, maxAttempts: Number(event.target.value) })}
+                      slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                    />
+                  </Box>
+
+                  {/* Step 2: Proctoring & Recovery */}
+                  <Box
+                    sx={{
+                      p: 2.5,
+                      borderRadius: 3,
+                      border: 1,
+                      borderColor: "divider",
+                      bgcolor: "#F8FAFC",
+                      "&:hover": { borderColor: "primary.light" },
+                    }}
+                  >
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
+                      2. Proctoring & Security Controls
+                    </Typography>
+                    <Stack spacing={0.5}>
+                      {([
+                        ["webcamRequired", "Require camera during examination"],
+                        ["screenSharingRequired", "Require full-screen sharing"],
+                        ["tabChangeMonitoring", "Monitor tab & visibility changes"],
+                      ] as const).map(([field, label]) => (
+                        <FormControlLabel
+                          key={field}
+                          label={label}
+                          disabled={settingsExam.status !== "DRAFT"}
+                          control={
+                            <Checkbox
+                              checked={settingsForm[field]}
+                              disabled={settingsExam.status !== "DRAFT"}
+                              onChange={(event) => setSettingsForm({ ...settingsForm, [field]: event.target.checked })}
+                            />
+                          }
+                        />
+                      ))}
+                    </Stack>
+                    {settingsForm.webcamRequired && (
+                      <Alert severity="info" sx={{ mt: 1.5 }}>
+                        Students must enable their webcam before starting. Combine with backend room inspection and screen-share enforcement for full proctoring.
+                      </Alert>
+                    )}
+                    <FormControl fullWidth sx={{ mt: 2, bgcolor: "background.paper" }}>
+                      <InputLabel id="recovery-policy-label">Session recovery</InputLabel>
+                      <Select
+                        labelId="recovery-policy-label"
+                        label="Session recovery"
+                        value={settingsForm.sessionRecoveryPolicy}
+                        disabled={settingsExam.status !== "DRAFT"}
+                        onChange={(event) =>
+                          setSettingsForm({
+                            ...settingsForm,
+                            sessionRecoveryPolicy: event.target.value as ExamSettings["sessionRecoveryPolicy"],
+                          })
+                        }
+                      >
+                        <MenuItem value="RESUME">Resume saved session</MenuItem>
+                        <MenuItem value="RESTART">Restart attempt</MenuItem>
+                        <MenuItem value="DENY">Do not allow recovery</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Box>
+                </Box>
+
+                {/* Step 3: Result & Late Entry Policies */}
+                <Box
+                  sx={{
+                    p: 2.5,
+                    borderRadius: 3,
+                    border: 1,
+                    borderColor: "divider",
+                    bgcolor: "#F8FAFC",
+                    "&:hover": { borderColor: "primary.light" },
+                  }}
+                >
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
+                    3. Result Visibility & Entry Policies
+                  </Typography>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                    <FormControl fullWidth sx={{ bgcolor: "background.paper" }}>
+                      <InputLabel id="result-visibility-label">Result visibility</InputLabel>
+                      <Select
+                        labelId="result-visibility-label"
+                        label="Result visibility"
+                        disabled={settingsExam.status !== "DRAFT"}
+                        value={settingsForm.resultVisibility}
+                        onChange={(event) =>
+                          setSettingsForm({
+                            ...settingsForm,
+                            resultVisibility: event.target.value as ExamSettings["resultVisibility"],
+                          })
+                        }
+                      >
+                        <MenuItem value="AFTER_SUBMISSION">After submission</MenuItem>
+                        <MenuItem value="AFTER_PUBLICATION">After result publication</MenuItem>
+                        <MenuItem value="ADMIN_ONLY">Administrators only</MenuItem>
+                      </Select>
+                    </FormControl>
+                    <FormControl fullWidth sx={{ bgcolor: "background.paper" }}>
+                      <InputLabel id="late-entry-label">Late entry policy</InputLabel>
+                      <Select
+                        labelId="late-entry-label"
+                        label="Late entry policy"
+                        value={settingsForm.lateEntryPolicy}
+                        disabled={settingsExam.status !== "DRAFT"}
+                        onChange={(event) =>
+                          setSettingsForm({
+                            ...settingsForm,
+                            lateEntryPolicy: event.target.value as ExamSettings["lateEntryPolicy"],
+                          })
+                        }
+                      >
+                        <MenuItem value="DENY">Deny</MenuItem>
+                        <MenuItem value="ALLOW">Allow</MenuItem>
+                        <MenuItem value="ALLOW_WITH_GRACE">Allow with grace period</MenuItem>
+                      </Select>
+                    </FormControl>
+                    {settingsForm.lateEntryPolicy === "ALLOW_WITH_GRACE" && (
+                      <TextField
+                        type="number"
+                        label="Grace (minutes)"
+                        sx={{ minWidth: 160, bgcolor: "background.paper" }}
+                        value={settingsForm.lateEntryGraceMinutes}
+                        disabled={settingsExam.status !== "DRAFT"}
+                        onChange={(event) =>
+                          setSettingsForm({ ...settingsForm, lateEntryGraceMinutes: Number(event.target.value) })
+                        }
+                        slotProps={{ htmlInput: { min: 1 } }}
+                      />
+                    )}
+                  </Stack>
+                </Box>
+              </Stack>
+            )}
+          </Stack>
+        </Box>
+      )}
+
+          {(formOpen || categoryOpen || sectionExam || paperExam || scheduleExam || auditExam) && (
+            <Box id="active-exam-flow">
+              <Stack spacing={3}>
+            {formOpen && (
+              <Box
+                id="exam-details-flow"
+                component="section"
+                sx={{
+                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  borderColor: "primary.light", bgcolor: "background.paper",
+                  boxShadow: "0 12px 32px rgba(23,54,83,.09)",
+                }}
+              >
+                <Stack spacing={2.5}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+                    sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box>
+                      <Chip size="small" color="primary" variant="outlined" label={editing ? "EDIT DETAILS" : "CREATE EXAM"} sx={{ mb: 0.5 }} />
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                        {editing ? "Edit draft examination" : "Create examination"}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1}>
+                      <Button variant="outlined" onClick={() => setFormOpen(false)}>← Back to list</Button>
+                      <Button variant="contained" onClick={() => void saveExam()}
+                        disabled={saving || !form.code.trim() || !form.name.trim() || !form.categoryId
+                          || form.durationMinutes < 1 || form.passingMarks < 0}>
+                        {saving ? <CircularProgress size={20} /> : editing ? "Save changes" : "Create draft"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                  {error && <Alert severity="error">{error}</Alert>}
+                  <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}>
+                    <TextField required label="Exam code" value={form.code} onChange={(event) => updateForm("code", event.target.value)} />
+                    <TextField required label="Exam name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} />
+                  </Box>
+                  <TextField label="Description" multiline minRows={2} value={form.description} onChange={(event) => updateForm("description", event.target.value)} />
+                  <FormControl required fullWidth>
+                    <InputLabel id="exam-category-label">Category</InputLabel>
+                    <Select labelId="exam-category-label" label="Category" value={form.categoryId}
+                      onChange={(event) => updateForm("categoryId", event.target.value)}>
+                      {categories.map((category) => <MenuItem key={category.id} value={category.id}>{category.name}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  {categories.length === 0 && (
+                    <Alert severity="warning">Create an examination category before creating an exam.</Alert>
+                  )}
+                  <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr", md: "1fr 1fr 1fr 1fr 1fr" } }}>
+                    <FormControl fullWidth>
+                      <InputLabel id="exam-type-label">Type</InputLabel>
+                      <Select labelId="exam-type-label" label="Type" value={form.type}
+                        onChange={(event) => updateForm("type", event.target.value as Exam["type"])}>
+                        {["OBJECTIVE", "DESCRIPTIVE", "MIXED", "CODING"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+                      </Select>
+                    </FormControl>
+                    <FormControl fullWidth>
+                      <InputLabel id="exam-mode-label">Mode</InputLabel>
+                      <Select labelId="exam-mode-label" label="Mode" value={form.mode}
+                        onChange={(event) => updateForm("mode", event.target.value as Exam["mode"])}>
+                        {["ONLINE", "OFFLINE", "HYBRID"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+                      </Select>
+                    </FormControl>
+                    <TextField required type="number" label="Duration (minutes)" value={form.durationMinutes}
+                      onChange={(event) => updateForm("durationMinutes", Number(event.target.value))}
+                      slotProps={{ htmlInput: { min: 1 } }} fullWidth />
+                    <TextField required type="number" label="Total marks" value={examTotalMarks}
+                      onChange={(event) => setExamTotalMarks(Number(event.target.value))}
+                      slotProps={{ htmlInput: { min: 1, step: 0.5 } }} fullWidth />
+                    <TextField required type="number" label="Passing marks" value={form.passingMarks}
+                      error={examTotalMarks > 0 && form.passingMarks > examTotalMarks}
+                      helperText={examTotalMarks > 0 && form.passingMarks > examTotalMarks ? "Cannot exceed total marks" : undefined}
+                      onChange={(event) => updateForm("passingMarks", Number(event.target.value))}
+                      slotProps={{ htmlInput: { min: 0, step: 0.01 } }} fullWidth />
+                  </Box>
+                  <TextField type="number" label="Passing percentage (optional)" value={form.passingPercentage}
+                    helperText="When set, candidates must meet both the passing marks and percentage."
+                    onChange={(event) => updateForm("passingPercentage", event.target.value)}
+                    slotProps={{ htmlInput: { min: 0, max: 100, step: 0.01 } }} />
+                  <TextField label="Instructions" multiline minRows={3} value={form.instructions}
+                    onChange={(event) => updateForm("instructions", event.target.value)} />
+                </Stack>
+              </Box>
+            )}
+
+            {categoryOpen && (
+              <Box
+                id="exam-categories-flow"
+                component="section"
+                sx={{
+                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  borderColor: "primary.light", bgcolor: "background.paper",
+                  boxShadow: "0 12px 32px rgba(23,54,83,.09)",
+                }}
+              >
+                <Stack spacing={2.5}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+                    sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box>
+                      <Chip size="small" color="primary" variant="outlined" label="CATEGORIES" sx={{ mb: 0.5 }} />
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>Examination categories</Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1}>
+                      <Button variant="outlined" onClick={() => setCategoryOpen(false)}>← Back to list</Button>
+                      {canCreateCategory && (
+                        <Button variant="contained" onClick={() => void createCategory()}
+                          disabled={saving || !categoryForm.code.trim() || !categoryForm.name.trim()}>
+                          {editingCategoryId ? "Save category" : "Create category"}
+                        </Button>
+                      )}
+                    </Stack>
+                  </Stack>
+                  {error && <Alert severity="error">{error}</Alert>}
+                  <Stack spacing={1}>
+                    {categories.map((category) => (
+                      <Box key={category.id} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2, bgcolor: "#F8FAFC" }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                          <Typography variant="body2" sx={{ flexGrow: 1, fontWeight: 600 }}>{category.code} — {category.name}</Typography>
+                          {canCreateCategory && <>
+                            <Button size="small" onClick={() => {
+                              setEditingCategoryId(category.id);
+                              setCategoryForm({ code: category.code, name: category.name, description: category.description ?? "" });
+                            }}>Edit</Button>
+                            <Button size="small" color="error" onClick={() => void deactivateCategory(category)}>Deactivate</Button>
+                          </>}
+                        </Stack>
+                      </Box>
+                    ))}
+                    {categories.length === 0 && <Typography color="text.secondary">No categories created.</Typography>}
+                  </Stack>
+                  {!canCreateCategory ? (
+                    <Alert severity="info">Only administrators can add categories.</Alert>
+                  ) : (
+                    <Box sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 3, bgcolor: "#F8FAFC" }}>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
+                        {editingCategoryId ? "Edit category" : "Add a category"}
+                      </Typography>
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                        <TextField required label="Code" value={categoryForm.code}
+                          onChange={(event) => setCategoryForm({ ...categoryForm, code: event.target.value })} />
+                        <TextField required label="Name" fullWidth value={categoryForm.name}
+                          onChange={(event) => setCategoryForm({ ...categoryForm, name: event.target.value })} />
+                        <TextField label="Description" fullWidth value={categoryForm.description}
+                          onChange={(event) => setCategoryForm({ ...categoryForm, description: event.target.value })} />
+                      </Stack>
+                    </Box>
+                  )}
+                </Stack>
+              </Box>
+            )}
+
+            {sectionExam && (
+              <Box
+                id="exam-sections-flow"
+                component="section"
+                sx={{
+                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  borderColor: "primary.light", bgcolor: "background.paper",
+                  boxShadow: "0 12px 32px rgba(23,54,83,.09)",
+                }}
+              >
+                <Stack spacing={2.5}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+                    sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box>
+                      <Chip size="small" color="primary" variant="outlined" label="SECTIONS FLOW" sx={{ mb: 0.5 }} />
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>Sections — {sectionExam.name}</Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1}>
+                      <Button variant="outlined" onClick={() => setSectionExam(null)}>← Back to list</Button>
+                      <Button variant="contained" onClick={() => void saveSection()}
+                        disabled={saving || !sectionName.trim() || sectionSequence < 1
+                          || (sectionDuration !== "" && Number(sectionDuration) < 1)}>
+                        {saving ? <CircularProgress size={20} /> : editingSectionId ? "Save section" : "Add section"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                  {error && <Alert severity="error">{error}</Alert>}
+                  <Stack spacing={1.25}>
+                    {sections.map((section) => (
+                      <Box key={section.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2.5, p: 1.75, bgcolor: "#F8FAFC" }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                          <Box sx={{ flexGrow: 1 }}>
+                            <Typography sx={{ fontWeight: 700 }}>{section.sequence}. {section.name}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {section.questionCount} questions · {section.totalMarks} marks
+                              {section.durationMinutes ? ` · ${section.durationMinutes} min` : ""}
+                              {section.negativeMarking ? " · Negative marking" : ""}
+                            </Typography>
+                            {section.description && (
+                              <Typography variant="body2" color="text.secondary">{section.description}</Typography>
+                            )}
+                          </Box>
+                          <Tooltip title="Move this section earlier">
+                            <span><Button size="small" onClick={() => void moveSection(section, -1)} aria-label="Move section up">↑</Button></span>
+                          </Tooltip>
+                          <Tooltip title="Move this section later">
+                            <span><Button size="small" onClick={() => void moveSection(section, 1)} aria-label="Move section down">↓</Button></span>
+                          </Tooltip>
+                          <Button size="small" onClick={() => editSection(section)}>Edit</Button>
+                          <Button size="small" color="error" onClick={() => void deleteSection(section)}>Delete</Button>
+                        </Stack>
+                      </Box>
+                    ))}
+                    {sections.length === 0 && <Typography color="text.secondary">Add at least one section before building the paper.</Typography>}
+                  </Stack>
+                  <Box sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 3, bgcolor: "#F8FAFC" }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
+                      {editingSectionId ? "Edit section" : "Add a section"}
+                    </Typography>
+                    <Stack spacing={1.5}>
+                      <TextField required label="Section name" value={sectionName}
+                        onChange={(event) => setSectionName(event.target.value)} />
+                      <TextField label="Description" value={sectionDescription}
+                        onChange={(event) => setSectionDescription(event.target.value)} />
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                        <TextField required type="number" label="Sequence" value={sectionSequence}
+                          onChange={(event) => setSectionSequence(Number(event.target.value))}
+                          slotProps={{ htmlInput: { min: 1, step: 1 } }} />
+                        <TextField type="number" label="Duration (minutes)" value={sectionDuration}
+                          onChange={(event) => setSectionDuration(event.target.value)}
+                          slotProps={{ htmlInput: { min: 1, step: 1 } }} />
+                      </Stack>
+                      <FormControlLabel control={<Checkbox checked={sectionNegativeMarking}
+                        onChange={(event) => setSectionNegativeMarking(event.target.checked)} />}
+                        label="Apply negative marking in this section" />
+                    </Stack>
+                  </Box>
+                </Stack>
+              </Box>
+            )}
+
+            {paperExam && (
+              <Box
+                id="exam-paper-flow"
+                component="section"
+                sx={{
+                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  borderColor: "primary.light", bgcolor: "background.paper",
+                  boxShadow: "0 12px 32px rgba(23,54,83,.09)",
+                }}
+              >
+                <Stack spacing={2.5}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+                    sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box>
+                      <Chip size="small" color="primary" variant="outlined" label="QUESTION PAPER FLOW" sx={{ mb: 0.5 }} />
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>Question paper — {paperExam.name}</Typography>
+                    </Box>
+                    <Button variant="outlined" onClick={() => setPaperExam(null)}>← Back to list</Button>
+                  </Stack>
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", p: 1, borderRadius: 2.5, bgcolor: "#F1F5F9" }}>
+                    <Button size="small" variant="text" onClick={() => { const ex = paperExam; setPaperExam(null); startEdit(ex); }}>1. Details</Button>
+                    <Button size="small" variant="text" onClick={() => { const ex = paperExam; setPaperExam(null); void openSections(ex); }}>2. Sections</Button>
+                    <Button size="small" variant="contained">3. Question Paper</Button>
+                    <Button size="small" variant="text" onClick={() => { const ex = paperExam; setPaperExam(null); void openSettings(ex); }}>4. Settings</Button>
+                    <Button size="small" variant="text" onClick={() => { const ex = paperExam; setPaperExam(null); void openSchedules(ex); }}>5. Schedule</Button>
+                    <Button size="small" variant="text" onClick={() => { const ex = paperExam; setPaperExam(null); void openAudit(ex); }}>6. Audit</Button>
+                  </Stack>
+                  {error && <Alert severity="error">{error}</Alert>}
+                  {paperSections.length === 0 ? (
+                    <Alert severity="warning">Create at least one section before creating a question paper.</Alert>
+                  ) : (
+                    <>
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: "center" }}>
+                        {paperSnapshots.length > 0 && (
+                          <FormControl fullWidth>
+                            <InputLabel id="paper-version-label">Paper version</InputLabel>
+                            <Select labelId="paper-version-label" label="Paper version"
+                              value={paperSnapshot?.id ?? ""}
+                              onChange={(event) => void selectPaperSnapshot(event.target.value)}>
+                              {paperSnapshots.map((snapshot) => (
+                                <MenuItem key={snapshot.id} value={snapshot.id}>
+                                  v{snapshot.version} · {snapshot.status}
+                                  {snapshot.publishedAt ? ` · ${new Date(snapshot.publishedAt).toLocaleDateString()}` : ""}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                        )}
+                        <Button variant="outlined" onClick={() => void createPaperSnapshot()} disabled={saving}>
+                          {paperSnapshot ? "Create new version" : "Start paper draft"}
+                        </Button>
+                      </Stack>
+                      {paperSnapshot && (
+                        <Alert severity={paperSnapshot.status === "DRAFT" ? "info" : "success"}>
+                          Paper v{paperSnapshot.version} · {paperSnapshot.status}
+                          {paperSnapshot.status !== "DRAFT" && " · Published snapshots are immutable."}
+                          {paperSnapshot.status !== "DRAFT" && paperSnapshot.contentHash
+                            ? ` Content hash: ${paperSnapshot.contentHash}` : ""}
+                        </Alert>
+                      )}
+                      {paperValidation && (
+                        <Alert severity={paperValidation.valid ? "success" : "warning"}>
+                          {paperValidation.valid
+                            ? "Question paper validation passed. Publication also requires the exam to be approved and scheduled."
+                            : (
+                              <>
+                                <Typography variant="subtitle2">The question paper needs attention:</Typography>
+                                {paperValidation.errors.map((validationError) => (
+                                  <Typography key={validationError} variant="body2">• {validationError}</Typography>
+                                ))}
+                              </>
+                            )}
+                        </Alert>
+                      )}
+                      {!paperSnapshot && (
+                        <Alert severity="info">Create a version to start adding questions.</Alert>
+                      )}
+                      {paperSnapshot && (() => {
+                        const totalSelectedQ = paperItems.length;
+                        const targetTotalQ = paperSections.reduce((sum, s) => sum + Number(s.questionCount || 0), 0);
+                        const totalPaperMarks = paperItems.reduce((sum, item) => sum + Number(item.marks), 0);
+                        const targetTotalMarks = paperSections.reduce((sum, s) => sum + Number(s.totalMarks || 0), 0);
+                        const remainingQ = targetTotalQ > 0 ? Math.max(0, targetTotalQ - totalSelectedQ) : 0;
+                        const exceededQ = targetTotalQ > 0 ? Math.max(0, totalSelectedQ - targetTotalQ) : 0;
+                        const passingNum = Number(paperExam.passingMarks || 0);
+                        const passingExceeded = passingNum > totalPaperMarks;
+                        const marksShort = Math.max(0, passingNum - totalPaperMarks);
+                        const marksExceeded = targetTotalMarks > 0 ? Math.max(0, totalPaperMarks - targetTotalMarks) : 0;
+                        const activeSec = paperSections.find((s) => s.id === paperSectionId);
+                        const activeSecCount = paperItems.filter((i) => i.sectionId === paperSectionId).length;
+                        const activeSecMarks = paperItems.filter((i) => i.sectionId === paperSectionId)
+                          .reduce((sum, i) => sum + Number(i.marks), 0);
+                        const existingPaperVersionIds = new Set(paperItems.map((i) => i.questionVersionId));
+
+                        return (
+                        <>
+                          {/* Live Paper Summary & Passing Marks Validation Box */}
+                          <Box sx={{
+                            p: 2, borderRadius: 2.5, border: 1,
+                            borderColor: passingExceeded || exceededQ > 0 || marksExceeded > 0 ? "warning.main" : "success.light",
+                            bgcolor: passingExceeded || exceededQ > 0 || marksExceeded > 0 ? "#FFFBEB" : "#F0FDF4",
+                          }}>
+                            <Stack spacing={1.25}>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                                Question Paper Summary & Marks Validation
+                              </Typography>
+                              <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(4, 1fr)" } }}>
+                                <Box sx={{ p: 1.25, borderRadius: 2, bgcolor: "#FFFFFF", border: 1, borderColor: "divider" }}>
+                                  <Typography variant="caption" color="text.secondary">Questions Selected</Typography>
+                                  <Typography variant="h6" sx={{ fontWeight: 800 }}>
+                                    {totalSelectedQ}{targetTotalQ > 0 ? ` / ${targetTotalQ}` : ""}
+                                  </Typography>
+                                </Box>
+                                <Box sx={{ p: 1.25, borderRadius: 2, bgcolor: "#FFFFFF", border: 1, borderColor: "divider" }}>
+                                  <Typography variant="caption" color="text.secondary">Remaining / Exceeded</Typography>
+                                  <Typography variant="h6" sx={{ fontWeight: 800, color: exceededQ > 0 ? "error.main" : remainingQ > 0 ? "warning.dark" : "success.dark" }}>
+                                    {exceededQ > 0 ? `+${exceededQ} exceeded` : targetTotalQ > 0 ? `${remainingQ} remaining` : "Flexible"}
+                                  </Typography>
+                                </Box>
+                                <Box sx={{ p: 1.25, borderRadius: 2, bgcolor: "#FFFFFF", border: 1, borderColor: "divider" }}>
+                                  <Typography variant="caption" color="text.secondary">Paper Total Marks</Typography>
+                                  <Typography variant="h6" sx={{ fontWeight: 800, color: marksExceeded > 0 ? "error.main" : "text.primary" }}>
+                                    {totalPaperMarks}{targetTotalMarks > 0 ? ` / ${targetTotalMarks}` : ""}
+                                  </Typography>
+                                </Box>
+                                <Box sx={{ p: 1.25, borderRadius: 2, bgcolor: "#FFFFFF", border: 1, borderColor: "divider" }}>
+                                  <Typography variant="caption" color="text.secondary">Exam Passing Marks</Typography>
+                                  <Typography variant="h6" sx={{ fontWeight: 800, color: passingExceeded ? "error.main" : "success.dark" }}>
+                                    {passingNum}
+                                  </Typography>
+                                </Box>
+                              </Box>
+                              {passingExceeded ? (
+                                <Alert severity="error" sx={{ py: 0.25 }}>
+                                  Passing marks ({passingNum}) cannot exceed total question paper marks ({totalPaperMarks}). Add at least <strong>{marksShort.toFixed(2)} more marks</strong>.
+                                </Alert>
+                              ) : (
+                                <Typography variant="caption" sx={{ color: "success.dark", fontWeight: 600 }}>
+                                  ✓ Passing marks ({passingNum}) are covered by current paper total ({totalPaperMarks} marks).
+                                  {marksExceeded > 0 ? ` Note: Total marks exceed section target by ${marksExceeded.toFixed(2)}.` : ""}
+                                </Typography>
+                              )}
+                              {activeSec && (
+                                <Typography variant="caption" color="text.secondary">
+                                  Active section <strong>{activeSec.name}</strong>: {activeSecCount}
+                                  {activeSec.questionCount > 0 ? ` / ${activeSec.questionCount}` : ""} questions · {activeSecMarks}
+                                  {Number(activeSec.totalMarks) > 0 ? ` / ${activeSec.totalMarks}` : ""} marks configured.
+                                </Typography>
+                              )}
+                            </Stack>
+                          </Box>
+
+                          <FormControl fullWidth>
+                            <InputLabel id="paper-section-label">Section</InputLabel>
+                            <Select labelId="paper-section-label" label="Section" value={paperSectionId}
+                              onChange={(event) => setPaperSectionId(event.target.value)}>
+                              {paperSections.map((section) => (
+                                <MenuItem key={section.id} value={section.id}>{section.sequence}. {section.name}</MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                          <Divider />
+                          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Question Bank selection</Typography>
+                          <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
+                            <FormControl fullWidth>
+                              <InputLabel id="question-difficulty-label">Difficulty</InputLabel>
+                              <Select labelId="question-difficulty-label" label="Difficulty" value={questionDifficulty}
+                                onChange={(event) => setQuestionDifficulty(event.target.value)}>
+                                <MenuItem value="">Any difficulty</MenuItem>
+                                {["EASY", "MEDIUM", "HARD"].map((item) =>
+                                  <MenuItem key={item} value={item}>{item}</MenuItem>)}
+                              </Select>
+                            </FormControl>
+                            <TextField label="Question category UUID" value={questionCategoryId}
+                              onChange={(event) => setQuestionCategoryId(event.target.value)}
+                              helperText="Optional Question Bank category filter" fullWidth />
+                            <TextField label="Question type" value={questionType}
+                              onChange={(event) => setQuestionType(event.target.value)} fullWidth />
+                          </Stack>
+                          <Button variant="outlined" onClick={() => void searchQuestionBank()} disabled={saving}>
+                            Search Question Bank
+                          </Button>
+                          {bankQuestions.length > 0 && (
+                            <Stack spacing={1.25}>
+                              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between", flexWrap: "wrap" }}>
+                                <FormControlLabel
+                                  control={
+                                    <Checkbox
+                                      checked={bankQuestions.length > 0 && bankQuestions.filter((q) => !existingPaperVersionIds.has(q.questionVersionId)).every((q) => selectedBankIds.includes(q.questionVersionId))}
+                                      indeterminate={selectedBankIds.length > 0 && !bankQuestions.filter((q) => !existingPaperVersionIds.has(q.questionVersionId)).every((q) => selectedBankIds.includes(q.questionVersionId))}
+                                      onChange={(e) => {
+                                        if (e.target.checked) {
+                                          setSelectedBankIds(
+                                            bankQuestions
+                                              .filter((q) => !existingPaperVersionIds.has(q.questionVersionId))
+                                              .map((q) => q.questionVersionId),
+                                          );
+                                        } else {
+                                          setSelectedBankIds([]);
+                                        }
+                                      }}
+                                    />
+                                  }
+                                  label={`${bankQuestions.length} published question(s) found · Select all available`}
+                                />
+                                <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                                  <Chip
+                                    size="small"
+                                    color={selectedBankIds.length > 0 ? "primary" : "default"}
+                                    label={`${selectedBankIds.length} checked · +${(selectedBankIds.length * questionMarks).toFixed(2)} marks`}
+                                  />
+                                  <Button
+                                    size="small"
+                                    variant="contained"
+                                    disabled={saving || paperSnapshot.status !== "DRAFT" || selectedBankIds.length === 0 || questionMarks <= 0}
+                                    onClick={() => void addSelectedBankQuestions()}
+                                  >
+                                    Add {selectedBankIds.length} selected
+                                  </Button>
+                                </Stack>
+                              </Stack>
+                              {bankQuestions.slice(0, 25).map((question) => {
+                                const alreadyAdded = existingPaperVersionIds.has(question.questionVersionId);
+                                const isChecked = selectedBankIds.includes(question.questionVersionId);
+                                return (
+                                  <Box key={question.questionVersionId}
+                                    sx={{
+                                      p: 1.25, border: 1,
+                                      borderColor: isChecked ? "primary.main" : "divider",
+                                      borderRadius: 2,
+                                      bgcolor: alreadyAdded ? "#F1F5F9" : isChecked ? "#EFF6FF" : "#F8FAFC",
+                                    }}>
+                                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                                      <Checkbox
+                                        size="small"
+                                        disabled={alreadyAdded || paperSnapshot.status !== "DRAFT"}
+                                        checked={alreadyAdded || isChecked}
+                                        onChange={(e) => {
+                                          setSelectedBankIds((prev) =>
+                                            e.target.checked
+                                              ? Array.from(new Set([...prev, question.questionVersionId]))
+                                              : prev.filter((id) => id !== question.questionVersionId),
+                                          );
+                                        }}
+                                      />
+                                      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                                        <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 500 }}>
+                                          {question.text?.trim() || "Question text unavailable from the Question Bank"}
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary">
+                                          {question.difficulty ?? "Unrated"}
+                                          {question.questionType ? ` · ${question.questionType.replaceAll("_", " ")}` : ""}
+                                          {` · ${questionMarks} marks`}
+                                          {` · ID: ${question.questionVersionId.slice(0, 8)}…`}
+                                        </Typography>
+                                      </Box>
+                                      {alreadyAdded ? (
+                                        <Chip size="small" color="success" label="Added" />
+                                      ) : (
+                                        <Button size="small" onClick={() => {
+                                          setQuestionVersionId(question.questionVersionId);
+                                          setQuestionSearchLabel(question.text?.trim() || question.questionVersionId);
+                                          setQuestionDifficulty(question.difficulty ?? "");
+                                          setQuestionType(question.questionType ?? "");
+                                        }}>Use</Button>
+                                      )}
+                                    </Stack>
+                                  </Box>
+                                );
+                              })}
+                              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: "center" }}>
+                                <TextField type="number" label="Questions to select" value={questionCount}
+                                  onChange={(event) => setQuestionCount(Number(event.target.value))}
+                                  slotProps={{ htmlInput: { min: 1, max: 100 } }} />
+                                <Button variant="outlined" onClick={() => void autoSelectQuestions()}
+                                  disabled={saving || questionCount < 1 || questionCount > 100}>
+                                  Auto-select {questionCount} questions
+                                </Button>
+                              </Stack>
+                            </Stack>
+                          )}
+                          <Autocomplete
+                            freeSolo
+                            options={bankQuestions}
+                            getOptionLabel={(opt) => typeof opt === "string"
+                              ? opt
+                              : (opt.text?.trim() || opt.questionVersionId)}
+                            filterOptions={(options, state) => {
+                              const q = state.inputValue.trim().toLowerCase();
+                              if (!q) return options;
+                              return options.filter((opt) =>
+                                opt.questionVersionId.toLowerCase().includes(q)
+                                || (opt.text ?? "").toLowerCase().includes(q)
+                                || (opt.questionType ?? "").toLowerCase().includes(q),
+                              );
+                            }}
+                            inputValue={questionSearchLabel}
+                            onInputChange={(_, newInput, reason) => {
+                              setQuestionSearchLabel(newInput);
+                              if (reason === "input") {
+                                const exact = bankQuestions.find((b) => (b.text?.trim() || "") === newInput.trim());
+                                setQuestionVersionId(exact ? exact.questionVersionId : newInput.trim());
+                              }
+                              if (reason === "clear") {
+                                setQuestionVersionId("");
+                              }
+                            }}
+                            onChange={(_, newValue) => {
+                              if (typeof newValue === "string") {
+                                setQuestionSearchLabel(newValue);
+                                setQuestionVersionId(newValue);
+                              } else if (newValue) {
+                                setQuestionSearchLabel(newValue.text?.trim() || newValue.questionVersionId);
+                                setQuestionVersionId(newValue.questionVersionId);
+                                if (newValue.difficulty) setQuestionDifficulty(newValue.difficulty);
+                                if (newValue.questionType) setQuestionType(newValue.questionType);
+                              } else {
+                                setQuestionSearchLabel("");
+                                setQuestionVersionId("");
+                              }
+                            }}
+                            renderOption={(props, option) => (
+                              <Box component="li" {...props} key={option.questionVersionId}>
+                                <Box>
+                                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                    {option.text?.trim() || "Untitled question"}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary">
+                                    {option.difficulty ?? "Unrated"}
+                                    {option.questionType ? ` · ${option.questionType.replaceAll("_", " ")}` : ""}
+                                  </Typography>
+                                </Box>
+                              </Box>
+                            )}
+                            renderInput={(params) => (
+                              <TextField
+                                {...params}
+                                label="Question name or version ID (Auto-Search)"
+                                helperText={
+                                  bankQuestions.find((q) => q.questionVersionId === questionVersionId)
+                                    ? "Selected question ready to add."
+                                    : "Type to search by question name/text or paste a published version UUID."
+                                }
+                              />
+                            )}
+                          />
+                          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                            <TextField type="number" label="Marks" fullWidth value={questionMarks}
+                              onChange={(event) => setQuestionMarks(Number(event.target.value))}
+                              slotProps={{ htmlInput: { min: 0.01, step: 0.01 } }} />
+                            <TextField type="number" label="Negative marks" fullWidth value={questionNegativeMarks}
+                              onChange={(event) => setQuestionNegativeMarks(Number(event.target.value))}
+                              slotProps={{ htmlInput: { min: 0, step: 0.01 } }} />
+                            <Button variant="outlined" onClick={() => void addPaperItem()}
+                              disabled={saving || paperSnapshot.status !== "DRAFT"
+                                || !questionVersionId.trim() || questionMarks <= 0 || questionNegativeMarks < 0}>
+                              {saving ? <CircularProgress size={20} /> : "Add question"}
+                            </Button>
+                          </Stack>
+                          <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                            <Typography variant="subtitle1" sx={{ flexGrow: 1, fontWeight: 700 }}>
+                              Paper preview ({paperItems.length} questions · {totalPaperMarks} marks)
+                            </Typography>
+                            <Button variant="outlined" onClick={() => void validatePaper()}
+                              disabled={saving || paperSnapshot.status !== "DRAFT"}>
+                              Validate paper
+                            </Button>
+                            <Button onClick={() => void refreshPaperPreview()} disabled={saving}>
+                              Refresh preview
+                            </Button>
+                          </Stack>
+                          {paperSections.map((section) => {
+                            const sectionItems = paperItems
+                              .filter((item) => item.sectionId === section.id)
+                              .sort((a, b) => a.sequence - b.sequence);
+                            const sectionMarks = sectionItems
+                              .reduce((total, item) => total + Number(item.marks), 0);
+                            return (
+                              <Box key={section.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5, bgcolor: "#F8FAFC" }}>
+                                <Typography variant="subtitle2">
+                                  {section.sequence}. {section.name} · {sectionItems.length}
+                                  {section.questionCount > 0 ? ` / ${section.questionCount}` : ""} questions · {sectionMarks}
+                                  {Number(section.totalMarks) > 0 ? ` / ${section.totalMarks}` : ""} marks
+                                  {section.negativeMarking ? " · Negative marking" : ""}
+                                </Typography>
+                                <Stack spacing={1} sx={{ mt: 1 }}>
+                                  {sectionItems.map((item) => (
+                                    <Box key={item.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
+                                      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                                        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                                          <Typography variant="body2" component="div" sx={{ overflowWrap: "anywhere" }}>
+                                            {item.sequence}.{" "}
+                                            <PaperQuestionText examId={paperExam.id} snapshotId={paperSnapshot.id}
+                                              questionVersionId={item.questionVersionId} />
+                                          </Typography>
+                                          <Typography variant="caption" color="text.secondary">
+                                            {item.marks} marks
+                                            {Number(item.negativeMarks) > 0 ? ` · −${item.negativeMarks} negative` : ""}
+                                            {item.difficulty ? ` · ${item.difficulty}` : ""}
+                                            {item.questionType ? ` · ${item.questionType.replaceAll("_", " ")}` : ""}
+                                          </Typography>
+                                        </Box>
+                                        {paperSnapshot.status === "DRAFT" && (
+                                          <Button size="small" color="error" onClick={() => void removePaperItem(item)}>
+                                            Remove
+                                          </Button>
+                                        )}
+                                      </Stack>
+                                    </Box>
+                                  ))}
+                                  {sectionItems.length === 0 && (
+                                    <Typography variant="body2" color="text.secondary">No questions assigned.</Typography>
+                                  )}
+                                </Stack>
+                              </Box>
+                            );
+                          })}
+                        </>
+                        );
+                      })()}
+                    </>
+                  )}
+                </Stack>
+              </Box>
+            )}
+
+            {scheduleExam && (
+              <Box
+                id="exam-schedules-flow"
+                component="section"
+                sx={{
+                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  borderColor: "primary.light", bgcolor: "background.paper",
+                  boxShadow: "0 12px 32px rgba(23,54,83,.09)",
+                }}
+              >
+                <Stack spacing={2.5}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+                    sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box>
+                      <Chip size="small" color="primary" variant="outlined" label="SCHEDULES FLOW" sx={{ mb: 0.5 }} />
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>Schedules — {scheduleExam.name}</Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1}>
+                      <Button variant="outlined" onClick={() => setScheduleExam(null)}>← Back to list</Button>
+                      <Button variant="contained" onClick={() => void createSchedule()}
+                        disabled={saving || !schedulesLoaded || !scheduleStart || !scheduleEnd || !!overlappingSchedule
+                          || !Number.isFinite(startMillis) || !Number.isFinite(endMillis) || startMillis >= endMillis}>
+                        {saving ? <CircularProgress size={20} /> : "Add schedule"}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                  {error && <Alert severity="error">{error}</Alert>}
+                  {scheduleSuccess && <Alert severity="success">{scheduleSuccess}</Alert>}
+                  {schedulesLoaded && schedules.some((schedule) => schedule.status === "SCHEDULED"
+                    && new Date(schedule.endTime).getTime() > Date.now()) && (
+                    <Alert severity="info">An upcoming or active schedule already exists. You do not need to add another to publish.</Alert>
+                  )}
+                  <Stack spacing={1.25}>
+                    {schedules.map((schedule) => (
+                      <Box key={schedule.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5, bgcolor: "#F8FAFC" }}>
+                        <Typography sx={{ fontWeight: 600 }}>
+                          {new Date(schedule.startTime).toLocaleString()} – {new Date(schedule.endTime).toLocaleString()}
+                        </Typography>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 0.5 }}>
+                          <Chip size="small" label={schedule.status} />
+                          <Typography variant="caption">{schedule.timeZone}{schedule.lateEntryAllowed ? " · late entry allowed" : ""}</Typography>
+                          {schedule.status === "SCHEDULED" && new Date(schedule.startTime).getTime() > Date.now() && (
+                            <Button size="small" color="error" onClick={() => void cancelSchedule(schedule)}>Cancel schedule</Button>
+                          )}
+                        </Stack>
+                      </Box>
+                    ))}
+                  </Stack>
+                  <Box sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 3, bgcolor: "#F8FAFC" }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>Add a schedule</Typography>
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+                      <TextField type="datetime-local" fullWidth label="Start time" value={scheduleStart}
+                        onChange={(event) => setScheduleStart(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+                      <TextField type="datetime-local" fullWidth label="End time" value={scheduleEnd}
+                        onChange={(event) => setScheduleEnd(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+                      <FormControl sx={{ minWidth: 160 }}>
+                        <InputLabel id="late-entry-label">Late entry</InputLabel>
+                        <Select labelId="late-entry-label" label="Late entry" value={lateEntryAllowed ? "yes" : "no"}
+                          onChange={(event) => setLateEntryAllowed(event.target.value === "yes")}>
+                          <MenuItem value="no">Not allowed</MenuItem>
+                          <MenuItem value="yes">Allowed</MenuItem>
+                        </Select>
+                      </FormControl>
+                    </Stack>
+                    {overlappingSchedule && (
+                      <Alert severity="warning" sx={{ mt: 1.5 }}>
+                        This overlaps the existing schedule from {new Date(overlappingSchedule.startTime).toLocaleString()}
+                        {" to "}{new Date(overlappingSchedule.endTime).toLocaleString()}. Choose another time or use the existing schedule.
+                      </Alert>
+                    )}
+                  </Box>
+                </Stack>
+              </Box>
+            )}
+
+            {auditExam && (
+              <Box
+                id="exam-audit-flow"
+                component="section"
+                sx={{
+                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  borderColor: "primary.light", bgcolor: "background.paper",
+                  boxShadow: "0 12px 32px rgba(23,54,83,.09)",
+                }}
+              >
+                <Stack spacing={2.5}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+                    sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box>
+                      <Chip size="small" color="primary" variant="outlined" label="AUDIT HISTORY" sx={{ mb: 0.5 }} />
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>Audit history — {auditExam.name}</Typography>
+                    </Box>
+                    <Button variant="outlined" onClick={() => setAuditExam(null)}>← Back to list</Button>
+                  </Stack>
+                  {auditLogs.length === 0 ? (
+                    <Alert severity="info">No audit entries are available for this examination.</Alert>
+                  ) : auditLogs.map((entry) => (
+                    <Box key={entry.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5, bgcolor: "#F8FAFC" }}>
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                        <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>{entry.action.replaceAll("_", " ")}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </Typography>
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary">Actor {entry.performedBy}</Typography>
+                      {Boolean(entry.oldValues || entry.newValues) && (
+                        <Typography component="pre" variant="caption" sx={{
+                          whiteSpace: "pre-wrap", overflowWrap: "anywhere", mb: 0,
+                        }}>
+                          {JSON.stringify({ before: entry.oldValues, after: entry.newValues }, null, 2)}
+                        </Typography>
+                      )}
+                    </Box>
+                  ))}
+                </Stack>
+              </Box>
+            )}
+              </Stack>
+            </Box>
+          )}
 
           {error && <Alert severity="error">{error}</Alert>}
           {success && <Alert severity="success">{success}</Alert>}
@@ -1079,10 +2190,18 @@ export default function ExamManagementDashboard() {
               ))}
             </Stack>
           )}
-          {totalPages > 1 && (
-            <Pagination count={totalPages} page={page + 1}
-              onChange={(_, selectedPage) => setPage(selectedPage - 1)} color="primary" />
-          )}
+
+          <PaginationBar
+            totalItems={totalElements}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(0);
+            }}
+            pageSizeOptions={[5, 10, 20, 50]}
+          />
         </Stack>
       </Container>
 
@@ -1114,574 +2233,7 @@ export default function ExamManagementDashboard() {
       {connectionsExam && <MonitoringConnectionsDialog examId={connectionsExam.id} examName={connectionsExam.name}
         onClose={() => setConnectionsExam(null)} />}
 
-      <Dialog open={formOpen} onClose={() => setFormOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>{editing ? "Edit draft examination" : "Create examination"}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {error && <Alert severity="error">{error}</Alert>}
-            <TextField required label="Exam code" value={form.code} onChange={(event) => updateForm("code", event.target.value)} />
-            <TextField required label="Exam name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} />
-            <TextField label="Description" multiline minRows={2} value={form.description} onChange={(event) => updateForm("description", event.target.value)} />
-            <FormControl required fullWidth>
-              <InputLabel id="exam-category-label">Category</InputLabel>
-              <Select
-                labelId="exam-category-label"
-                label="Category"
-                value={form.categoryId}
-                onChange={(event) => updateForm("categoryId", event.target.value)}
-              >
-                {categories.map((category) => <MenuItem key={category.id} value={category.id}>{category.name}</MenuItem>)}
-              </Select>
-            </FormControl>
-            {categories.length === 0 && (
-              <Alert severity="warning">Create an examination category before creating an exam.</Alert>
-            )}
-            <Stack direction="row" spacing={2}>
-              <FormControl fullWidth>
-                <InputLabel id="exam-type-label">Type</InputLabel>
-                <Select labelId="exam-type-label" label="Type" value={form.type}
-                  onChange={(event) => updateForm("type", event.target.value as Exam["type"])}>
-                  {["OBJECTIVE", "DESCRIPTIVE", "MIXED", "CODING"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
-                </Select>
-              </FormControl>
-              <FormControl fullWidth>
-                <InputLabel id="exam-mode-label">Mode</InputLabel>
-                <Select labelId="exam-mode-label" label="Mode" value={form.mode}
-                  onChange={(event) => updateForm("mode", event.target.value as Exam["mode"])}>
-                  {["ONLINE", "OFFLINE", "HYBRID"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
-                </Select>
-              </FormControl>
-            </Stack>
-            <Stack direction="row" spacing={2}>
-              <TextField required type="number" label="Duration (minutes)" value={form.durationMinutes}
-                onChange={(event) => updateForm("durationMinutes", Number(event.target.value))}
-                slotProps={{ htmlInput: { min: 1 } }} fullWidth />
-              <TextField required type="number" label="Passing marks" value={form.passingMarks}
-                onChange={(event) => updateForm("passingMarks", Number(event.target.value))}
-                slotProps={{ htmlInput: { min: 0, step: 0.01 } }} fullWidth />
-            </Stack>
-            <TextField type="number" label="Passing percentage (optional)" value={form.passingPercentage}
-              helperText="When set, candidates must meet both the passing marks and percentage."
-              onChange={(event) => updateForm("passingPercentage", event.target.value)}
-              slotProps={{ htmlInput: { min: 0, max: 100, step: 0.01 } }} />
-            <TextField label="Instructions" multiline minRows={3} value={form.instructions}
-              onChange={(event) => updateForm("instructions", event.target.value)} />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setFormOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => void saveExam()}
-            disabled={saving || !form.code.trim() || !form.name.trim() || !form.categoryId
-              || form.durationMinutes < 1 || form.passingMarks < 0}>
-            {saving ? <CircularProgress size={20} /> : editing ? "Save changes" : "Create draft"}
-          </Button>
-        </DialogActions>
-      </Dialog>
 
-      <Dialog open={categoryOpen} onClose={() => setCategoryOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Examination categories</DialogTitle>
-        <DialogContent>
-          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-          <Stack spacing={1} sx={{ mb: 3, mt: 1 }}>
-            {categories.map((category) => (
-              <Stack key={category.id} direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                <Typography variant="body2" sx={{ flexGrow: 1 }}>{category.code} — {category.name}</Typography>
-                {canCreateCategory && <>
-                  <Button size="small" onClick={() => {
-                    setEditingCategoryId(category.id);
-                    setCategoryForm({ code: category.code, name: category.name, description: category.description ?? "" });
-                  }}>Edit</Button>
-                  <Button size="small" color="error" onClick={() => void deactivateCategory(category)}>Deactivate</Button>
-                </>}
-              </Stack>
-            ))}
-            {categories.length === 0 && <Typography color="text.secondary">No categories created.</Typography>}
-          </Stack>
-          {!canCreateCategory ? (
-            <Alert severity="info">Only administrators can add categories.</Alert>
-          ) : (
-            <Stack spacing={2}>
-              <Typography variant="subtitle1">{editingCategoryId ? "Edit category" : "Add a category"}</Typography>
-              <TextField required label="Code" value={categoryForm.code}
-                onChange={(event) => setCategoryForm({ ...categoryForm, code: event.target.value })} />
-              <TextField required label="Name" value={categoryForm.name}
-                onChange={(event) => setCategoryForm({ ...categoryForm, name: event.target.value })} />
-              <TextField label="Description" value={categoryForm.description}
-                onChange={(event) => setCategoryForm({ ...categoryForm, description: event.target.value })} />
-            </Stack>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCategoryOpen(false)}>Close</Button>
-          {canCreateCategory && (
-            <Button variant="contained" onClick={() => void createCategory()}
-              disabled={saving || !categoryForm.code.trim() || !categoryForm.name.trim()}>
-            {editingCategoryId ? "Save category" : "Create category"}
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={!!sectionExam} onClose={() => setSectionExam(null)} fullWidth maxWidth="sm">
-        <DialogTitle>Sections — {sectionExam?.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            {error && <Alert severity="error">{error}</Alert>}
-            {sections.map((section) => (
-              <Box key={section.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                  <Box sx={{ flexGrow: 1 }}>
-                    <Typography>{section.sequence}. {section.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {section.questionCount} questions · {section.totalMarks} marks
-                      {section.durationMinutes ? ` · ${section.durationMinutes} min` : ""}
-                      {section.negativeMarking ? " · Negative marking" : ""}
-                    </Typography>
-                    {section.description && (
-                      <Typography variant="body2" color="text.secondary">{section.description}</Typography>
-                    )}
-                  </Box>
-                  <Tooltip title="Move this section earlier">
-                    <span><Button size="small" onClick={() => void moveSection(section, -1)}
-                      aria-label="Move section up">↑</Button></span>
-                  </Tooltip>
-                  <Tooltip title="Move this section later">
-                    <span><Button size="small" onClick={() => void moveSection(section, 1)}
-                      aria-label="Move section down">↓</Button></span>
-                  </Tooltip>
-                  <Tooltip title="Edit the section name, order or options">
-                    <Button size="small" onClick={() => editSection(section)}>Edit</Button>
-                  </Tooltip>
-                  <Tooltip title="Delete this section">
-                    <Button size="small" color="error" onClick={() => void deleteSection(section)}>Delete</Button>
-                  </Tooltip>
-                </Stack>
-              </Box>
-            ))}
-            {sections.length === 0 && <Typography color="text.secondary">Add at least one section before building the paper.</Typography>}
-            <Divider />
-            <Typography variant="subtitle1">{editingSectionId ? "Edit section" : "Add a section"}</Typography>
-            <TextField required label="Section name" value={sectionName}
-              onChange={(event) => setSectionName(event.target.value)} />
-            <TextField label="Description" value={sectionDescription}
-              onChange={(event) => setSectionDescription(event.target.value)} />
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField required type="number" label="Sequence" value={sectionSequence}
-                onChange={(event) => setSectionSequence(Number(event.target.value))}
-                slotProps={{ htmlInput: { min: 1, step: 1 } }} />
-              <TextField type="number" label="Duration (minutes)" value={sectionDuration}
-                onChange={(event) => setSectionDuration(event.target.value)}
-                slotProps={{ htmlInput: { min: 1, step: 1 } }} />
-            </Stack>
-            <FormControlLabel control={<Checkbox checked={sectionNegativeMarking}
-              onChange={(event) => setSectionNegativeMarking(event.target.checked)} />}
-              label="Apply negative marking in this section" />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSectionExam(null)}>Close</Button>
-          <Button variant="contained" onClick={() => void saveSection()}
-            disabled={saving || !sectionName.trim() || sectionSequence < 1
-              || (sectionDuration !== "" && Number(sectionDuration) < 1)}>
-            {saving ? <CircularProgress size={20} /> : editingSectionId ? "Save section" : "Add section"}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={!!paperExam} onClose={() => setPaperExam(null)} fullWidth maxWidth="md">
-        <DialogTitle>Question paper — {paperExam?.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            {error && <Alert severity="error">{error}</Alert>}
-            {paperSections.length === 0 ? (
-              <Alert severity="warning">Create at least one section before creating a question paper.</Alert>
-            ) : (
-              <>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: "center" }}>
-                  {paperSnapshots.length > 0 && (
-                    <FormControl fullWidth>
-                      <InputLabel id="paper-version-label">Paper version</InputLabel>
-                      <Select labelId="paper-version-label" label="Paper version"
-                        value={paperSnapshot?.id ?? ""}
-                        onChange={(event) => void selectPaperSnapshot(event.target.value)}>
-                        {paperSnapshots.map((snapshot) => (
-                          <MenuItem key={snapshot.id} value={snapshot.id}>
-                            v{snapshot.version} · {snapshot.status}
-                            {snapshot.publishedAt ? ` · ${new Date(snapshot.publishedAt).toLocaleDateString()}` : ""}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  )}
-                  <Button variant="outlined" onClick={() => void createPaperSnapshot()} disabled={saving}>
-                    {paperSnapshot ? "Create new version" : "Start paper draft"}
-                  </Button>
-                </Stack>
-                {paperSnapshot && (
-                  <Alert severity={paperSnapshot.status === "DRAFT" ? "info" : "success"}>
-                    Paper v{paperSnapshot.version} · {paperSnapshot.status}
-                    {paperSnapshot.status !== "DRAFT" && " · Published snapshots are immutable."}
-                    {paperSnapshot.status !== "DRAFT" && paperSnapshot.contentHash
-                      ? ` Content hash: ${paperSnapshot.contentHash}` : ""}
-                  </Alert>
-                )}
-                {paperValidation && (
-                  <Alert severity={paperValidation.valid ? "success" : "warning"}>
-                    {paperValidation.valid
-                      ? "Question paper validation passed. Publication also requires the exam to be approved and scheduled."
-                      : (
-                        <>
-                          <Typography variant="subtitle2">The question paper needs attention:</Typography>
-                          {paperValidation.errors.map((validationError) => (
-                            <Typography key={validationError} variant="body2">• {validationError}</Typography>
-                          ))}
-                        </>
-                      )}
-                  </Alert>
-                )}
-                {!paperSnapshot && (
-                  <Alert severity="info">Create a version to start adding questions.</Alert>
-                )}
-                {paperSnapshot && (
-                  <>
-                <FormControl fullWidth>
-                  <InputLabel id="paper-section-label">Section</InputLabel>
-                  <Select labelId="paper-section-label" label="Section" value={paperSectionId}
-                    onChange={(event) => setPaperSectionId(event.target.value)}>
-                    {paperSections.map((section) => (
-                      <MenuItem key={section.id} value={section.id}>{section.sequence}. {section.name}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-                <Divider />
-                <Typography variant="subtitle1">Question Bank selection</Typography>
-                <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
-                  <FormControl fullWidth>
-                    <InputLabel id="question-difficulty-label">Difficulty</InputLabel>
-                    <Select labelId="question-difficulty-label" label="Difficulty" value={questionDifficulty}
-                      onChange={(event) => setQuestionDifficulty(event.target.value)}>
-                      <MenuItem value="">Any difficulty</MenuItem>
-                      {["EASY", "MEDIUM", "HARD"].map((item) =>
-                        <MenuItem key={item} value={item}>{item}</MenuItem>)}
-                    </Select>
-                  </FormControl>
-                  <TextField label="Question category UUID" value={questionCategoryId}
-                    onChange={(event) => setQuestionCategoryId(event.target.value)}
-                    helperText="Optional Question Bank category filter" fullWidth />
-                  <TextField label="Question type" value={questionType}
-                    onChange={(event) => setQuestionType(event.target.value)} fullWidth />
-                </Stack>
-                <Button variant="outlined" onClick={() => void searchQuestionBank()} disabled={saving}>
-                  Search Question Bank
-                </Button>
-                {bankQuestions.length > 0 && (
-                  <Stack spacing={1}>
-                    <Typography variant="body2" color="text.secondary">
-                      {bankQuestions.length} published version(s) found. Select one manually or auto-select a filtered set.
-                    </Typography>
-                    {bankQuestions.slice(0, 10).map((question) => (
-                      <Box key={question.questionVersionId}
-                        sx={{ p: 1.25, border: 1, borderColor: "divider", borderRadius: 2 }}>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                            <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                              {question.text?.trim() || "Question text unavailable from the Question Bank"}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {question.difficulty ?? "Unrated"}
-                              {question.questionType ? ` · ${question.questionType.replaceAll("_", " ")}` : ""}
-                            </Typography>
-                          </Box>
-                          <Button size="small" onClick={() => {
-                            setQuestionVersionId(question.questionVersionId);
-                            setQuestionDifficulty(question.difficulty ?? "");
-                            setQuestionType(question.questionType ?? "");
-                          }}>Use manually</Button>
-                        </Stack>
-                      </Box>
-                    ))}
-                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: "center" }}>
-                      <TextField type="number" label="Questions to select" value={questionCount}
-                        onChange={(event) => setQuestionCount(Number(event.target.value))}
-                        slotProps={{ htmlInput: { min: 1, max: 100 } }} />
-                      <Button variant="contained" onClick={() => void autoSelectQuestions()}
-                        disabled={saving || questionCount < 1 || questionCount > 100}>
-                        Auto-select {questionCount} questions
-                      </Button>
-                    </Stack>
-                  </Stack>
-                )}
-                <TextField label="Question version ID" value={questionVersionId}
-                  onChange={(event) => setQuestionVersionId(event.target.value)}
-                  helperText={bankQuestions.find((question) => question.questionVersionId === questionVersionId)?.text
-                    || "Select a Question Bank result or paste a published version UUID."} />
-                <TextField type="number" label="Marks" value={questionMarks}
-                  onChange={(event) => setQuestionMarks(Number(event.target.value))}
-                  slotProps={{ htmlInput: { min: 0.01, step: 0.01 } }} />
-                <TextField type="number" label="Negative marks" value={questionNegativeMarks}
-                  onChange={(event) => setQuestionNegativeMarks(Number(event.target.value))}
-                  slotProps={{ htmlInput: { min: 0, step: 0.01 } }} />
-                <Button variant="outlined" onClick={() => void addPaperItem()}
-                  disabled={saving || paperSnapshot.status !== "DRAFT"
-                    || !questionVersionId.trim() || questionMarks <= 0 || questionNegativeMarks < 0}>
-                  {saving ? <CircularProgress size={20} /> : "Add question"}
-                </Button>
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                  <Typography variant="subtitle1" sx={{ flexGrow: 1 }}>
-                    Paper preview ({paperItems.length} questions ·{" "}
-                    {paperItems.reduce((total, item) => total + Number(item.marks), 0)} marks)
-                  </Typography>
-                  <Button variant="outlined" onClick={() => void validatePaper()}
-                    disabled={saving || paperSnapshot.status !== "DRAFT"}>
-                    Validate paper
-                  </Button>
-                  <Button onClick={() => void refreshPaperPreview()} disabled={saving}>
-                    Refresh preview
-                  </Button>
-                </Stack>
-                {paperSections.map((section) => {
-                  const sectionItems = paperItems
-                    .filter((item) => item.sectionId === section.id)
-                    .sort((a, b) => a.sequence - b.sequence);
-                  const sectionMarks = sectionItems
-                    .reduce((total, item) => total + Number(item.marks), 0);
-                  return (
-                    <Box key={section.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5 }}>
-                      <Typography variant="subtitle2">
-                        {section.sequence}. {section.name} · {sectionItems.length} questions · {sectionMarks} marks
-                        {section.negativeMarking ? " · Negative marking" : ""}
-                      </Typography>
-                      <Stack spacing={1} sx={{ mt: 1 }}>
-                        {sectionItems.map((item) => (
-                          <Box key={item.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1 }}>
-                            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                                <Typography variant="body2" component="div" sx={{ overflowWrap: "anywhere" }}>
-                                  {item.sequence}.{" "}
-                                  {paperExam && <PaperQuestionText examId={paperExam.id} snapshotId={paperSnapshot.id}
-                                    questionVersionId={item.questionVersionId} />}
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary">
-                                  {item.marks} marks
-                                  {Number(item.negativeMarks) > 0 ? ` · −${item.negativeMarks} negative` : ""}
-                                  {item.difficulty ? ` · ${item.difficulty}` : ""}
-                                  {item.questionType ? ` · ${item.questionType.replaceAll("_", " ")}` : ""}
-                                </Typography>
-                              </Box>
-                              {paperSnapshot.status === "DRAFT" && (
-                                <Button size="small" color="error" onClick={() => void removePaperItem(item)}>
-                                  Remove
-                                </Button>
-                              )}
-                            </Stack>
-                          </Box>
-                        ))}
-                        {sectionItems.length === 0 && (
-                          <Typography variant="body2" color="text.secondary">No questions assigned.</Typography>
-                        )}
-                      </Stack>
-                  </Box>
-                  );
-                })}
-                  </>
-                )}
-              </>
-            )}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPaperExam(null)}>Close</Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={!!scheduleExam} onClose={() => setScheduleExam(null)} fullWidth maxWidth="sm">
-        <DialogTitle>Schedules — {scheduleExam?.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            {error && <Alert severity="error">{error}</Alert>}
-            {scheduleSuccess && <Alert severity="success">{scheduleSuccess}</Alert>}
-            {schedulesLoaded && schedules.some((schedule) => schedule.status === "SCHEDULED"
-              && new Date(schedule.endTime).getTime() > Date.now()) && (
-              <Alert severity="info">An upcoming or active schedule already exists. You do not need to add another to publish.</Alert>
-            )}
-            {schedules.map((schedule) => (
-              <Box key={schedule.id} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
-                <Typography>{new Date(schedule.startTime).toLocaleString()} – {new Date(schedule.endTime).toLocaleString()}</Typography>
-                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                  <Chip size="small" label={schedule.status} />
-                  <Typography variant="caption">{schedule.timeZone}{schedule.lateEntryAllowed ? " · late entry allowed" : ""}</Typography>
-                  {schedule.status === "SCHEDULED" && new Date(schedule.startTime).getTime() > Date.now() && (
-                    <Button size="small" color="error" onClick={() => void cancelSchedule(schedule)}>Cancel schedule</Button>
-                  )}
-                </Stack>
-              </Box>
-            ))}
-            <Typography variant="subtitle1">Add a schedule</Typography>
-            <TextField type="datetime-local" label="Start time" value={scheduleStart}
-              onChange={(event) => setScheduleStart(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-            <TextField type="datetime-local" label="End time" value={scheduleEnd}
-              onChange={(event) => setScheduleEnd(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-            {overlappingSchedule && (
-              <Alert severity="warning">
-                This overlaps the existing schedule from {new Date(overlappingSchedule.startTime).toLocaleString()}
-                {" to "}{new Date(overlappingSchedule.endTime).toLocaleString()}. Choose another time or use the existing schedule.
-              </Alert>
-            )}
-            <FormControl>
-              <InputLabel id="late-entry-label">Late entry</InputLabel>
-              <Select labelId="late-entry-label" label="Late entry" value={lateEntryAllowed ? "yes" : "no"}
-                onChange={(event) => setLateEntryAllowed(event.target.value === "yes")}>
-                <MenuItem value="no">Not allowed</MenuItem>
-                <MenuItem value="yes">Allowed</MenuItem>
-              </Select>
-            </FormControl>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setScheduleExam(null)}>Close</Button>
-          <Button variant="contained" onClick={() => void createSchedule()}
-            disabled={saving || !schedulesLoaded || !scheduleStart || !scheduleEnd || !!overlappingSchedule
-              || !Number.isFinite(startMillis) || !Number.isFinite(endMillis) || startMillis >= endMillis}>
-            {saving ? <CircularProgress size={20} /> : "Add schedule"}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={!!settingsExam} onClose={() => setSettingsExam(null)} fullWidth maxWidth="md">
-        <DialogTitle>Configuration — {settingsExam?.name}</DialogTitle>
-        <DialogContent>
-          {!settingsForm ? (
-            <Box role="status" sx={{ py: 4, display: "flex", justifyContent: "center" }}>
-              <CircularProgress />
-            </Box>
-          ) : (
-            <Stack spacing={2} sx={{ mt: 1 }}>
-              {settingsExam?.status !== "DRAFT" && (
-                <Alert severity="info">
-                  Settings are read-only after draft. Use an approved revision workflow before changing an approved or published examination.
-                </Alert>
-              )}
-              <Typography variant="subtitle2" color="text.secondary">Question behavior</Typography>
-              {([
-                ["shuffleQuestions", "Randomize question order"],
-                ["shuffleOptions", "Randomize multiple-choice options"],
-                ["negativeMarking", "Enable negative marking"],
-                ["allowBackNavigation", "Allow backward navigation"],
-                ["allowMarkForReview", "Allow marking questions for review"],
-                ["autoSubmit", "Automatically submit when time expires"],
-              ] as const).map(([field, label]) => (
-                <FormControlLabel key={field} label={label} disabled={settingsExam?.status !== "DRAFT"}
-                  control={<Checkbox checked={settingsForm[field]} disabled={settingsExam?.status !== "DRAFT"}
-                    onChange={(event) => setSettingsForm({ ...settingsForm, [field]: event.target.checked })} />} />
-              ))}
-              <TextField type="number" label="Maximum attempts" value={settingsForm.maxAttempts}
-                disabled={settingsExam?.status !== "DRAFT"}
-                onChange={(event) => setSettingsForm({ ...settingsForm, maxAttempts: Number(event.target.value) })}
-                slotProps={{ htmlInput: { min: 1, step: 1 } }} />
-              <Divider />
-              <Typography variant="subtitle2" color="text.secondary">Proctoring and recovery</Typography>
-              {([
-                ["webcamRequired", "Require camera during examination"],
-                ["screenSharingRequired", "Require screen sharing"],
-                ["tabChangeMonitoring", "Monitor tab changes"],
-              ] as const).map(([field, label]) => (
-                <FormControlLabel key={field} label={label} disabled={settingsExam?.status !== "DRAFT"}
-                  control={<Checkbox checked={settingsForm[field]} disabled={settingsExam?.status !== "DRAFT"}
-                    onChange={(event) => setSettingsForm({ ...settingsForm, [field]: event.target.checked })} />} />
-              ))}
-              {settingsForm.webcamRequired && (
-                <Alert severity="info">
-                  Students must enable a camera in the exam page. The preview is local and is not recorded or
-                  transmitted. This browser-side check can be bypassed and is not secure remote proctoring.
-                </Alert>
-              )}
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <FormControl fullWidth>
-                  <InputLabel id="result-visibility-label">Result visibility</InputLabel>
-                  <Select labelId="result-visibility-label" label="Result visibility"
-                    disabled={settingsExam?.status !== "DRAFT"}
-                    value={settingsForm.resultVisibility}
-                    onChange={(event) => setSettingsForm({ ...settingsForm,
-                      resultVisibility: event.target.value as ExamSettings["resultVisibility"] })}>
-                    <MenuItem value="AFTER_SUBMISSION">After submission</MenuItem>
-                    <MenuItem value="AFTER_PUBLICATION">After result publication</MenuItem>
-                    <MenuItem value="ADMIN_ONLY">Administrators only</MenuItem>
-                  </Select>
-                </FormControl>
-                <FormControl fullWidth>
-                  <InputLabel id="late-entry-label">Late entry policy</InputLabel>
-                  <Select labelId="late-entry-label" label="Late entry policy" value={settingsForm.lateEntryPolicy}
-                    disabled={settingsExam?.status !== "DRAFT"}
-                    onChange={(event) => setSettingsForm({ ...settingsForm,
-                      lateEntryPolicy: event.target.value as ExamSettings["lateEntryPolicy"] })}>
-                    <MenuItem value="DENY">Deny</MenuItem>
-                    <MenuItem value="ALLOW">Allow</MenuItem>
-                    <MenuItem value="ALLOW_WITH_GRACE">Allow with grace period</MenuItem>
-                  </Select>
-                </FormControl>
-              </Stack>
-              {settingsForm.lateEntryPolicy === "ALLOW_WITH_GRACE" && (
-                <TextField type="number" label="Late entry grace (minutes)"
-                  value={settingsForm.lateEntryGraceMinutes}
-                  disabled={settingsExam?.status !== "DRAFT"}
-                  onChange={(event) => setSettingsForm({ ...settingsForm,
-                    lateEntryGraceMinutes: Number(event.target.value) })}
-                  slotProps={{ htmlInput: { min: 1 } }} />
-              )}
-              <FormControl fullWidth>
-                <InputLabel id="recovery-policy-label">Session recovery</InputLabel>
-                <Select labelId="recovery-policy-label" label="Session recovery"
-                  value={settingsForm.sessionRecoveryPolicy}
-                  disabled={settingsExam?.status !== "DRAFT"}
-                  onChange={(event) => setSettingsForm({ ...settingsForm,
-                    sessionRecoveryPolicy: event.target.value as ExamSettings["sessionRecoveryPolicy"] })}>
-                  <MenuItem value="RESUME">Resume saved session</MenuItem>
-                  <MenuItem value="RESTART">Restart attempt</MenuItem>
-                  <MenuItem value="DENY">Do not allow recovery</MenuItem>
-                </Select>
-              </FormControl>
-            </Stack>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSettingsExam(null)}>Close</Button>
-          {settingsExam?.status === "DRAFT" && (
-            <Button variant="contained" onClick={() => void saveSettings()}
-              disabled={saving || !settingsForm}>
-              {saving ? <CircularProgress size={20} /> : "Validate and save"}
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={!!auditExam} onClose={() => setAuditExam(null)} fullWidth maxWidth="md">
-        <DialogTitle>Audit history — {auditExam?.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={1.5} sx={{ mt: 1 }}>
-            {auditLogs.length === 0 ? (
-              <Alert severity="info">No audit entries are available for this examination.</Alert>
-            ) : auditLogs.map((entry) => (
-              <Box key={entry.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5 }}>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                  <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>{entry.action.replaceAll("_", " ")}</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {new Date(entry.createdAt).toLocaleString()}
-                  </Typography>
-                </Stack>
-                <Typography variant="caption" color="text.secondary">Actor {entry.performedBy}</Typography>
-                {Boolean(entry.oldValues || entry.newValues) && (
-                  <Typography component="pre" variant="caption" sx={{
-                    whiteSpace: "pre-wrap", overflowWrap: "anywhere", mb: 0,
-                  }}>
-                    {JSON.stringify({ before: entry.oldValues, after: entry.newValues }, null, 2)}
-                  </Typography>
-                )}
-              </Box>
-            ))}
-          </Stack>
-        </DialogContent>
-        <DialogActions><Button onClick={() => setAuditExam(null)}>Close</Button></DialogActions>
-      </Dialog>
     </Box>
   );
 }

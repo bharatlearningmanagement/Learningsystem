@@ -10,6 +10,8 @@ import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.Progression
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.StudentEnrolmentResponse;
 import com.lms.exam.domain.academic.StudentEnrolmentStatus;
 import com.lms.exam.service.academic.StudentEnrolmentService;
+import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
+import com.lms.exam.tenantmanagement.context.TenantContextHolder;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
@@ -29,14 +31,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic/enrolments")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT', 'EXAMINER', 'CANDIDATE')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER', 'CANDIDATE')")
 public class StudentEnrolmentController {
     private final StudentEnrolmentService service;
     private final ActorContext actor;
+    private final TenantAccessValidator tenantAccess;
 
-    public StudentEnrolmentController(StudentEnrolmentService service, ActorContext actor) {
+    public StudentEnrolmentController(
+            StudentEnrolmentService service,
+            ActorContext actor,
+            TenantAccessValidator tenantAccess) {
         this.service = service;
         this.actor = actor;
+        this.tenantAccess = tenantAccess;
     }
 
     @GetMapping("/me")
@@ -46,7 +53,7 @@ public class StudentEnrolmentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
     public Page<StudentEnrolmentResponse> list(
             @RequestParam(required = false) UUID universityId,
             @RequestParam(required = false) UUID programmeOfferingId,
@@ -55,11 +62,15 @@ public class StudentEnrolmentController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {
-        return service.list(actor.organisationId(auth), universityId, programmeOfferingId, semesterId, status, page, size);
+        UUID effectiveUni = universityId != null ? universityId : TenantContextHolder.currentUniversityId();
+        if (effectiveUni != null) {
+            tenantAccess.requireUniversityMatch(effectiveUni);
+        }
+        return service.list(actor.organisationId(auth), effectiveUni, programmeOfferingId, semesterId, status, page, size);
     }
 
     @GetMapping("/eligibility")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
     public EligibilityResponse eligibility(
             @RequestParam UUID studentId,
             @RequestParam UUID programmeStructureId,
@@ -69,42 +80,43 @@ public class StudentEnrolmentController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
     public StudentEnrolmentResponse get(@PathVariable UUID id, JwtAuthenticationToken auth) {
         return service.get(actor.organisationId(auth), id);
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<StudentEnrolmentResponse> enrol(
             @Valid @RequestBody CreateEnrolmentRequest req, JwtAuthenticationToken auth) {
+        tenantAccess.requireUniversityMatch(req.universityId());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(service.enrol(actor.organisationId(auth), actor.userId(auth), req));
     }
 
     @PostMapping("/{id}/promote")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
     public StudentEnrolmentResponse promote(
             @PathVariable UUID id, @Valid @RequestBody PromoteRequest req, JwtAuthenticationToken auth) {
         return service.promote(actor.organisationId(auth), id, actor.userId(auth), req);
     }
 
     @PostMapping("/{id}/backlogs")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
     public StudentEnrolmentResponse updateBacklogs(
             @PathVariable UUID id, @Valid @RequestBody UpdateBacklogsRequest req, JwtAuthenticationToken auth) {
         return service.updateBacklogs(actor.organisationId(auth), id, actor.userId(auth), req);
     }
 
     @PostMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
     public StudentEnrolmentResponse changeStatus(
             @PathVariable UUID id, @Valid @RequestBody EnrolmentStatusRequest req, JwtAuthenticationToken auth) {
         return service.changeStatus(actor.organisationId(auth), id, actor.userId(auth), req);
     }
 
     @GetMapping("/{id}/progression")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
     public List<ProgressionEntryResponse> progression(@PathVariable UUID id, JwtAuthenticationToken auth) {
         return service.progressionHistory(actor.organisationId(auth), id);
     }

@@ -43,7 +43,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/exams")
 @Tag(name = "Examinations")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'EXAMINER', 'PROCTOR', 'INVIGILATOR', 'EVALUATOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER')")
 public class ExaminationController {
     private static final Set<String> SORTABLE_FIELDS = Set.of("createdAt", "updatedAt", "name", "code", "status");
 
@@ -59,7 +59,7 @@ public class ExaminationController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Create a draft examination")
     public ResponseEntity<ExamResponse> create(
             @Valid @RequestBody CreateExamRequest request, JwtAuthenticationToken authentication) {
@@ -104,7 +104,7 @@ public class ExaminationController {
     }
 
     @PutMapping("/{examId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Update a draft examination using optimistic concurrency")
     public ExamResponse update(
             @PathVariable UUID examId,
@@ -117,7 +117,7 @@ public class ExaminationController {
     }
 
     @DeleteMapping("/{examId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Remove a draft examination while retaining its records and audit history")
     public ResponseEntity<Void> delete(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         service.delete(actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
@@ -126,7 +126,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/submit-review")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Submit a draft examination for review")
     public ExamResponse submitReview(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -135,7 +135,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/approve")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Approve an examination submitted for review")
     public ExamResponse approve(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -144,7 +144,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/close")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Close a published examination")
     public ExamResponse close(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -153,7 +153,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/cancel")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Cancel a published examination")
     public ExamResponse cancel(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -162,7 +162,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/return-to-draft")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Return an examination to draft; only administrators may withdraw approval")
     public ExamResponse returnToDraft(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -171,7 +171,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/archive")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Archive a closed examination")
     public ExamResponse archive(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -180,7 +180,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/results/publish")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Release graded examination results to candidates")
     public ExamResponse publishResults(
             @PathVariable UUID examId, JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
@@ -205,13 +205,26 @@ public class ExaminationController {
 
     private boolean isAdministrator(JwtAuthenticationToken authentication) {
         return authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
-                        || authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
+                .anyMatch(authority -> Set.of(
+                        "ROLE_PLATFORM_SUPER_ADMIN",
+                        "ROLE_SUPER_ADMIN",
+                        "ROLE_MULTI_UNIVERSITY_ADMIN",
+                        "ROLE_UNIVERSITY_ADMIN",
+                        "ROLE_ADMIN",
+                        "ROLE_EXAM_CONTROLLER"
+                ).contains(authority.getAuthority()));
     }
 
     private boolean isExamManager(JwtAuthenticationToken authentication) {
         return authentication.getAuthorities().stream()
-                .anyMatch(authority -> Set.of("ROLE_DEPARTMENT", "ROLE_CONSULTANT", "ROLE_TEAMLEADER")
-                        .contains(authority.getAuthority()));
+                .anyMatch(authority -> Set.of(
+                        "ROLE_DEPARTMENT",
+                        "ROLE_DEPARTMENT_ADMIN",
+                        "ROLE_PROCTOR",
+                        "ROLE_INVIGILATOR",
+                        "ROLE_EVALUATOR",
+                        "ROLE_CONSULTANT",
+                        "ROLE_TEAMLEADER"
+                ).contains(authority.getAuthority()));
     }
 }

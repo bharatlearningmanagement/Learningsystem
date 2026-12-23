@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}/audit-logs")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class ExamAuditController {
     private final ExaminationRepository examinations;
     private final ExamAuditLogRepository auditLogs;
@@ -47,7 +47,7 @@ public class ExamAuditController {
         var exam = examinations.findByIdAndOrganisationId(examId, actorContext.organisationId(authentication))
                 .orElseThrow(() -> ApiException.notFound("Examination"));
         boolean administrator = authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(authority.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(authority.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(authority.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(authority.getAuthority())
                         || authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
         accessPolicy.requireAccess(exam, actorContext.userId(authentication), administrator);
         return auditLogs.findByExamIdOrderByCreatedAtDesc(examId,

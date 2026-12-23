@@ -23,6 +23,7 @@ import com.lms.exam.repository.ExamSettingsRepository;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.OutboxEventRepository;
 import com.lms.exam.repository.ExamAttemptRepository;
+import com.lms.exam.tenantmanagement.context.TenantContextHolder;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -79,6 +80,10 @@ public class ExaminationServiceImpl implements ExaminationService {
                 organisationId, actorId, command.code().trim(), command.name().trim(),
                 command.description(), category, command.type(), command.mode(), command.durationMinutes(),
                 command.passingMarks(), command.passingPercentage(), sanitize(command.instructions()));
+        UUID currentUniversityId = TenantContextHolder.currentUniversityId();
+        if (currentUniversityId != null) {
+            exam.assignUniversity(currentUniversityId);
+        }
         Examination saved;
         try {
             saved = examinations.saveAndFlush(exam);
@@ -143,6 +148,12 @@ public class ExaminationServiceImpl implements ExaminationService {
             com.lms.exam.domain.ExamMode mode, String query, Pageable pageable) {
         Specification<Examination> specification = (root, criteria, builder) ->
                 builder.equal(root.get("organisationId"), organisationId);
+        var tenantCtx = TenantContextHolder.get().orElse(null);
+        if (tenantCtx != null && tenantCtx.universityId() != null) {
+            UUID activeUniversityId = tenantCtx.universityId();
+            specification = specification.and((root, criteria, builder) ->
+                    builder.equal(root.get("universityId"), activeUniversityId));
+        }
         if (!administrator) {
             boolean examiner = accessPolicy.isAuthenticatedExaminer(actorId);
             specification = specification.and((root, criteria, builder) -> {

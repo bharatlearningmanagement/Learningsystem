@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/exam-categories")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'EXAMINER', 'PROCTOR', 'INVIGILATOR', 'EVALUATOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER')")
 public class CategoryController {
     private final CategoryService service;
     private final CategoryMapper mapper;
@@ -49,7 +49,7 @@ public class CategoryController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Create an examination category")
     public ResponseEntity<CategoryResponse> create(
             @Valid @RequestBody CategoryRequest request, JwtAuthenticationToken authentication) {
@@ -64,7 +64,7 @@ public class CategoryController {
     }
 
     @PutMapping("/{categoryId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public CategoryResponse update(@PathVariable java.util.UUID categoryId,
                                    @Valid @RequestBody CategoryRequest request,
                                    JwtAuthenticationToken authentication) {
@@ -73,7 +73,7 @@ public class CategoryController {
     }
 
     @DeleteMapping("/{categoryId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<Void> deactivate(
             @PathVariable java.util.UUID categoryId, JwtAuthenticationToken authentication) {
         service.deactivate(categoryId, actorContext.userId(authentication));

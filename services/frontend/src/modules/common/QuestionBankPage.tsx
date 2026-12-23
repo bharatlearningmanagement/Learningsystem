@@ -1,13 +1,49 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Container, FormControlLabel,
-  MenuItem, Stack, TextField, Typography,
+  MenuItem, Radio, Stack, Step, StepLabel, Stepper, TextField, Tooltip, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
+import { useTenantStore } from "../../shared/tenantStore";
+import PaginationBar, { paginate } from "./PaginationBar";
 
 type Difficulty = "EASY" | "MEDIUM" | "HARD";
-type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE";
+type QuestionType =
+  | "SINGLE_CHOICE"
+  | "MULTIPLE_CHOICE"
+  | "MCQ"
+  | "MULTIPLE_SELECT"
+  | "TRUE_FALSE"
+  | "SHORT_ANSWER"
+  | "LONG_ANSWER"
+  | "DESCRIPTIVE"
+  | "NUMERICAL"
+  | "FILE_UPLOAD";
+
+const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string; isChoice: boolean }[] = [
+  { value: "SINGLE_CHOICE", label: "Single Choice", isChoice: true },
+  { value: "MULTIPLE_CHOICE", label: "Multiple Choice", isChoice: true },
+  { value: "MCQ", label: "MCQ", isChoice: false },
+  { value: "MULTIPLE_SELECT", label: "Multiple Select", isChoice: false },
+  { value: "TRUE_FALSE", label: "True / False", isChoice: false },
+  { value: "SHORT_ANSWER", label: "Short Answer", isChoice: false },
+  { value: "LONG_ANSWER", label: "Long Answer", isChoice: false },
+  { value: "DESCRIPTIVE", label: "Descriptive", isChoice: false },
+  { value: "NUMERICAL", label: "Numerical", isChoice: false },
+  { value: "FILE_UPLOAD", label: "File Upload", isChoice: false },
+];
+
+const isChoiceType = (qt: QuestionType) =>
+  qt === "SINGLE_CHOICE" ||
+  qt === "MULTIPLE_CHOICE" ||
+  qt === "MCQ" ||
+  qt === "MULTIPLE_SELECT" ||
+  qt === "TRUE_FALSE";
+
+const isSingleCorrectType = (qt: QuestionType) =>
+  qt === "SINGLE_CHOICE" || qt === "TRUE_FALSE";
+
 type Status = "DRAFT" | "PUBLISHED";
 type Question = {
   questionVersionId: string; questionId: string; subjectId: string; subjectName: string | null; difficulty: Difficulty;
@@ -17,13 +53,39 @@ type Option = { text: string; correct: boolean };
 type Version = Omit<Question, "questionVersionId"> & {
   versionId: string; versionNumber: number; options: (Option & { id: string })[];
 };
-type Form = { subjectName: string; difficulty: Difficulty; questionType: QuestionType; text: string; options: Option[] };
+type Form = {
+  subjectName: string;
+  difficulty: Difficulty;
+  questionType: QuestionType;
+  text: string;
+  options: Option[];
+  maximumMarks: string;
+  expectedAnswer: string;
+  evaluationGuidelines: string;
+};
+
+type UniversityOpt = { id: string; code: string; name: string; status: string };
+type OfferingOpt = { id: string; universityId: string; programmeName: string; specialisationName: string | null; departmentName: string; status: string };
+type SessionOpt = { id: string; universityId: string; sessionCode: string; status: string };
+type StructureOpt = { id: string; programmeOfferingId: string; structureVersion: number; totalDurationYears: number; status: string };
+type SemesterOpt = { id: string; academicYearNumber: number; semesterNumber: number; semesterName: string };
+type SubjectOpt = { id: string; universityId: string; subjectCode: string; subjectName: string; status: string };
+type PageRes<T> = { content: T[] };
+
+const QUESTION_BANK_STEPS = [
+  { label: "Academic Context", tip: "Select Programme, Session, Structure, Year/Semester and Course." },
+  { label: "Question Type & Marks", tip: "Choose difficulty, question type (MCQ, Descriptive, etc.) and marks." },
+  { label: "Author Content", tip: "Write question text, options or expected answer and evaluation guidelines." },
+  { label: "Save Draft Version", tip: "Save the question as an editable draft version for review." },
+  { label: "Publish Version", tip: "Publish to lock an immutable version for Blueprints and Papers." },
+];
 
 const emptyForm = (): Form => ({
   subjectName: "", difficulty: "MEDIUM", questionType: "SINGLE_CHOICE", text: "",
   options: [{ text: "", correct: false }, { text: "", correct: false }],
+  maximumMarks: "5", expectedAnswer: "", evaluationGuidelines: "",
 });
-const pageSize = 20;
+
 const sectionSx = {
   p: { xs: 2, sm: 3 }, bgcolor: "background.paper", border: 1,
   borderColor: "divider", borderRadius: 3, boxShadow: "0 4px 18px rgba(30,41,59,.045)",
@@ -31,9 +93,14 @@ const sectionSx = {
 
 export default function QuestionBankPage() {
   const role = useAuthStore((state) => state.role);
-  const admin = role === "ADMIN" || role === "SUPER_ADMIN";
+  const activeUniversityId = useTenantStore((state) => state.activeUniversityId);
+  const activeUniversityName = useTenantStore((state) => state.activeUniversityName);
+  const admin = role === "ADMIN" || role === "SUPER_ADMIN" || role === "PLATFORM_SUPER_ADMIN"
+    || role === "MULTI_UNIVERSITY_ADMIN" || role === "UNIVERSITY_ADMIN" || role === "EXAM_CONTROLLER";
+
   const [status, setStatus] = useState<Status>("PUBLISHED");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
   const [items, setItems] = useState<Question[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,14 +115,71 @@ export default function QuestionBankPage() {
   const [type, setType] = useState("");
   const loadSequence = useRef(0);
 
+  // Academic master cascading dropdown state
+  const [universities, setUniversities] = useState<UniversityOpt[]>([]);
+  const [offerings, setOfferings] = useState<OfferingOpt[]>([]);
+  const [sessions, setSessions] = useState<SessionOpt[]>([]);
+  const [structures, setStructures] = useState<StructureOpt[]>([]);
+  const [semesters, setSemesters] = useState<SemesterOpt[]>([]);
+  const [subjects, setSubjects] = useState<SubjectOpt[]>([]);
+
+  const [uniId, setUniId] = useState(activeUniversityId ?? "");
+  const [offeringId, setOfferingId] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [structureId, setStructureId] = useState("");
+  const [semesterId, setSemesterId] = useState("");
+  const [selectedSubjectId, setSelectedSubjectId] = useState("");
+
+  useEffect(() => {
+    if (activeUniversityId) {
+      setUniId(activeUniversityId);
+      setOfferingId("");
+      setSessionId("");
+      setStructureId("");
+      setSemesterId("");
+      setSelectedSubjectId("");
+    }
+  }, [activeUniversityId]);
+
+  useEffect(() => {
+    Promise.all([
+      api.get<PageRes<UniversityOpt>>("/v1/academic/universities", { params: { page: 0, size: 100 } }).catch(() => ({ data: { content: [] } })),
+      api.get<PageRes<OfferingOpt>>("/v1/academic/programme-offerings", { params: { page: 0, size: 100 } }).catch(() => ({ data: { content: [] } })),
+      api.get<PageRes<SessionOpt>>("/v1/academic/sessions", { params: { page: 0, size: 100 } }).catch(() => ({ data: { content: [] } })),
+      api.get<PageRes<StructureOpt>>("/v1/academic/structures", { params: { page: 0, size: 100 } }).catch(() => ({ data: { content: [] } })),
+      api.get<PageRes<SubjectOpt>>("/v1/academic/subjects", { params: { page: 0, size: 100 } }).catch(() => ({ data: { content: [] } })),
+    ]).then(([uRes, oRes, sRes, stRes, subRes]) => {
+      setUniversities(uRes.data.content.filter((u) => u.status === "ACTIVE"));
+      setOfferings(oRes.data.content.filter((o) => o.status === "ACTIVE"));
+      setSessions(sRes.data.content.filter((s) => s.status === "ACTIVE"));
+      setStructures(stRes.data.content.filter((s) => s.status === "ACTIVE"));
+      setSubjects(subRes.data.content.filter((s) => s.status === "ACTIVE"));
+    });
+  }, [activeUniversityId]);
+
+  useEffect(() => {
+    if (!structureId) {
+      setSemesters([]);
+      setSemesterId("");
+      return;
+    }
+    api.get<SemesterOpt[]>(`/v1/academic/structures/${structureId}/semesters`)
+      .then((res) => setSemesters(res.data))
+      .catch(() => setSemesters([]));
+  }, [structureId]);
+
   const load = useCallback(async () => {
     const request = ++loadSequence.current;
     setLoading(true);
     setError("");
     try {
       const { data } = await api.get<Question[]>("/v1/question-bank/versions", {
-        params: { status, page, size: pageSize, subjectName: subject || undefined,
-          difficulty: difficulty || undefined, questionType: type || undefined },
+        params: {
+          status, page: 0, size: 100,
+          subjectName: subject || undefined,
+          difficulty: difficulty || undefined,
+          questionType: type || undefined,
+        },
       });
       if (request === loadSequence.current) setItems(data);
     } catch (reason) {
@@ -66,7 +190,8 @@ export default function QuestionBankPage() {
     } finally {
       if (request === loadSequence.current) setLoading(false);
     }
-  }, [status, page, subject, difficulty, type]);
+  }, [status, subject, difficulty, type, activeUniversityId]);
+
   useEffect(() => {
     void load();
     return () => { loadSequence.current++; };
@@ -81,17 +206,49 @@ export default function QuestionBankPage() {
       setError((reason as ApiError).message || "Question could not be loaded.");
     } finally { setBusy(false); }
   };
+
   const revise = (version: Version) => {
     setRevisionOf(version);
-    setForm({ subjectName: version.subjectName ?? "", difficulty: version.difficulty, questionType: version.questionType,
-      text: version.text, options: version.options.map(({ text, correct }) => ({ text, correct })) });
+    setForm({
+      subjectName: version.subjectName ?? "", difficulty: version.difficulty, questionType: version.questionType,
+      text: version.text, options: version.options.map(({ text, correct }) => ({ text, correct })),
+      maximumMarks: "5", expectedAnswer: "", evaluationGuidelines: "",
+    });
     setSelected(null); setSuccess(""); setError("");
     document.getElementById("question-editor")?.scrollIntoView({ behavior: "smooth" });
   };
+
   const save = async () => {
-    const correct = form.options.filter((option) => option.correct).length;
-    if (!form.subjectName.trim()) { setError("Enter a subject name."); return; }
     if (!form.text.trim()) { setError("Enter the question."); return; }
+
+    if (!isChoiceType(form.questionType)) {
+      if (!selectedSubjectId) {
+        setError("Select a Course / Subject from the dropdown for descriptive/extended question types.");
+        return;
+      }
+      setBusy(true); setError(""); setSuccess("");
+      try {
+        await api.post("/v1/academic/question-versions", {
+          subjectId: selectedSubjectId,
+          questionType: form.questionType,
+          difficulty: form.difficulty,
+          questionText: form.text.trim(),
+          maximumMarks: Number(form.maximumMarks) > 0 ? Number(form.maximumMarks) : 5,
+          expectedAnswer: form.expectedAnswer.trim() || null,
+          evaluationGuidelines: form.evaluationGuidelines.trim() || null,
+        });
+        setRevisionOf(null); setForm(emptyForm());
+        setSuccess(`Draft ${form.questionType.replaceAll("_", " ")} question saved.`);
+        if (status === "DRAFT" && page === 0) await load();
+        else { setPage(0); setStatus("DRAFT"); }
+      } catch (reason) {
+        setError((reason as ApiError).message || "Question could not be saved.");
+      } finally { setBusy(false); }
+      return;
+    }
+
+    const correct = form.options.filter((option) => option.correct).length;
+    if (!form.subjectName.trim()) { setError("Select a course/subject or enter a subject name."); return; }
     if (form.options.some((option) => !option.text.trim())) { setError("Enter text for every option."); return; }
     if (correct === 0 || (form.questionType === "SINGLE_CHOICE" && correct !== 1)) {
       setError(form.questionType === "SINGLE_CHOICE" ? "Select one correct option." : "Select at least one correct option.");
@@ -110,6 +267,7 @@ export default function QuestionBankPage() {
       setError((reason as ApiError).message || "Question could not be saved.");
     } finally { setBusy(false); }
   };
+
   const publish = async () => {
     if (!selected || !window.confirm(`Publish version ${selected.versionNumber}? Published versions cannot be changed.`)) return;
     setBusy(true); setError(""); setSuccess("");
@@ -122,87 +280,336 @@ export default function QuestionBankPage() {
     } finally { setBusy(false); }
   };
 
+  const filteredOfferings = offerings.filter((o) => !uniId || o.universityId === uniId);
+  const filteredSessions = sessions.filter((s) => !uniId || s.universityId === uniId);
+  const filteredStructures = structures.filter((st) => !offeringId || st.programmeOfferingId === offeringId);
+  const filteredSubjects = subjects.filter((sub) => !uniId || sub.universityId === uniId);
+
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
-        <Box sx={{ p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: "1px solid #D9E6F1",
-          background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)" }}>
-          <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>Content workspace</Typography>
+        <Box sx={{
+          p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: "1px solid #D9E6F1",
+          background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)",
+        }}>
+          <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
+            Content workspace
+          </Typography>
           <Typography variant="h4" component="h1">Question Bank</Typography>
-          <Typography color="text.secondary" sx={{ mt: 0.75 }}>Create choice questions and manage their versions.</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+            Create course-linked questions using academic master dropdowns and manage immutable versions.
+          </Typography>
         </Box>
-        <Alert severity="info">When no external Question Bank is configured, published local choice questions support candidate delivery and exact-match grading. The separate department paper approval workflow is not yet available.</Alert>
-        {error && <Alert severity="error">{error}</Alert>}
-        {success && <Alert severity="success">{success}</Alert>}
+
+        <Box sx={{
+          p: { xs: 2, sm: 2.5 }, borderRadius: 3.5, border: "1px solid #DCE5EE",
+          bgcolor: "background.paper", boxShadow: "0 4px 18px rgba(30,41,59,.045)",
+        }}>
+          <Stack spacing={1.5}>
+            <Box>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Box sx={{
+                  width: 30, height: 30, borderRadius: 2, display: "grid", placeItems: "center",
+                  bgcolor: "secondary.light", color: "secondary.dark", fontWeight: 800,
+                }}>✦</Box>
+                <Typography variant="h6">Create & publish a question in 5 steps</Typography>
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                Follow each step below so every question is cleanly mapped to a semester, course, and immutable version.
+              </Typography>
+            </Box>
+            <Stepper alternativeLabel activeStep={-1} sx={{
+              overflowX: "auto", px: { xs: 0, sm: 1 },
+              "& .MuiStepLabel-label": { typography: "caption", mt: 0.5 },
+              "& .MuiStepIcon-root": { color: "#B8C9D9" },
+              "& .MuiStepConnector-line": { borderColor: "#DCE5EE" },
+            }}>
+              {QUESTION_BANK_STEPS.map((step) => (
+                <Step key={step.label}>
+                  <Tooltip title={step.tip}>
+                    <StepLabel>{step.label}</StepLabel>
+                  </Tooltip>
+                </Step>
+              ))}
+            </Stepper>
+          </Stack>
+        </Box>
+
+        {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
+        {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
+
         <Box component="section" aria-labelledby="questions-heading" sx={sectionSx}>
-          <Typography id="questions-heading" variant="h6">Question versions</Typography>
+          <Typography id="questions-heading" variant="h6">Question versions ({items.length})</Typography>
           <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ my: 2 }}>
-            <TextField select label="Status" value={status} onChange={(e) => { setStatus(e.target.value as Status); setPage(0); }} sx={{ minWidth: 140 }}>
-              <MenuItem value="PUBLISHED">Published</MenuItem><MenuItem value="DRAFT">Draft</MenuItem>
+            <TextField select size="small" label="Status" value={status}
+              onChange={(e) => { setStatus(e.target.value as Status); setPage(0); }} sx={{ minWidth: 140 }}>
+              <MenuItem value="PUBLISHED">Published</MenuItem>
+              <MenuItem value="DRAFT">Draft</MenuItem>
             </TextField>
-            <TextField label="Subject name" value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} />
-            <Button onClick={() => {
-              const value = subjectFilter.trim();
-              setPage(0); setSubject(value); setError("");
-            }}>Apply subject</Button>
-            <TextField select label="Difficulty" value={difficulty} onChange={(e) => { setPage(0); setDifficulty(e.target.value); }} sx={{ minWidth: 140 }}>
-              <MenuItem value="">All</MenuItem>{["EASY", "MEDIUM", "HARD"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+            <TextField size="small" label="Subject name" value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} />
+            <Button variant="outlined" onClick={() => { setPage(0); setSubject(subjectFilter.trim()); setError(""); }}>
+              Apply
+            </Button>
+            <TextField select size="small" label="Difficulty" value={difficulty}
+              onChange={(e) => { setPage(0); setDifficulty(e.target.value); }} sx={{ minWidth: 140 }}>
+              <MenuItem value="">All</MenuItem>
+              {["EASY", "MEDIUM", "HARD"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
             </TextField>
-            <TextField select label="Type" value={type} onChange={(e) => { setPage(0); setType(e.target.value); }} sx={{ minWidth: 160 }}>
-              <MenuItem value="">All</MenuItem><MenuItem value="SINGLE_CHOICE">Single choice</MenuItem><MenuItem value="MULTIPLE_CHOICE">Multiple choice</MenuItem>
+            <TextField select size="small" label="Type" value={type}
+              onChange={(e) => { setPage(0); setType(e.target.value); }} sx={{ minWidth: 170 }}>
+              <MenuItem value="">All</MenuItem>
+              {QUESTION_TYPE_OPTIONS.map((opt) => (
+                <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+              ))}
             </TextField>
           </Stack>
-          {loading ? <CircularProgress aria-label="Loading questions" /> : items.length === 0
-            ? <Typography>No question versions match these filters.</Typography>
-            : <Stack spacing={1}>{items.map((item) => (
-              <Box key={item.questionVersionId} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2, bgcolor: "#F8FAFC", overflowWrap: "anywhere" }}>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
-                  <Box sx={{ flexGrow: 1 }}><Typography>{item.text}</Typography>
-                    <Typography variant="body2" color="text.secondary">{item.difficulty} · {item.questionType.replaceAll("_", " ")} · Subject {item.subjectName ?? `not named (${item.subjectId})`}</Typography></Box>
-                  <Chip label={item.status} size="small" /><Button disabled={busy} onClick={() => void openVersion(item.questionVersionId)}>View</Button>
-                </Stack>
-              </Box>))}</Stack>}
-          <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-            <Button disabled={loading || page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-            <Typography sx={{ alignSelf: "center" }}>Page {page + 1}</Typography>
-            <Button disabled={loading || items.length < pageSize} onClick={() => setPage(page + 1)}>Next</Button>
-          </Stack>
+
+          {loading ? <CircularProgress aria-label="Loading questions" /> : items.length === 0 ? (
+            <Typography color="text.secondary">No question versions match these filters.</Typography>
+          ) : (
+            <Stack spacing={1.25}>
+              {paginate(items, page, pageSize).map((item) => (
+                <Box key={item.questionVersionId} sx={{ border: 1, borderColor: "divider", borderRadius: 2.5, p: 2, bgcolor: "#F8FAFC", overflowWrap: "anywhere" }}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
+                    <Box sx={{ flexGrow: 1 }}>
+                      <Typography sx={{ fontWeight: 600 }}>{item.text}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {item.difficulty} · {item.questionType.replaceAll("_", " ")} · Subject: {item.subjectName ?? item.subjectId}
+                      </Typography>
+                    </Box>
+                    <Chip label={item.status} size="small" color={item.status === "PUBLISHED" ? "success" : "default"} />
+                    <Button size="small" variant="outlined" disabled={busy} onClick={() => void openVersion(item.questionVersionId)}>
+                      View
+                    </Button>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          )}
+
+          <PaginationBar
+            totalItems={items.length}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            pageSizeOptions={[5, 10, 20, 50]}
+          />
         </Box>
-        {selected && <Box component="section" aria-label="Selected question version" sx={{ ...sectionSx, overflowWrap: "anywhere" }}>
-          <Typography variant="h6">Version {selected.versionNumber} · {selected.status}</Typography>
-          <Typography>{selected.text}</Typography>
-          <Typography variant="body2">Question ID: {selected.questionId} · Version ID: {selected.versionId}</Typography>
-          {selected.options.map((option) => <Typography key={option.id}> {option.correct ? "✓ " : "○ "}{option.text}</Typography>)}
-          <Stack direction="row" sx={{ mt: 1, flexWrap: "wrap", gap: 1 }}>
-            <Button disabled={busy} onClick={() => revise(selected)}>Create new version</Button>
-            {admin && selected.status === "DRAFT" && <Button disabled={busy} variant="contained" onClick={() => void publish()}>Publish</Button>}
-            <Button onClick={() => setSelected(null)}>Close</Button>
-          </Stack>
-        </Box>}
-        <Box id="question-editor" component="section" aria-labelledby="editor-heading" sx={{ ...sectionSx, scrollMarginTop: 16, overflowWrap: "anywhere" }}>
+
+        {selected && (
+          <Box component="section" aria-label="Selected question version" sx={{ ...sectionSx, overflowWrap: "anywhere" }}>
+            <Stack spacing={1.25}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between" }}>
+                <Typography variant="h6">Version {selected.versionNumber} · {selected.status}</Typography>
+                <Chip size="small" label={selected.status} color={selected.status === "PUBLISHED" ? "success" : "default"} />
+              </Stack>
+              <Typography>{selected.text}</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Question ID: {selected.questionId} · Version ID: {selected.versionId}
+              </Typography>
+              {selected.options.map((option) => (
+                <Typography key={option.id} sx={{ color: option.correct ? "success.main" : "text.primary", fontWeight: option.correct ? 600 : 400 }}>
+                  {option.correct ? "✓ " : "○ "}{option.text}
+                </Typography>
+              ))}
+              <Stack direction="row" sx={{ mt: 1, flexWrap: "wrap", gap: 1 }}>
+                <Button variant="outlined" disabled={busy} onClick={() => revise(selected)}>Create new version</Button>
+                {admin && selected.status === "DRAFT" && (
+                  <Button disabled={busy} variant="contained" onClick={() => void publish()}>Publish</Button>
+                )}
+                <Button onClick={() => setSelected(null)}>Close</Button>
+              </Stack>
+            </Stack>
+          </Box>
+        )}
+
+        <Box id="question-editor" component="section" aria-labelledby="editor-heading" sx={{ ...sectionSx, scrollMarginTop: 16 }}>
           <Stack spacing={2}>
-            <Typography id="editor-heading" variant="h6">{revisionOf ? `New version of ${revisionOf.questionId}` : "Create question"}</Typography>
-            <TextField label="Subject name" required value={form.subjectName} onChange={(e) => setForm({ ...form, subjectName: e.target.value })} slotProps={{ htmlInput: { maxLength: 150 } }} helperText={revisionOf && !revisionOf.subjectName ? "This older question has no subject name; enter one for the new version." : "Use the same subject name to group related questions."} />
+            <Typography id="editor-heading" variant="h6">
+              {revisionOf ? `New version of ${revisionOf.questionId}` : "Create question"}
+            </Typography>
+
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Academic Context (Cascading Dropdowns)
+              </Typography>
+              {activeUniversityName && (
+                <Chip size="small" color="primary" variant="outlined" label={`University: ${activeUniversityName}`} />
+              )}
+            </Box>
+            <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" } }}>
+              <TextField select size="small" label="Programme & Specialisation" value={offeringId} disabled={!uniId && universities.length > 0}
+                onChange={(e) => {
+                  setOfferingId(e.target.value);
+                  setStructureId(""); setSemesterId("");
+                }}>
+                {filteredOfferings.map((o) => (
+                  <MenuItem key={o.id} value={o.id}>
+                    {o.programmeName}{o.specialisationName ? ` — ${o.specialisationName}` : ""} ({o.departmentName})
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField select size="small" label="Academic Session" value={sessionId} disabled={!uniId}
+                onChange={(e) => setSessionId(e.target.value)}>
+                {filteredSessions.map((s) => <MenuItem key={s.id} value={s.id}>{s.sessionCode}</MenuItem>)}
+              </TextField>
+
+              <TextField select size="small" label="Structure / Duration" value={structureId} disabled={!offeringId}
+                onChange={(e) => { setStructureId(e.target.value); setSemesterId(""); }}>
+                {filteredStructures.map((st) => (
+                  <MenuItem key={st.id} value={st.id}>v{st.structureVersion} ({st.totalDurationYears} yrs)</MenuItem>
+                ))}
+              </TextField>
+
+              <TextField select size="small" label="Year / Semester" value={semesterId} disabled={!structureId}
+                onChange={(e) => setSemesterId(e.target.value)}>
+                {semesters.map((sem) => (
+                  <MenuItem key={sem.id} value={sem.id}>Year {sem.academicYearNumber} · {sem.semesterName}</MenuItem>
+                ))}
+              </TextField>
+
+              <TextField select size="small" label="Course / Subject" value={selectedSubjectId} disabled={!uniId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedSubjectId(id);
+                  const found = filteredSubjects.find((s) => s.id === id);
+                  if (found) setForm((prev) => ({ ...prev, subjectName: found.subjectName }));
+                }}>
+                {filteredSubjects.map((s) => (
+                  <MenuItem key={s.id} value={s.id}>{s.subjectCode} — {s.subjectName}</MenuItem>
+                ))}
+              </TextField>
+            </Box>
+
+            <TextField
+              label="Subject name (auto-filled from Course dropdown)"
+              required
+              value={form.subjectName}
+              onChange={(e) => setForm({ ...form, subjectName: e.target.value })}
+              slotProps={{ htmlInput: { maxLength: 150 } }}
+            />
+
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-              <TextField select fullWidth label="Difficulty" value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value as Difficulty })}>
-                {["EASY", "MEDIUM", "HARD"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}</TextField>
-              <TextField select fullWidth label="Question type" value={form.questionType} onChange={(e) => setForm({ ...form, questionType: e.target.value as QuestionType, options: form.options.map((option) => ({ ...option, correct: false })) })}>
-                <MenuItem value="SINGLE_CHOICE">Single choice</MenuItem><MenuItem value="MULTIPLE_CHOICE">Multiple choice</MenuItem></TextField>
+              <TextField select fullWidth label="Difficulty" value={form.difficulty}
+                onChange={(e) => setForm({ ...form, difficulty: e.target.value as Difficulty })}>
+                {["EASY", "MEDIUM", "HARD"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
+              </TextField>
+              <TextField select fullWidth label="Question type" value={form.questionType}
+                onChange={(e) => {
+                  const nextType = e.target.value as QuestionType;
+                  const nextOptions = nextType === "TRUE_FALSE"
+                    ? [{ text: "True", correct: true }, { text: "False", correct: false }]
+                    : form.options.map((option) => ({ ...option, correct: false }));
+                  setForm({ ...form, questionType: nextType, options: nextOptions });
+                }}>
+                {QUESTION_TYPE_OPTIONS.map((opt) => (
+                  <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+                ))}
+              </TextField>
             </Stack>
-            <TextField label="Question" required multiline minRows={2} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} slotProps={{ htmlInput: { maxLength: 20000 } }} />
-            {form.options.map((option, index) => <Stack key={index} direction={{ xs: "column", sm: "row" }} spacing={1}>
-              <TextField fullWidth required label={`Option ${index + 1}`} value={option.text} slotProps={{ htmlInput: { maxLength: 4000 } }}
-                onChange={(e) => setForm({ ...form, options: form.options.map((item, i) => i === index ? { ...item, text: e.target.value } : item) })} />
-              <FormControlLabel label="Correct" control={<Checkbox checked={option.correct} onChange={(e) =>
-                setForm({ ...form, options: form.options.map((item, i) => i === index ? { ...item, correct: e.target.checked }
-                  : form.questionType === "SINGLE_CHOICE" && e.target.checked ? { ...item, correct: false } : item) })} />} />
-              <Button disabled={form.options.length <= 2} onClick={() => setForm({ ...form, options: form.options.filter((_, i) => i !== index) })}>Remove</Button>
-            </Stack>)}
-            <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
-              <Button disabled={form.options.length >= 20} onClick={() => setForm({ ...form, options: [...form.options, { text: "", correct: false }] })}>Add option</Button>
-              <Button disabled={busy} variant="contained" onClick={() => void save()}>Save draft</Button>
-              {revisionOf && <Button onClick={() => { setRevisionOf(null); setForm(emptyForm()); }}>Cancel revision</Button>}
-            </Stack>
+
+            <TextField label="Question" required multiline minRows={2} value={form.text}
+              onChange={(e) => setForm({ ...form, text: e.target.value })} slotProps={{ htmlInput: { maxLength: 20000 } }} />
+
+            {isChoiceType(form.questionType) ? (
+              <>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                  {isSingleCorrectType(form.questionType)
+                    ? "Select the single correct answer using the radio button."
+                    : "Select one or more correct answers using the checkboxes."}
+                </Typography>
+                {form.options.map((option, index) => (
+                  <Stack key={index} direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
+                    <TextField fullWidth required label={`Option ${index + 1}`} value={option.text}
+                      slotProps={{ htmlInput: { maxLength: 4000 } }}
+                      disabled={form.questionType === "TRUE_FALSE"}
+                      onChange={(e) => setForm({ ...form, options: form.options.map((item, i) => i === index ? { ...item, text: e.target.value } : item) })} />
+                    <FormControlLabel
+                      label={isSingleCorrectType(form.questionType) ? "Correct" : "Correct"}
+                      control={
+                        isSingleCorrectType(form.questionType) ? (
+                          <Radio
+                            checked={option.correct}
+                            onChange={() =>
+                              setForm({
+                                ...form,
+                                options: form.options.map((item, i) => ({ ...item, correct: i === index })),
+                              })
+                            }
+                          />
+                        ) : (
+                          <Checkbox
+                            checked={option.correct}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                options: form.options.map((item, i) =>
+                                  i === index ? { ...item, correct: e.target.checked } : item
+                                ),
+                              })
+                            }
+                          />
+                        )
+                      }
+                    />
+                    {form.questionType !== "TRUE_FALSE" && (
+                      <Button disabled={form.options.length <= 2}
+                        onClick={() => setForm({ ...form, options: form.options.filter((_, i) => i !== index) })}>
+                        Remove
+                      </Button>
+                    )}
+                  </Stack>
+                ))}
+                <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
+                  {form.questionType !== "TRUE_FALSE" && (
+                    <Button variant="outlined" disabled={form.options.length >= 20}
+                      onClick={() => setForm({ ...form, options: [...form.options, { text: "", correct: false }] })}>
+                      Add option
+                    </Button>
+                  )}
+                  <Button disabled={busy} variant="contained" onClick={() => void save()}>
+                    Save {form.questionType.replaceAll("_", " ")} draft
+                  </Button>
+                  {revisionOf && (
+                    <Button onClick={() => { setRevisionOf(null); setForm(emptyForm()); }}>Cancel revision</Button>
+                  )}
+                </Stack>
+              </>
+            ) : (
+              <Stack spacing={2}>
+                <TextField type="number" label="Maximum marks" value={form.maximumMarks}
+                  slotProps={{ htmlInput: { min: 0.5, step: 0.5 } }}
+                  onChange={(e) => setForm({ ...form, maximumMarks: e.target.value })}
+                  sx={{ maxWidth: 220 }} />
+                <TextField
+                  type={form.questionType === "NUMERICAL" ? "number" : "text"}
+                  label={
+                    form.questionType === "NUMERICAL"
+                      ? "Expected numeric answer"
+                      : form.questionType === "FILE_UPLOAD"
+                        ? "Allowed file types & size instructions (e.g. PDF, max 10 MB)"
+                        : "Expected answer / reference solution"
+                  }
+                  multiline={form.questionType !== "NUMERICAL"}
+                  minRows={form.questionType !== "NUMERICAL" ? 2 : undefined}
+                  value={form.expectedAnswer}
+                  onChange={(e) => setForm({ ...form, expectedAnswer: e.target.value })}
+                />
+                <TextField label="Evaluation / marking guidelines" multiline minRows={2}
+                  value={form.evaluationGuidelines}
+                  onChange={(e) => setForm({ ...form, evaluationGuidelines: e.target.value })} />
+                <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
+                  <Button disabled={busy} variant="contained" onClick={() => void save()}>
+                    Save {form.questionType.replaceAll("_", " ")} draft
+                  </Button>
+                  {revisionOf && (
+                    <Button onClick={() => { setRevisionOf(null); setForm(emptyForm()); }}>Cancel revision</Button>
+                  )}
+                </Stack>
+              </Stack>
+            )}
           </Stack>
         </Box>
       </Stack>

@@ -1,39 +1,127 @@
 import type { Role } from "../../shared/roles";
 
-export type PortalNavigationItem = { label: string; path: string; exact?: boolean };
+export type PortalNavigationItem = {
+  label: string;
+  path: string;
+  exact?: boolean;
+  group?: string;
+};
+
+export function isPlatformOrMultiUniversityRole(role: Role | null | undefined): boolean {
+  return (
+    role === "PLATFORM_SUPER_ADMIN" ||
+    role === "SUPER_ADMIN" ||
+    role === "MULTI_UNIVERSITY_ADMIN"
+  );
+}
+
+export function profilePathForRole(role: Role | null | undefined): string {
+  if (role === "STUDENT") return "/student/profile";
+  if (role === "DEPARTMENT" || role === "DEPARTMENT_ADMIN" || role === "FACULTY") {
+    return "/department/profile";
+  }
+  return "/admin/profile";
+}
 
 export function managementNavigation(role: Role): PortalNavigationItem[] {
   if (role === "STUDENT" || role === "VENDOR") return [];
-  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN"
-    || role === "UNIVERSITY_ADMIN" || role === "EXAM_CONTROLLER";
+
+  const isPlatform = role === "PLATFORM_SUPER_ADMIN" || role === "SUPER_ADMIN";
+  const isMultiUni = role === "MULTI_UNIVERSITY_ADMIN";
+  const isUniAdmin = role === "UNIVERSITY_ADMIN" || role === "ADMIN";
+  const isController = role === "EXAM_CONTROLLER";
+  const isExaminer = role === "EXAMINER" || role === "EVALUATOR";
+  const isProctor = role === "PROCTOR" || role === "INVIGILATOR";
   const isDept = role === "DEPARTMENT" || role === "DEPARTMENT_ADMIN" || role === "FACULTY";
-  const base = isDept ? "/department"
-    : role === "CONSULTANT" ? "/consultant"
-      : role === "TEAMLEADER" ? "/teamleader" : "/admin";
-  const items: PortalNavigationItem[] = [
-    { label: isDept || role === "CONSULTANT" || role === "TEAMLEADER"
-      ? "Examination assignments" : "Examinations", path: base, exact: true },
-  ];
-  if (isAdmin || isDept) {
-    items.push({ label: "Question Bank", path: `${base}/question-bank` });
-    items.push({ label: isAdmin ? "Departments" : "My departments", path: `${base}/departments` });
+
+  const base = isDept
+    ? "/department"
+    : role === "CONSULTANT"
+      ? "/consultant"
+      : role === "TEAMLEADER"
+        ? "/teamleader"
+        : "/admin";
+
+  const items: PortalNavigationItem[] = [];
+
+  // Platform group
+  if (isPlatform) {
+    items.push({ label: "Platform Dashboard", path: "/platform", group: "Platform" });
+    items.push({ label: "Universities", path: "/admin/universities", group: "Platform" });
   }
-  if (isAdmin) {
-    items.push({ label: "Universities", path: "/admin/universities" });
-    items.push({ label: "Academic Masters", path: "/admin/academic-masters" });
-    items.push({ label: "Academic Structure", path: "/admin/academic-structure" });
-    items.push({ label: "Subjects", path: "/admin/subjects" });
-    items.push({ label: "Student Enrolments", path: "/admin/student-enrolments" });
-    items.push({ label: "Marks & Timeframes", path: "/admin/assessment-schemes" });
-    items.push({ label: "Descriptive Qs", path: "/admin/descriptive-questions" });
-    items.push({ label: "Approvals", path: "/admin/approvals" });
-    items.push({ label: "Enrolments", path: "/admin/enrolments" });
-    items.push({ label: "Profile", path: "/admin/profile" });
+  if (isPlatform || isMultiUni) {
+    items.push({ label: "Assigned Universities", path: "/multi-university", group: "Platform" });
   }
+
+  // Primary home tab (top-level, ungrouped for fast access)
+  items.push({
+    label: isDept || role === "CONSULTANT" || role === "TEAMLEADER"
+      ? "Examination assignments"
+      : isProctor
+        ? "Live Examinations"
+        : "Examinations",
+    path: base,
+    exact: true,
+  });
+
+  // Proctor / Invigilator: minimal monitoring focus only (Profile is in header menu)
+  if (isProctor) {
+    return items;
+  }
+
+  // Examiner / Evaluator: question & assessment work only
+  if (isExaminer) {
+    items.push({ label: "Question Bank", path: "/admin/question-bank", group: "Question & Paper" });
+    items.push({ label: "Descriptive Qs", path: "/admin/descriptive-questions", group: "Question & Paper" });
+    items.push({ label: "Approvals", path: "/admin/approvals", group: "Question & Paper" });
+    return items;
+  }
+
+  // Department / Faculty
   if (isDept) {
-    items.push({ label: "Approvals", path: "/department/approvals" });
-    items.push({ label: "Profile", path: "/department/profile" });
+    items.push({ label: "Question Bank", path: "/department/question-bank", group: "Department" });
+    items.push({ label: "My departments", path: "/department/departments", group: "Department" });
+    items.push({ label: "Approvals", path: "/department/approvals", group: "Department" });
+    return items;
   }
+
+  // Exam Controller: exam lifecycle, enrolments, schemes, approvals (no RBAC / tenant admin)
+  if (isController) {
+    items.push({ label: "Question Bank", path: "/admin/question-bank", group: "Question & Paper" });
+    items.push({ label: "Blueprints", path: "/admin/blueprints", group: "Question & Paper" });
+    items.push({ label: "Descriptive Qs", path: "/admin/descriptive-questions", group: "Question & Paper" });
+    items.push({ label: "Marks & Timeframes", path: "/admin/assessment-schemes", group: "Academics" });
+    items.push({ label: "Approvals", path: "/admin/approvals", group: "Academics" });
+    items.push({ label: "Student Enrolments", path: "/admin/student-enrolments", group: "Students" });
+    return items;
+  }
+
+  // Platform, Multi-University & University Admins
+  if (isPlatform || isMultiUni || isUniAdmin) {
+    // Question & Paper group
+    items.push({ label: "Question Bank", path: "/admin/question-bank", group: "Question & Paper" });
+    items.push({ label: "Blueprints", path: "/admin/blueprints", group: "Question & Paper" });
+    items.push({ label: "Descriptive Qs", path: "/admin/descriptive-questions", group: "Question & Paper" });
+    items.push({ label: "Approvals", path: "/admin/approvals", group: "Question & Paper" });
+
+    // Academics group
+    items.push({ label: "Academic Masters", path: "/admin/academic-masters", group: "Academics" });
+    items.push({ label: "Academic Structure", path: "/admin/academic-structure", group: "Academics" });
+    items.push({ label: "Subjects", path: "/admin/subjects", group: "Academics" });
+    items.push({ label: "Marks & Timeframes", path: "/admin/assessment-schemes", group: "Academics" });
+
+    // Students group
+    items.push({ label: "Student Enrolments", path: "/admin/student-enrolments", group: "Students" });
+
+    // University Admin ONLY: Departments & Roles & RBAC (per university config)
+    if (isUniAdmin) {
+      items.push({ label: "Departments", path: "/admin/departments", group: "University Setup" });
+      items.push({ label: "Roles & RBAC", path: "/admin/rbac", group: "University Setup" });
+    }
+    return items;
+  }
+
+  // Consultant / TeamLeader
   return items;
 }
 

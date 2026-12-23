@@ -30,7 +30,7 @@ public class ScreenshotController {
     }
 
     @PostMapping(value = "/exams/{examId}/attempts/{attemptId}/screenshots", consumes = "multipart/form-data")
-    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public ResponseEntity<ScreenshotEvidenceService.Screenshot> upload(
             @PathVariable UUID examId,
             @PathVariable UUID attemptId,
@@ -49,7 +49,7 @@ public class ScreenshotController {
     }
 
     @GetMapping("/exams/{examId}/screenshots")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public List<ScreenshotEvidenceService.Screenshot> listByExam(
             @PathVariable UUID examId,
             @RequestParam(defaultValue = "0") int page,

@@ -1,0 +1,307 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert, Box, Button, Card, Chip, Container, MenuItem, Stack, Step, StepLabel, Stepper,
+  Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+} from "@mui/material";
+import { api, type ApiError } from "../../shared/api";
+import { useTenantStore } from "../../shared/tenantStore";
+import PaginationBar, { paginate } from "./PaginationBar";
+
+type SectionDraft = {
+  sectionName: string;
+  sequenceNo: number;
+  questionType: string;
+  questionQuantity: number;
+  requiredAnswerCount: number;
+  marksPerQuestion: number;
+  descriptiveWordLimit: string;
+  mandatory: boolean;
+};
+
+type BlueprintView = {
+  id: string;
+  blueprintCode: string;
+  title: string;
+  blueprintVersion: number;
+  maximumMarks: number;
+  totalAttemptableMarks: number;
+  durationMinutes: number;
+  status: string;
+  sections: {
+    id: string;
+    sectionName: string;
+    sequenceNo: number;
+    questionType: string;
+    questionQuantity: number;
+    requiredAnswerCount: number;
+    marksPerQuestion: number;
+    descriptiveWordLimit: number | null;
+    sectionTotalMarks: number;
+  }[];
+};
+
+const WORD_LIMIT_PRESETS = ["50", "100", "150", "200", "250", "300", "500"];
+const QUESTION_TYPES = [
+  "SINGLE_CHOICE", "MULTIPLE_CHOICE", "MCQ", "TRUE_FALSE",
+  "SHORT_ANSWER", "LONG_ANSWER", "DESCRIPTIVE", "NUMERICAL", "CODING",
+];
+
+const emptySection = (seq: number): SectionDraft => ({
+  sectionName: `Section ${String.fromCharCode(64 + seq)}`,
+  sequenceNo: seq,
+  questionType: "MCQ",
+  questionQuantity: 10,
+  requiredAnswerCount: 10,
+  marksPerQuestion: 2,
+  descriptiveWordLimit: "",
+  mandatory: true,
+});
+
+export default function QuestionPaperBlueprintPage() {
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
+  const [blueprints, setBlueprints] = useState<BlueprintView[]>([]);
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [code, setCode] = useState("");
+  const [title, setTitle] = useState("");
+  const [maxMarks, setMaxMarks] = useState("100");
+  const [duration, setDuration] = useState("120");
+  const [sections, setSections] = useState<SectionDraft[]>([emptySection(1)]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const { data } = await api.get<BlueprintView[]>("/v1/question-paper-blueprints", {
+        params: { universityId: activeUniversityId || undefined },
+      });
+      setBlueprints(data);
+    } catch (reason) {
+      setError((reason as ApiError).message || "Blueprints could not be loaded.");
+    }
+  }, [activeUniversityId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const grandTotal = sections.reduce(
+    (sum, s) => sum + Number(s.marksPerQuestion || 0) * Number(s.requiredAnswerCount || 0),
+    0
+  );
+  const exceedsMax = grandTotal > Number(maxMarks || 0);
+
+  const createBlueprint = async () => {
+    if (!code.trim() || !title.trim()) { setError("Enter blueprint code and title."); return; }
+    if (exceedsMax) {
+      setError(`Cannot save blueprint. Maximum marks exceeded. Max: ${maxMarks}, Total: ${grandTotal}.`);
+      return;
+    }
+    setBusy(true); setError(""); setSuccess("");
+    try {
+      await api.post("/v1/question-paper-blueprints", {
+        universityId: activeUniversityId || undefined,
+        blueprintCode: code.trim(),
+        title: title.trim(),
+        maximumMarks: Number(maxMarks),
+        durationMinutes: Number(duration),
+        sections: sections.map((s) => ({
+          sectionName: s.sectionName,
+          sequenceNo: s.sequenceNo,
+          questionType: s.questionType,
+          questionQuantity: Number(s.questionQuantity),
+          requiredAnswerCount: Number(s.requiredAnswerCount),
+          marksPerQuestion: Number(s.marksPerQuestion),
+          descriptiveWordLimit: s.descriptiveWordLimit ? Number(s.descriptiveWordLimit) : null,
+          mandatory: s.mandatory,
+        })),
+      });
+      setCode(""); setTitle(""); setSections([emptySection(1)]);
+      setSuccess("Question paper blueprint created.");
+      await load();
+    } catch (reason) {
+      setError((reason as ApiError).message || "Could not create blueprint.");
+    } finally { setBusy(false); }
+  };
+
+  const approveBlueprint = async (id: string) => {
+    if (!window.confirm("Approve this blueprint? Approved blueprints become immutable.")) return;
+    setBusy(true); setError(""); setSuccess("");
+    try {
+      await api.post(`/v1/question-paper-blueprints/${id}/approve`);
+      setSuccess("Blueprint approved and locked as immutable authority.");
+      await load();
+    } catch (reason) {
+      setError((reason as ApiError).message || "Could not approve blueprint.");
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
+      <Stack spacing={3}>
+        <Box sx={{
+          p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: "1px solid #D9E6F1",
+          background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)",
+        }}>
+          <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
+            Examination Structure Authority
+          </Typography>
+          <Typography variant="h4" component="h1">Question Paper Blueprints</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+            Define immutable exam structure, section quantities, marks per question, and descriptive word limits before building papers.
+          </Typography>
+        </Box>
+
+        <Box sx={{
+          p: { xs: 2, sm: 2.5 }, borderRadius: 3.5, border: "1px solid #DCE5EE",
+          bgcolor: "background.paper", boxShadow: "0 4px 18px rgba(30,41,59,.045)",
+        }}>
+          <Stack spacing={1.5}>
+            <Box>
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Box sx={{
+                  width: 30, height: 30, borderRadius: 2, display: "grid", placeItems: "center",
+                  bgcolor: "secondary.light", color: "secondary.dark", fontWeight: 800,
+                }}>✦</Box>
+                <Typography variant="h6">Configure a blueprint in 4 steps</Typography>
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                Approved blueprints become the immutable structure authority for Question Papers.
+              </Typography>
+            </Box>
+            <Stepper alternativeLabel activeStep={-1} sx={{
+              overflowX: "auto", px: { xs: 0, sm: 1 },
+              "& .MuiStepLabel-label": { typography: "caption", mt: 0.5 },
+              "& .MuiStepIcon-root": { color: "#B8C9D9" },
+              "& .MuiStepConnector-line": { borderColor: "#DCE5EE" },
+            }}>
+              {[
+                { label: "Blueprint Details", tip: "Set blueprint code, title, maximum marks, and exam duration." },
+                { label: "Add Sections", tip: "Configure question type, total quantity, attempt count, marks, and word limits." },
+                { label: "Verify Marks Total", tip: "Ensure total attemptable marks do not exceed maximum marks." },
+                { label: "Save & Approve", tip: "Save draft and approve to lock the blueprint as immutable." },
+              ].map((s) => (
+                <Step key={s.label}>
+                  <Tooltip title={s.tip}><StepLabel>{s.label}</StepLabel></Tooltip>
+                </Step>
+              ))}
+            </Stepper>
+          </Stack>
+        </Box>
+
+        {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
+        {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
+
+        <Card sx={{ p: 3 }}>
+          <Stack spacing={2}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+              <Typography variant="h6">Create Blueprint</Typography>
+              <Chip
+                color={exceedsMax ? "error" : grandTotal === Number(maxMarks) ? "success" : "primary"}
+                label={`Section Total: ${grandTotal} / ${maxMarks} Marks`}
+              />
+            </Stack>
+
+            <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 2fr 1fr 1fr" } }}>
+              <TextField size="small" label="Blueprint code" value={code} onChange={(e) => setCode(e.target.value)} required />
+              <TextField size="small" label="Blueprint title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+              <TextField size="small" type="number" label="Max marks" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} />
+              <TextField size="small" type="number" label="Duration (min)" value={duration} onChange={(e) => setDuration(e.target.value)} />
+            </Box>
+
+            {sections.map((sec, idx) => (
+              <Box key={idx} sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2.5, bgcolor: "#F8FAFC" }}>
+                <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: { xs: "1fr", sm: "1.4fr 1.2fr 0.8fr 0.8fr 0.8fr 1fr" } }}>
+                  <TextField size="small" label="Section name" value={sec.sectionName}
+                    onChange={(e) => setSections(sections.map((s, i) => i === idx ? { ...s, sectionName: e.target.value } : s))} />
+                  <TextField select size="small" label="Question type" value={sec.questionType}
+                    onChange={(e) => setSections(sections.map((s, i) => i === idx ? { ...s, questionType: e.target.value } : s))}>
+                    {QUESTION_TYPES.map((t) => <MenuItem key={t} value={t}>{t.replaceAll("_", " ")}</MenuItem>)}
+                  </TextField>
+                  <TextField size="small" type="number" label="Qty" value={sec.questionQuantity}
+                    onChange={(e) => {
+                      const q = Number(e.target.value);
+                      setSections(sections.map((s, i) => i === idx ? { ...s, questionQuantity: q, requiredAnswerCount: Math.min(s.requiredAnswerCount, q || 1) } : s));
+                    }} />
+                  <TextField size="small" type="number" label="Attempt" value={sec.requiredAnswerCount}
+                    onChange={(e) => setSections(sections.map((s, i) => i === idx ? { ...s, requiredAnswerCount: Number(e.target.value) } : s))} />
+                  <TextField size="small" type="number" label="Marks/Q" value={sec.marksPerQuestion}
+                    onChange={(e) => setSections(sections.map((s, i) => i === idx ? { ...s, marksPerQuestion: Number(e.target.value) } : s))} />
+                  <TextField select size="small" label="Word limit" value={sec.descriptiveWordLimit}
+                    onChange={(e) => setSections(sections.map((s, i) => i === idx ? { ...s, descriptiveWordLimit: e.target.value } : s))}>
+                    <MenuItem value="">N/A</MenuItem>
+                    {WORD_LIMIT_PRESETS.map((w) => <MenuItem key={w} value={w}>{w} Words</MenuItem>)}
+                  </TextField>
+                </Box>
+                <Stack direction="row" sx={{ mt: 1, justifyContent: "space-between", alignItems: "center" }}>
+                  <Typography variant="caption" color="text.secondary">
+                    Section Attemptable Total: <strong>{sec.marksPerQuestion * sec.requiredAnswerCount} marks</strong>
+                  </Typography>
+                  <Button size="small" color="error" disabled={sections.length <= 1}
+                    onClick={() => setSections(sections.filter((_, i) => i !== idx))}>
+                    Remove section
+                  </Button>
+                </Stack>
+              </Box>
+            ))}
+
+            <Stack direction="row" spacing={1}>
+              <Button variant="outlined" onClick={() => setSections([...sections, emptySection(sections.length + 1)])}>
+                + Add section
+              </Button>
+              <Button variant="contained" disabled={busy || exceedsMax} onClick={() => void createBlueprint()}>
+                Save blueprint draft
+              </Button>
+            </Stack>
+          </Stack>
+        </Card>
+
+        <Card variant="outlined">
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Blueprint</TableCell>
+                <TableCell>Version</TableCell>
+                <TableCell>Marks</TableCell>
+                <TableCell>Sections</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell align="right">Action</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {paginate(blueprints, page, pageSize).map((bp) => (
+                <TableRow key={bp.id}>
+                  <TableCell>
+                    <Typography sx={{ fontWeight: 600 }}>{bp.title}</Typography>
+                    <Typography variant="caption" color="text.secondary">{bp.blueprintCode}</Typography>
+                  </TableCell>
+                  <TableCell>v{bp.blueprintVersion}</TableCell>
+                  <TableCell>{bp.totalAttemptableMarks} / {bp.maximumMarks}</TableCell>
+                  <TableCell>{bp.sections.length}</TableCell>
+                  <TableCell>
+                    <Chip size="small" label={bp.status} color={bp.status === "APPROVED" ? "success" : "default"} />
+                  </TableCell>
+                  <TableCell align="right">
+                    {bp.status === "DRAFT" && (
+                      <Button size="small" variant="contained" disabled={busy} onClick={() => void approveBlueprint(bp.id)}>
+                        Approve
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+              {blueprints.length === 0 && (
+                <TableRow><TableCell colSpan={6} align="center">No blueprints created yet.</TableCell></TableRow>
+              )}
+            </TableBody>
+          </Table>
+          <Box sx={{ px: 2, pb: 1.5 }}>
+            <PaginationBar totalItems={blueprints.length} page={page} pageSize={pageSize}
+              onPageChange={setPage} onPageSizeChange={setPageSize} />
+          </Box>
+        </Card>
+      </Stack>
+    </Container>
+  );
+}

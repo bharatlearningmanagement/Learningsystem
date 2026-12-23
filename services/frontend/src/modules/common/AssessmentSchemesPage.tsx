@@ -15,6 +15,7 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useTenantStore } from "../../shared/tenantStore";
 
 type Structure = {
   id: string;
@@ -66,6 +67,7 @@ const sectionSx = {
 };
 
 export default function AssessmentSchemesPage() {
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [tab, setTab] = useState<"schemes" | "link" | "timeframe">("schemes");
   const [structures, setStructures] = useState<Structure[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
@@ -133,7 +135,18 @@ export default function AssessmentSchemesPage() {
 
   useEffect(() => {
     void loadAll();
-  }, [loadAll]);
+  }, [loadAll, activeUniversityId]);
+
+  const uniStructures = structures.filter(
+    (s) => s.status === "ACTIVE" && (!activeUniversityId || s.universityId === activeUniversityId)
+  );
+  const uniSessions = sessions.filter(
+    (s) => s.status === "ACTIVE" && (!activeUniversityId || s.universityId === activeUniversityId)
+  );
+  const uniStructureIds = new Set(uniStructures.map((s) => s.id));
+  const uniSchemes = schemes.filter(
+    (sc) => !activeUniversityId || uniStructureIds.has(sc.programmeStructureId)
+  );
 
   const mutate = async (fn: () => Promise<void>, ok: string) => {
     setBusy(true);
@@ -193,7 +206,7 @@ export default function AssessmentSchemesPage() {
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
                 <TextField select fullWidth label="Programme structure" value={structureId}
                   onChange={(e) => { setStructureId(e.target.value); setMappingId(""); }}>
-                  {structures.filter((s) => s.status === "ACTIVE").map((s) => (
+                  {uniStructures.map((s) => (
                     <MenuItem key={s.id} value={s.id}>
                       {s.universityName} · {s.programmeName} (v{s.structureVersion})
                     </MenuItem>
@@ -238,7 +251,7 @@ export default function AssessmentSchemesPage() {
                   Create scheme
                 </Button>
               </Stack>
-              {schemes.map((sc) => (
+              {uniSchemes.map((sc) => (
                 <Box key={sc.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
                     sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
@@ -278,7 +291,7 @@ export default function AssessmentSchemesPage() {
                 </TextField>
                 <TextField select fullWidth label="Programme structure" value={linkStructureId}
                   onChange={(e) => { setLinkStructureId(e.target.value); setLinkMappingId(""); setLinkSchemeId(""); setLinkSessionId(""); }}>
-                  {structures.filter((s) => s.status === "ACTIVE").map((s) => (
+                  {uniStructures.map((s) => (
                     <MenuItem key={s.id} value={s.id}>
                       {s.universityName} · {s.programmeName} (v{s.structureVersion})
                     </MenuItem>
@@ -288,7 +301,7 @@ export default function AssessmentSchemesPage() {
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
                 <TextField select fullWidth label="Academic session" value={linkSessionId} disabled={!linkStructureId}
                   onChange={(e) => setLinkSessionId(e.target.value)}>
-                  {sessions.filter((s) => s.status === "ACTIVE" && (!selectedLinkStructure || s.universityId === selectedLinkStructure.universityId)).map((s) => (
+                  {uniSessions.filter((s) => !selectedLinkStructure || s.universityId === selectedLinkStructure.universityId).map((s) => (
                     <MenuItem key={s.id} value={s.id}>{s.sessionCode}</MenuItem>
                   ))}
                 </TextField>

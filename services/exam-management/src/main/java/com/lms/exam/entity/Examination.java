@@ -32,6 +32,9 @@ public class Examination {
     @Column(name = "organisation_id", nullable = false, updatable = false)
     private UUID organisationId;
 
+    @Column(name = "university_id")
+    private UUID universityId;
+
     @Column(name = "exam_code", nullable = false, length = 50)
     private String code;
 
@@ -173,6 +176,8 @@ public class Examination {
 
     public UUID getId() { return id; }
     public UUID getOrganisationId() { return organisationId; }
+    public UUID getUniversityId() { return universityId; }
+    public void assignUniversity(UUID universityId) { this.universityId = universityId; }
     public String getCode() { return code; }
     public String getName() { return name; }
     public String getDescription() { return description; }

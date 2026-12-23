@@ -24,6 +24,8 @@ import com.lms.exam.bean.response.academic.AcademicMasterResponses.Specialisatio
 import com.lms.exam.domain.academic.AcademicStatus;
 import com.lms.exam.domain.academic.DegreeLevel;
 import com.lms.exam.service.academic.AcademicMasterService;
+import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
+import com.lms.exam.tenantmanagement.context.TenantContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -44,14 +46,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class AcademicMasterController {
     private final AcademicMasterService service;
     private final ActorContext actor;
+    private final TenantAccessValidator tenantAccess;
 
-    public AcademicMasterController(AcademicMasterService service, ActorContext actor) {
+    public AcademicMasterController(
+            AcademicMasterService service,
+            ActorContext actor,
+            TenantAccessValidator tenantAccess) {
         this.service = service;
         this.actor = actor;
+        this.tenantAccess = tenantAccess;
     }
 
     // ---- Departments
@@ -63,19 +70,24 @@ public class AcademicMasterController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {
-        return service.listDepartments(actor.organisationId(auth), universityId, status, q, page, size);
+        UUID effectiveUni = universityId != null ? universityId : TenantContextHolder.currentUniversityId();
+        if (effectiveUni != null) {
+            tenantAccess.requireUniversityMatch(effectiveUni);
+        }
+        return service.listDepartments(actor.organisationId(auth), effectiveUni, status, q, page, size);
     }
 
     @PostMapping("/departments")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<DepartmentResponse> createDepartment(
             @Valid @RequestBody CreateDepartmentRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
+        tenantAccess.requireUniversityMatch(req.universityId());
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 service.createDepartment(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
     }
 
     @PutMapping("/departments/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public DepartmentResponse updateDepartment(
             @PathVariable UUID id, @Valid @RequestBody UpdateDepartmentRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -83,7 +95,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/departments/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public DepartmentResponse departmentStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -102,7 +114,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/programme-types")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<ProgrammeTypeResponse> createProgrammeType(
             @Valid @RequestBody CreateProgrammeTypeRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -110,7 +122,7 @@ public class AcademicMasterController {
     }
 
     @PutMapping("/programme-types/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ProgrammeTypeResponse updateProgrammeType(
             @PathVariable UUID id, @Valid @RequestBody UpdateProgrammeTypeRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -118,7 +130,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/programme-types/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ProgrammeTypeResponse programmeTypeStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -138,7 +150,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/degrees")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<DegreeResponse> createDegree(
             @Valid @RequestBody CreateDegreeRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -146,7 +158,7 @@ public class AcademicMasterController {
     }
 
     @PutMapping("/degrees/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public DegreeResponse updateDegree(
             @PathVariable UUID id, @Valid @RequestBody UpdateDegreeRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -154,7 +166,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/degrees/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public DegreeResponse degreeStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -175,7 +187,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/programmes")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<ProgrammeResponse> createProgramme(
             @Valid @RequestBody CreateProgrammeRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -183,7 +195,7 @@ public class AcademicMasterController {
     }
 
     @PutMapping("/programmes/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ProgrammeResponse updateProgramme(
             @PathVariable UUID id, @Valid @RequestBody UpdateProgrammeRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -191,7 +203,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/programmes/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ProgrammeResponse programmeStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -210,7 +222,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/specialisations")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<SpecialisationResponse> createSpecialisation(
             @Valid @RequestBody CreateSpecialisationRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -218,7 +230,7 @@ public class AcademicMasterController {
     }
 
     @PutMapping("/specialisations/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public SpecialisationResponse updateSpecialisation(
             @PathVariable UUID id, @Valid @RequestBody UpdateSpecialisationRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -226,7 +238,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/specialisations/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public SpecialisationResponse specialisationStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -245,7 +257,11 @@ public class AcademicMasterController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {
-        return service.listOfferings(actor.organisationId(auth), universityId, departmentId, degreeId,
+        UUID effectiveUni = universityId != null ? universityId : TenantContextHolder.currentUniversityId();
+        if (effectiveUni != null) {
+            tenantAccess.requireUniversityMatch(effectiveUni);
+        }
+        return service.listOfferings(actor.organisationId(auth), effectiveUni, departmentId, degreeId,
                 programmeId, specialisationId, status, page, size);
     }
 
@@ -255,7 +271,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/programme-offerings")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<OfferingResponse> createOffering(
             @Valid @RequestBody CreateOfferingRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -263,7 +279,7 @@ public class AcademicMasterController {
     }
 
     @PutMapping("/programme-offerings/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public OfferingResponse updateOffering(
             @PathVariable UUID id, @Valid @RequestBody UpdateOfferingRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -271,7 +287,7 @@ public class AcademicMasterController {
     }
 
     @PostMapping("/programme-offerings/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public OfferingResponse offeringStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {

@@ -56,6 +56,7 @@ public class AuthController {
 
     public record TokenResponse(String token, String role) {}
     public record StudentResponse(UUID id, String fullName, String email) {}
+    public record ManagedUserResponse(UUID id, String fullName, String email, String role, boolean active) {}
     public record CandidateEligibilityResponse(UUID candidateId, boolean eligible) {}
     public record CandidateGroupRequest(@NotBlank @Size(max = 150) String name) {}
     public record CandidateGroupMembersRequest(
@@ -64,7 +65,8 @@ public class AuthController {
 
     private static final List<Role> EXAM_MANAGEMENT_ROLES =
             List.of(Role.DEPARTMENT, Role.CONSULTANT, Role.TEAMLEADER, Role.EXAMINER,
-                    Role.ADMIN, Role.SUPER_ADMIN);
+                    Role.ADMIN, Role.SUPER_ADMIN, Role.PLATFORM_SUPER_ADMIN,
+                    Role.MULTI_UNIVERSITY_ADMIN, Role.UNIVERSITY_ADMIN, Role.EXAM_CONTROLLER);
 
     @GetMapping("/students")
     public List<StudentResponse> listStudents(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
@@ -176,6 +178,34 @@ public class AuthController {
         createUser(r);
     }
 
+    @Operation(summary = "List all users with decrypted email addresses for administrators")
+    @GetMapping("/admin/users")
+    public List<ManagedUserResponse> listManagedUsers(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw ApiException.unauthorized("Administrator bearer token is required");
+        }
+        String actorRole;
+        try {
+            String token = authorization.substring("Bearer ".length());
+            actorRole = jwt.role(token);
+            users.findById(jwt.userId(token)).filter(User::isActive)
+                    .orElseThrow(() -> ApiException.unauthorized("Administrator account is inactive"));
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
+        if (!"ADMIN".equals(actorRole) && !"SUPER_ADMIN".equals(actorRole)
+                && !"PLATFORM_SUPER_ADMIN".equals(actorRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                    "Only administrators can list managed accounts");
+        }
+        return users.findAll().stream()
+                .map(u -> new ManagedUserResponse(u.getId(), u.getFullName(), u.getEmail(), u.getRole().name(), u.isActive()))
+                .sorted(Comparator.comparing(ManagedUserResponse::role)
+                        .thenComparing(ManagedUserResponse::email, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
     @Operation(summary = "Create a user with a privileged role")
     @PostMapping("/admin/users")
     @ResponseStatus(HttpStatus.CREATED)
@@ -198,12 +228,14 @@ public class AuthController {
         if (!actor.getRole().name().equals(actorRole)) {
             throw ApiException.unauthorized("Administrator token no longer matches the account role");
         }
-        if (!"ADMIN".equals(actorRole) && !"SUPER_ADMIN".equals(actorRole)) {
+        if (!"ADMIN".equals(actorRole) && !"SUPER_ADMIN".equals(actorRole)
+                && !"PLATFORM_SUPER_ADMIN".equals(actorRole)) {
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
                     "Only administrators can provision managed accounts");
         }
-        if (request.role() == Role.ADMIN || request.role() == Role.SUPER_ADMIN) {
-            if (!"SUPER_ADMIN".equals(actorRole)) {
+        if (request.role() == Role.ADMIN || request.role() == Role.SUPER_ADMIN
+                || request.role() == Role.PLATFORM_SUPER_ADMIN) {
+            if (!"SUPER_ADMIN".equals(actorRole) && !"PLATFORM_SUPER_ADMIN".equals(actorRole)) {
                 throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
                         "Only a super administrator can provision administrator accounts");
             }
@@ -211,6 +243,7 @@ public class AuthController {
                 && request.role() != Role.EXAMINER && request.role() != Role.PROCTOR
                 && request.role() != Role.DEPARTMENT && request.role() != Role.CONSULTANT
                 && request.role() != Role.TEAMLEADER && request.role() != Role.VENDOR
+                && request.role() != Role.MULTI_UNIVERSITY_ADMIN
                 && request.role() != Role.UNIVERSITY_ADMIN && request.role() != Role.DEPARTMENT_ADMIN
                 && request.role() != Role.FACULTY && request.role() != Role.EXAM_CONTROLLER
                 && request.role() != Role.EVALUATOR && request.role() != Role.INVIGILATOR) {

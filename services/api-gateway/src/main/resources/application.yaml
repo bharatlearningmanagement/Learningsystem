@@ -34,13 +34,13 @@ spring:
             - id: examination-management-service
               uri: ${EXAMINATION_MANAGEMENT_SERVICE_URL:http://localhost:5050}
               predicates:
-                - Path=/api/v1/academic/**,/api/v1/exams/**,/api/v1/exam-categories/**,/api/v1/candidate/exams,/api/v1/candidate/exams/**,/api/v1/question-bank/**,/api/v1/enrollment-catalog/**,/api/v1/enrollments,/api/v1/enrollments/**,/api/v1/admin/enrollments/**
+                - Path=/api/v1/tenant/**,/api/v1/platform/**,/api/v1/academic/**,/api/v1/exams/**,/api/v1/exam-categories/**,/api/v1/candidate/exams,/api/v1/candidate/exams/**,/api/v1/student/examinations/**,/api/v1/question-bank/**,/api/v1/question-paper-blueprints,/api/v1/question-paper-blueprints/**,/api/v1/proctoring/**,/api/v1/enrollment-catalog/**,/api/v1/enrollments,/api/v1/enrollments/**,/api/v1/admin/enrollments/**
 
 app:
   jwt:
     secret: ${JWT_SECRET}
   session:
-    idle-timeout-seconds: ${SESSION_IDLE_SECONDS:180}
+    idle-timeout-seconds: ${SESSION_IDLE_SECONDS:1200}
   cors:
     allowed-origin: ${CORS_ORIGIN:http://localhost:5173}
   rate-limit:

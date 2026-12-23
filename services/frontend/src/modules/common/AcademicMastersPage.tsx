@@ -17,6 +17,9 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { useTenantStore } from "../../shared/tenantStore";
+import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 
 type AcademicStatus = "ACTIVE" | "INACTIVE";
 type DegreeLevel =
@@ -119,6 +122,11 @@ const sectionSx = {
 };
 
 export default function AcademicMastersPage() {
+  const role = useAuthStore((s) => s.role);
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
+  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const canSelectUniversity = isPlatformOrMultiUniversityRole(role);
+
   const [tab, setTab] = useState<
     "departments" | "types" | "degrees" | "programmes" | "specialisations" | "offerings"
   >("offerings");
@@ -185,6 +193,13 @@ export default function AcademicMastersPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!canSelectUniversity && activeUniversityId) {
+      setOffUniversityId(activeUniversityId);
+      setDeptForm((prev) => ({ ...prev, universityId: activeUniversityId }));
+    }
+  }, [canSelectUniversity, activeUniversityId]);
 
   // Dynamic dependent reload: University -> Departments
   useEffect(() => {
@@ -288,13 +303,17 @@ export default function AcademicMastersPage() {
             <CircularProgress size={28} aria-label="Loading academic masters" />
           ) : tab === "departments" ? (
             <Stack spacing={2.5}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField select fullWidth label="University" value={deptForm.universityId}
-                  onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}>
-                  {universities.filter((u) => u.status === "ACTIVE").map((u) => (
-                    <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
-                  ))}
-                </TextField>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+                {canSelectUniversity ? (
+                  <TextField select fullWidth label="University" value={deptForm.universityId}
+                    onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}>
+                    {universities.filter((u) => u.status === "ACTIVE").map((u) => (
+                      <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
+                    ))}
+                  </TextField>
+                ) : activeUniversityName ? (
+                  <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "center" }} />
+                ) : null}
                 <TextField label="Code" value={deptForm.code} sx={{ minWidth: 160 }}
                   onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
                 <TextField fullWidth label="Department name" value={deptForm.name}
@@ -499,13 +518,17 @@ export default function AcademicMastersPage() {
               <Alert severity="info">
                 Dynamic cascade: University → Department → Degree → Programme → Specialisation. Changing a parent resets dependent selections.
               </Alert>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField select fullWidth label="University" value={offUniversityId}
-                  onChange={(e) => setOffUniversityId(e.target.value)}>
-                  {universities.filter((u) => u.status === "ACTIVE").map((u) => (
-                    <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
-                  ))}
-                </TextField>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+                {canSelectUniversity ? (
+                  <TextField select fullWidth label="University" value={offUniversityId}
+                    onChange={(e) => setOffUniversityId(e.target.value)}>
+                    {universities.filter((u) => u.status === "ACTIVE").map((u) => (
+                      <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
+                    ))}
+                  </TextField>
+                ) : activeUniversityName ? (
+                  <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "center" }} />
+                ) : null}
                 <TextField select fullWidth label="Department" value={offDepartmentId} disabled={!offUniversityId}
                   onChange={(e) => setOffDepartmentId(e.target.value)}>
                   {offDepartments.map((d) => (

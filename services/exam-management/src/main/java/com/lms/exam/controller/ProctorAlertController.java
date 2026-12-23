@@ -24,7 +24,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}/proctor-alerts")
-@PreAuthorize("hasAnyRole('PROCTOR', 'EXAMINER', 'ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize("hasAnyRole('PROCTOR', 'EXAMINER', 'ADMIN', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class ProctorAlertController {
     private final ProctorAlertService alerts;
     private final ActorContext actorContext;
@@ -64,7 +64,7 @@ public class ProctorAlertController {
     private void requireAccess(UUID examId, JwtAuthenticationToken authentication) {
         boolean proctorOrAdmin = authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_PROCTOR")
-                        || authority.getAuthority().equals("ROLE_ADMIN")
+                        || authority.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(authority.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(authority.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(authority.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(authority.getAuthority())
                         || authority.getAuthority().equals("ROLE_SUPER_ADMIN"));
         if (!proctorOrAdmin) {
             examinations.get(actorContext.organisationId(authentication), examId,

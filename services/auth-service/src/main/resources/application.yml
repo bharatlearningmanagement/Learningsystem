@@ -41,7 +41,7 @@ app:
     data-key: ${DATA_ENCRYPTION_KEY}
     hash-key: ${HASH_KEY}
   session:
-    idle-timeout-seconds: ${SESSION_IDLE_SECONDS:180}
+    idle-timeout-seconds: ${SESSION_IDLE_SECONDS:1200}
 
 
 springdoc:

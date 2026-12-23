@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/enrollment-catalog")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'CANDIDATE')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'CANDIDATE', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class EnrollmentCatalogController {
     private final EnrollmentCatalog catalog;
     private final ActorContext actor;
@@ -31,7 +31,7 @@ public class EnrollmentCatalogController {
     }
 
     @PostMapping("/institutions")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<EnrollmentCatalog.Institution> createInstitution(
             @Valid @RequestBody NameRequest request, JwtAuthenticationToken authentication) {
         return ResponseEntity.status(HttpStatus.CREATED).body(catalog.createInstitution(
@@ -39,7 +39,7 @@ public class EnrollmentCatalogController {
     }
 
     @PostMapping("/institutions/{institutionId}/courses")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<EnrollmentCatalog.Course> createCourse(@PathVariable UUID institutionId,
             @Valid @RequestBody NameRequest request, JwtAuthenticationToken authentication) {
         return ResponseEntity.status(HttpStatus.CREATED).body(catalog.createCourse(

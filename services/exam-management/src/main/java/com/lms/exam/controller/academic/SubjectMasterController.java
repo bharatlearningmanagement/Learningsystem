@@ -12,6 +12,8 @@ import com.lms.exam.bean.response.academic.SubjectResponses.SubjectResponse;
 import com.lms.exam.domain.academic.AcademicStatus;
 import com.lms.exam.domain.academic.SubjectType;
 import com.lms.exam.service.academic.SubjectMasterService;
+import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
+import com.lms.exam.tenantmanagement.context.TenantContextHolder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -32,14 +34,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE')")
 public class SubjectMasterController {
     private final SubjectMasterService service;
     private final ActorContext actor;
+    private final TenantAccessValidator tenantAccess;
 
-    public SubjectMasterController(SubjectMasterService service, ActorContext actor) {
+    public SubjectMasterController(
+            SubjectMasterService service,
+            ActorContext actor,
+            TenantAccessValidator tenantAccess) {
         this.service = service;
         this.actor = actor;
+        this.tenantAccess = tenantAccess;
     }
 
     @GetMapping("/subjects")
@@ -51,19 +58,24 @@ public class SubjectMasterController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {
-        return service.listSubjects(actor.organisationId(auth), universityId, subjectType, status, q, page, size);
+        UUID effectiveUni = universityId != null ? universityId : TenantContextHolder.currentUniversityId();
+        if (effectiveUni != null) {
+            tenantAccess.requireUniversityMatch(effectiveUni);
+        }
+        return service.listSubjects(actor.organisationId(auth), effectiveUni, subjectType, status, q, page, size);
     }
 
     @PostMapping("/subjects")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<SubjectResponse> createSubject(
             @Valid @RequestBody CreateSubjectRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
+        tenantAccess.requireUniversityMatch(req.universityId());
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 service.createSubject(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
     }
 
     @PutMapping("/subjects/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public SubjectResponse updateSubject(
             @PathVariable UUID id, @Valid @RequestBody UpdateSubjectRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -71,7 +83,7 @@ public class SubjectMasterController {
     }
 
     @PostMapping("/subjects/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public SubjectResponse setSubjectStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -99,7 +111,7 @@ public class SubjectMasterController {
     }
 
     @PostMapping("/programme-subject-mappings")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<MappingResponse> createMapping(
             @Valid @RequestBody CreateMappingRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
@@ -107,7 +119,7 @@ public class SubjectMasterController {
     }
 
     @PutMapping("/programme-subject-mappings/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public MappingResponse updateMapping(
             @PathVariable UUID id, @Valid @RequestBody UpdateMappingRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
@@ -115,7 +127,7 @@ public class SubjectMasterController {
     }
 
     @PostMapping("/programme-subject-mappings/{id}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public MappingResponse setMappingStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {

@@ -28,7 +28,7 @@ public class IncidentManagementController {
     }
 
     @PostMapping("/exams/attempts/{attemptId}/incidents")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public ResponseEntity<IncidentService.Incident> createManual(
             @PathVariable UUID attemptId,
             @RequestBody ManualIncidentRequest request,
@@ -39,7 +39,7 @@ public class IncidentManagementController {
     }
 
     @PostMapping("/incidents/{incidentId}/evidence")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public ResponseEntity<IncidentManagementService.IncidentEvidence> linkEvidence(
             @PathVariable UUID incidentId,
             @RequestBody LinkEvidenceRequest request,
@@ -50,14 +50,14 @@ public class IncidentManagementController {
     }
 
     @GetMapping("/incidents/{incidentId}/evidence")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public List<IncidentManagementService.IncidentEvidence> listEvidence(
             @PathVariable UUID incidentId, JwtAuthenticationToken auth) {
         return management.listEvidence(actor.organisationId(auth), incidentId);
     }
 
     @PostMapping("/exams/{examId}/incidents/{incidentId}/decisions")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public IncidentManagementService.ReviewDecision decide(
             @PathVariable UUID examId,
             @PathVariable UUID incidentId,
@@ -70,7 +70,7 @@ public class IncidentManagementController {
     }
 
     @GetMapping("/exams/{examId}/incidents/{incidentId}/decisions")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public List<IncidentManagementService.ReviewDecision> listDecisions(
             @PathVariable UUID examId,
             @PathVariable UUID incidentId,
@@ -89,7 +89,7 @@ public class IncidentManagementController {
     }
 
     @GetMapping("/incidents/{incidentId}/appeals")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public List<IncidentManagementService.Appeal> listAppeals(
             @PathVariable UUID incidentId, JwtAuthenticationToken auth) {
         return management.listAppeals(actor.organisationId(auth), incidentId);

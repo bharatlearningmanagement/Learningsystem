@@ -27,7 +27,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class AssessmentSchemeController {
     private final AssessmentSchemeService service;
     private final ActorContext actor;
@@ -54,7 +54,7 @@ public class AssessmentSchemeController {
     }
 
     @PostMapping("/assessment-schemes")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<SchemeResponse> create(
             @Valid @RequestBody CreateSchemeRequest req, JwtAuthenticationToken auth) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -62,7 +62,7 @@ public class AssessmentSchemeController {
     }
 
     @PostMapping("/assessment-schemes/{schemeId}/approve")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public SchemeResponse approve(
             @PathVariable UUID schemeId, @Valid @RequestBody ApproveSchemeRequest req, JwtAuthenticationToken auth) {
         return service.approve(actor.organisationId(auth), schemeId, actor.userId(auth), req.version());
@@ -83,7 +83,7 @@ public class AssessmentSchemeController {
     }
 
     @PutMapping("/exams/{examId}/academic-link")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ExamAcademicLinkResponse linkExam(
             @PathVariable UUID examId, @Valid @RequestBody LinkExamAcademicRequest req, JwtAuthenticationToken auth) {
         return service.linkExam(actor.organisationId(auth), examId, actor.userId(auth), req);

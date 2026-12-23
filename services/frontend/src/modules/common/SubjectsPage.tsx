@@ -17,6 +17,9 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { useTenantStore } from "../../shared/tenantStore";
+import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 
 type SubjectType = "THEORY" | "PRACTICAL" | "LABORATORY" | "PROJECT" | "VIVA" | "ELECTIVE";
 type AcademicStatus = "ACTIVE" | "INACTIVE";
@@ -73,6 +76,11 @@ const sectionSx = {
 };
 
 export default function SubjectsPage() {
+  const role = useAuthStore((s) => s.role);
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
+  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const canSelectUniversity = isPlatformOrMultiUniversityRole(role);
+
   const [tab, setTab] = useState<"subjects" | "mappings">("mappings");
   const [universities, setUniversities] = useState<University[]>([]);
   const [structures, setStructures] = useState<Structure[]>([]);
@@ -103,6 +111,12 @@ export default function SubjectsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    if (!canSelectUniversity && activeUniversityId) {
+      setSubjectForm((prev) => ({ ...prev, universityId: activeUniversityId }));
+    }
+  }, [canSelectUniversity, activeUniversityId]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -213,13 +227,17 @@ export default function SubjectsPage() {
             <CircularProgress size={28} aria-label="Loading subjects" />
           ) : tab === "subjects" ? (
             <Stack spacing={2.5}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField select fullWidth label="University" value={subjectForm.universityId}
-                  onChange={(e) => setSubjectForm({ ...subjectForm, universityId: e.target.value })}>
-                  {universities.filter((u) => u.status === "ACTIVE").map((u) => (
-                    <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
-                  ))}
-                </TextField>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+                {canSelectUniversity ? (
+                  <TextField select fullWidth label="University" value={subjectForm.universityId}
+                    onChange={(e) => setSubjectForm({ ...subjectForm, universityId: e.target.value })}>
+                    {universities.filter((u) => u.status === "ACTIVE").map((u) => (
+                      <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
+                    ))}
+                  </TextField>
+                ) : activeUniversityName ? (
+                  <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "center" }} />
+                ) : null}
                 <TextField label="Subject code" placeholder="MATH-101" value={subjectForm.subjectCode}
                   onChange={(e) => setSubjectForm({ ...subjectForm, subjectCode: e.target.value })} />
                 <TextField fullWidth label="Subject name" value={subjectForm.subjectName}

@@ -41,7 +41,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}/assignments")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class AssignmentController {
     private final AssignmentService service;
     private final AssignmentMapper mapper;
@@ -208,7 +208,7 @@ public class AssignmentController {
 
     private boolean isAdministrator(JwtAuthenticationToken authentication) {
         return authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(a.getAuthority())
                         || a.getAuthority().equals("ROLE_SUPER_ADMIN")
                         || a.getAuthority().equals("ROLE_DEPARTMENT")
                         || a.getAuthority().equals("ROLE_CONSULTANT")

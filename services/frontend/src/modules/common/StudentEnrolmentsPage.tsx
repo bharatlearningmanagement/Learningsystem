@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Chip,
@@ -13,6 +14,16 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { useTenantStore } from "../../shared/tenantStore";
+import { isPlatformOrMultiUniversityRole } from "./navigationItems";
+import PaginationBar, { paginate } from "./PaginationBar";
+
+type EligibilityResult = {
+  eligible: boolean;
+  reason: string | null;
+  enrolmentCode?: string | null;
+};
 
 type StudentEnrolment = {
   id: string;
@@ -55,6 +66,13 @@ type Offering = { id: string; universityId: string; universityName: string; prog
 type Structure = { id: string; programmeOfferingId: string; structureVersion: number; totalDurationYears: number; status: string };
 type Session = { id: string; universityId: string; sessionCode: string; status: string };
 type Semester = { id: string; semesterNumber: number; semesterName: string; academicYearNumber: number };
+type StudentOption = {
+  id: string;
+  fullName: string;
+  email: string;
+  rollNumber: string | null;
+};
+
 type PageRes<T> = { content: T[] };
 
 const sectionSx = {
@@ -67,12 +85,21 @@ const sectionSx = {
 };
 
 export default function StudentEnrolmentsPage() {
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [enrolments, setEnrolments] = useState<StudentEnrolment[]>([]);
+  const role = useAuthStore((s) => s.role);
+  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const canSelectUniversity = isPlatformOrMultiUniversityRole(role);
+  const [enrolmentPage, setEnrolmentPage] = useState(0);
+  const [enrolmentPageSize, setEnrolmentPageSize] = useState(10);
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [eligibility, setEligibility] = useState<EligibilityResult | null>(null);
   const [universities, setUniversities] = useState<University[]>([]);
   const [offerings, setOfferings] = useState<Offering[]>([]);
   const [structures, setStructures] = useState<Structure[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [targetSemesters, setTargetSemesters] = useState<Semester[]>([]);
+  const [students, setStudents] = useState<StudentOption[]>([]);
 
   // Cascading form: University -> Offering -> Structure + Session
   const [studentId, setStudentId] = useState("");
@@ -94,27 +121,74 @@ export default function StudentEnrolmentsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  useEffect(() => {
+    if (!canSelectUniversity && activeUniversityId) {
+      setUniversityId(activeUniversityId);
+    }
+  }, [canSelectUniversity, activeUniversityId]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [eRes, uRes, oRes, stRes, sesRes] = await Promise.all([
-        api.get<PageRes<StudentEnrolment>>("/v1/academic/enrolments", { params: { page: 0, size: 50 } }),
+      const targetUniId = universityId || activeUniversityId || "";
+      const [eRes, uRes, oRes, stRes, sesRes, usersRes, uniAssignRes] = await Promise.all([
+        api.get<PageRes<StudentEnrolment>>("/v1/academic/enrolments", {
+          params: {
+            page: 0,
+            size: 50,
+            universityId: activeUniversityId || undefined,
+            status: statusFilter === "ALL" ? undefined : statusFilter,
+          },
+        }),
         api.get<PageRes<University>>("/v1/academic/universities", { params: { page: 0, size: 100 } }),
         api.get<PageRes<Offering>>("/v1/academic/programme-offerings", { params: { page: 0, size: 100 } }),
         api.get<PageRes<Structure>>("/v1/academic/structures", { params: { page: 0, size: 100 } }),
         api.get<PageRes<Session>>("/v1/academic/sessions", { params: { page: 0, size: 100 } }),
+        api.get<{ id: string; fullName: string; email: string; role: string }[]>("/auth/admin/users").catch(() => ({ data: [] })),
+        targetUniId
+          ? api.get<{ userId: string }[]>(`/v1/tenant/assignments/university/${targetUniId}`).catch(() => ({ data: null }))
+          : Promise.resolve({ data: null }),
       ]);
+      const allowedUserIds = Array.isArray(uniAssignRes.data)
+        ? new Set(uniAssignRes.data.map((a) => a.userId))
+        : null;
+      const rollByStudent = new Map<string, string>();
+      for (const enr of eRes.data.content) {
+        if (enr.studentId && enr.enrolmentCode) rollByStudent.set(enr.studentId, enr.enrolmentCode);
+      }
+      const studentOpts: StudentOption[] = usersRes.data
+        .filter((u) => u.role === "STUDENT" && (!allowedUserIds || allowedUserIds.has(u.id)))
+        .map((u) => ({
+          id: u.id,
+          fullName: u.fullName || u.email,
+          email: u.email,
+          rollNumber: rollByStudent.get(u.id) ?? null,
+        }));
+      for (const enr of eRes.data.content) {
+        if (!studentOpts.some((s) => s.id === enr.studentId)) {
+          studentOpts.push({
+            id: enr.studentId,
+            fullName: enr.enrolmentCode || enr.studentId,
+            email: "",
+            rollNumber: enr.enrolmentCode,
+          });
+        }
+      }
+      setStudents(studentOpts);
       setEnrolments(eRes.data.content);
       setUniversities(uRes.data.content);
       setOfferings(oRes.data.content);
       setStructures(stRes.data.content);
       setSessions(sesRes.data.content);
+      if (activeUniversityId) {
+        setUniversityId(activeUniversityId);
+      }
     } catch (reason) {
       setError((reason as ApiError).message || "Enrolments could not be loaded.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeUniversityId, statusFilter, universityId]);
 
   useEffect(() => {
     void loadAll();
@@ -122,6 +196,7 @@ export default function StudentEnrolmentsPage() {
 
   const inspect = async (enr: StudentEnrolment) => {
     setSelected(enr);
+    setEligibility(null);
     setPromoteBacklogs(String(enr.backlogCount));
     setPromoteSemesterId("");
     setPromoteSessionId("");
@@ -135,6 +210,40 @@ export default function StudentEnrolmentsPage() {
     } catch (reason) {
       setError((reason as ApiError).message || "Progression details could not be loaded.");
     }
+  };
+
+  const changeEnrolmentStatus = async (status: StudentEnrolment["enrolmentStatus"]) => {
+    if (!selected) return;
+    setBusy(true); setError(""); setSuccess("");
+    try {
+      const { data } = await api.post<StudentEnrolment>(`/v1/academic/enrolments/${selected.id}/status`, {
+        version: selected.version,
+        status,
+        remarks: promoteRemarks.trim() || `Status changed to ${status}`,
+      });
+      setPromoteRemarks("");
+      setSuccess(`${data.enrolmentCode} status updated to ${data.enrolmentStatus}.`);
+      await loadAll();
+      await inspect(data);
+    } catch (reason) {
+      setError((reason as ApiError).message || "Could not update enrolment status.");
+    } finally { setBusy(false); }
+  };
+
+  const checkEligibility = async (enr: StudentEnrolment) => {
+    setBusy(true); setError("");
+    try {
+      const { data } = await api.get<EligibilityResult>("/v1/academic/enrolments/eligibility", {
+        params: {
+          studentId: enr.studentId,
+          programmeStructureId: enr.programmeStructureId,
+          semesterId: enr.currentSemesterId,
+        },
+      });
+      setEligibility(data);
+    } catch (reason) {
+      setError((reason as ApiError).message || "Eligibility check failed.");
+    } finally { setBusy(false); }
   };
 
   const enrol = async () => {
@@ -210,18 +319,59 @@ export default function StudentEnrolmentsPage() {
           <Stack spacing={2}>
             <Typography variant="h6">New student enrolment</Typography>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-              <TextField fullWidth label="Student UUID" value={studentId} onChange={(e) => setStudentId(e.target.value)} />
+              <Autocomplete
+                fullWidth
+                freeSolo
+                options={students}
+                getOptionLabel={(opt) => typeof opt === "string"
+                  ? opt
+                  : `${opt.fullName}${opt.rollNumber ? ` · ${opt.rollNumber}` : ""}${opt.email ? ` (${opt.email})` : ""}`}
+                filterOptions={(options, state) => {
+                  const q = state.inputValue.trim().toLowerCase();
+                  if (!q) return options;
+                  return options.filter((o) =>
+                    o.fullName.toLowerCase().includes(q)
+                    || o.id.toLowerCase().includes(q)
+                    || (o.email && o.email.toLowerCase().includes(q))
+                    || (o.rollNumber && o.rollNumber.toLowerCase().includes(q)),
+                  );
+                }}
+                value={students.find((s) => s.id === studentId) ?? (studentId || null)}
+                onInputChange={(_, val, reason) => {
+                  if (reason === "input") setStudentId(val);
+                  if (reason === "clear") setStudentId("");
+                }}
+                onChange={(_, val) => {
+                  if (typeof val === "string") setStudentId(val);
+                  else if (val) setStudentId(val.id);
+                  else setStudentId("");
+                }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Student (search by name, roll no., email, or UUID)"
+                    helperText={(() => {
+                      const s = students.find((x) => x.id === studentId);
+                      return s ? `Selected: ${s.fullName}${s.rollNumber ? ` · Roll: ${s.rollNumber}` : ""}` : "Select a saved student from the directory.";
+                    })()}
+                  />
+                )}
+              />
               <TextField type="date" label="Admission date" slotProps={{ inputLabel: { shrink: true } }}
-                value={admissionDate} onChange={(e) => setAdmissionDate(e.target.value)} />
+                value={admissionDate} onChange={(e) => setAdmissionDate(e.target.value)} sx={{ minWidth: 190 }} />
             </Stack>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-              <TextField select fullWidth label="University" value={universityId} onChange={(e) => {
-                setUniversityId(e.target.value); setOfferingId(""); setStructureId(""); setSessionId("");
-              }}>
-                {universities.filter((u) => u.status === "ACTIVE").map((u) => (
-                  <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
-                ))}
-              </TextField>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
+              {canSelectUniversity ? (
+                <TextField select fullWidth label="University" value={universityId} onChange={(e) => {
+                  setUniversityId(e.target.value); setOfferingId(""); setStructureId(""); setSessionId("");
+                }}>
+                  {universities.filter((u) => u.status === "ACTIVE").map((u) => (
+                    <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
+                  ))}
+                </TextField>
+              ) : activeUniversityName ? (
+                <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "center" }} />
+              ) : null}
               <TextField select fullWidth label="Programme offering" value={offeringId} disabled={!universityId}
                 onChange={(e) => { setOfferingId(e.target.value); setStructureId(""); }}>
                 {filteredOfferings.map((o) => (
@@ -246,12 +396,21 @@ export default function StudentEnrolmentsPage() {
         </Paper>
 
         <Paper sx={sectionSx}>
-          <Typography variant="h6" sx={{ mb: 2 }}>Enrolled students</Typography>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+            sx={{ mb: 2, justifyContent: "space-between", alignItems: { sm: "center" } }}>
+            <Typography variant="h6">Enrolled students ({enrolments.length})</Typography>
+            <TextField select size="small" label="Status filter" value={statusFilter} sx={{ minWidth: 180 }}
+              onChange={(e) => setStatusFilter(e.target.value)}>
+              {["ALL", "ACTIVE", "ON_HOLD", "SUSPENDED", "COMPLETED", "WITHDRAWN"].map((st) => (
+                <MenuItem key={st} value={st}>{st.replaceAll("_", " ")}</MenuItem>
+              ))}
+            </TextField>
+          </Stack>
           {loading ? <CircularProgress size={28} /> : enrolments.length === 0 ? (
             <Typography color="text.secondary">No academic enrolments yet.</Typography>
           ) : (
             <Stack spacing={1.25}>
-              {enrolments.map((enr) => (
+              {paginate(enrolments, enrolmentPage, enrolmentPageSize).map((enr) => (
                 <Box key={enr.id} sx={{
                   p: 1.75, border: 1, borderRadius: 2,
                   borderColor: selected?.id === enr.id ? "primary.main" : "divider",
@@ -275,6 +434,13 @@ export default function StudentEnrolmentsPage() {
                   </Stack>
                 </Box>
               ))}
+              <PaginationBar
+                totalItems={enrolments.length}
+                page={enrolmentPage}
+                pageSize={enrolmentPageSize}
+                onPageChange={setEnrolmentPage}
+                onPageSizeChange={setEnrolmentPageSize}
+              />
             </Stack>
           )}
         </Paper>
@@ -282,7 +448,35 @@ export default function StudentEnrolmentsPage() {
         {selected && (
           <Paper sx={sectionSx}>
             <Stack spacing={2}>
-              <Typography variant="h6">Progression — {selected.enrolmentCode}</Typography>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
+                sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                <Typography variant="h6">Progression & Status — {selected.enrolmentCode}</Typography>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  <Button size="small" variant="outlined" disabled={busy}
+                    onClick={() => void checkEligibility(selected)}>Check Eligibility</Button>
+                  {selected.enrolmentStatus !== "ACTIVE" && (
+                    <Button size="small" color="success" variant="outlined" disabled={busy}
+                      onClick={() => void changeEnrolmentStatus("ACTIVE")}>Activate</Button>
+                  )}
+                  {selected.enrolmentStatus === "ACTIVE" && (
+                    <Button size="small" color="warning" variant="outlined" disabled={busy}
+                      onClick={() => void changeEnrolmentStatus("SUSPENDED")}>Suspend</Button>
+                  )}
+                  {selected.enrolmentStatus === "ACTIVE" && (
+                    <Button size="small" variant="outlined" disabled={busy}
+                      onClick={() => void changeEnrolmentStatus("ON_HOLD")}>On Hold</Button>
+                  )}
+                  {selected.enrolmentStatus === "ACTIVE" && (
+                    <Button size="small" color="error" variant="outlined" disabled={busy}
+                      onClick={() => void changeEnrolmentStatus("WITHDRAWN")}>Withdraw</Button>
+                  )}
+                </Stack>
+              </Stack>
+              {eligibility && (
+                <Alert severity={eligibility.eligible ? "success" : "warning"} onClose={() => setEligibility(null)}>
+                  {eligibility.eligible ? "Eligible for examinations in the current semester." : `Not eligible: ${eligibility.reason ?? "Enrolment is not active."}`}
+                </Alert>
+              )}
               {selected.enrolmentStatus === "ACTIVE" && targetSemesters.length > 0 && (
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
                   <TextField select fullWidth label="Target session" value={promoteSessionId}

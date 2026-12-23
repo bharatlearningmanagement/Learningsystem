@@ -29,7 +29,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic/approvals")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'FACULTY', 'EXAM_CONTROLLER', 'EXAMINER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'FACULTY', 'EXAM_CONTROLLER', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN')")
 public class ApprovalWorkflowController {
     private final JdbcTemplate jdbc;
     private final ActorContext actor;
@@ -95,7 +95,7 @@ public class ApprovalWorkflowController {
     }
 
     @PostMapping("/{workflowId}/transition")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN')")
     @Transactional
     public WorkflowResponse transition(@PathVariable UUID workflowId,
                                        @Valid @RequestBody TransitionWorkflowRequest req,

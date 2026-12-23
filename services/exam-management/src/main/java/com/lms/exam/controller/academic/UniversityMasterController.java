@@ -13,6 +13,7 @@ import com.lms.exam.bean.response.academic.UniversityResponses.UniversityBrandin
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityResponse;
 import com.lms.exam.domain.academic.UniversityStatus;
 import com.lms.exam.service.academic.UniversityMasterService;
+import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -34,14 +35,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic/universities")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'CANDIDATE', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class UniversityMasterController {
     private final UniversityMasterService service;
     private final ActorContext actorContext;
+    private final TenantAccessValidator tenantAccess;
 
-    public UniversityMasterController(UniversityMasterService service, ActorContext actorContext) {
+    public UniversityMasterController(
+            UniversityMasterService service,
+            ActorContext actorContext,
+            TenantAccessValidator tenantAccess) {
         this.service = service;
         this.actorContext = actorContext;
+        this.tenantAccess = tenantAccess;
     }
 
     @GetMapping
@@ -70,8 +76,8 @@ public class UniversityMasterController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
-    @Operation(summary = "Create a university master record with default branding")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Create a university master record with default branding (Platform Admin only)")
     public ResponseEntity<UniversityResponse> create(
             @Valid @RequestBody CreateUniversityRequest request,
             JwtAuthenticationToken authentication,
@@ -85,13 +91,14 @@ public class UniversityMasterController {
     }
 
     @PutMapping("/{universityId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
-    @Operation(summary = "Update a university master record")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN')")
+    @Operation(summary = "Update a university master record (own university or Platform Admin)")
     public UniversityResponse update(
             @PathVariable UUID universityId,
             @Valid @RequestBody UpdateUniversityRequest request,
             JwtAuthenticationToken authentication,
             HttpServletRequest httpRequest) {
+        tenantAccess.requireUniversityMatch(universityId);
         return service.update(
                 actorContext.organisationId(authentication),
                 universityId,
@@ -101,8 +108,8 @@ public class UniversityMasterController {
     }
 
     @PostMapping("/{universityId}/set-default")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
-    @Operation(summary = "Set an active university as the organisation default")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Set an active university as the organisation default (Platform Admin only)")
     public UniversityResponse setDefault(
             @PathVariable UUID universityId,
             @Valid @RequestBody VersionRequest request,
@@ -117,8 +124,8 @@ public class UniversityMasterController {
     }
 
     @PostMapping("/{universityId}/status")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
-    @Operation(summary = "Activate or deactivate a university")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN')")
+    @Operation(summary = "Activate or deactivate a university (Platform Admin only)")
     public UniversityResponse changeStatus(
             @PathVariable UUID universityId,
             @Valid @RequestBody StatusChangeRequest request,
@@ -142,13 +149,14 @@ public class UniversityMasterController {
     }
 
     @PutMapping("/{universityId}/branding")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
-    @Operation(summary = "Update university branding configuration")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN')")
+    @Operation(summary = "Update university branding configuration (own university or Platform Admin)")
     public UniversityBrandingResponse updateBranding(
             @PathVariable UUID universityId,
             @Valid @RequestBody UpdateBrandingRequest request,
             JwtAuthenticationToken authentication,
             HttpServletRequest httpRequest) {
+        tenantAccess.requireUniversityMatch(universityId);
         return service.updateBranding(
                 actorContext.organisationId(authentication),
                 universityId,
@@ -158,13 +166,14 @@ public class UniversityMasterController {
     }
 
     @GetMapping("/{universityId}/audit-logs")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
-    @Operation(summary = "List append-only audit logs for a university")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN')")
+    @Operation(summary = "List append-only audit logs for a university (own university or Platform Admin)")
     public Page<UniversityAuditResponse> auditLogs(
             @PathVariable UUID universityId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken authentication) {
+        tenantAccess.requireUniversityMatch(universityId);
         return service.auditLogs(actorContext.organisationId(authentication), universityId, page, size);
     }
 

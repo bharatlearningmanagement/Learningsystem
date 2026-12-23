@@ -104,7 +104,7 @@ public class SecurityConfig {
         CorsConfiguration c = new CorsConfiguration();
         c.setAllowedOrigins(List.of(origin));                 // exact origin, never "*"
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        c.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id", "If-Match"));
+        c.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id", "If-Match", "X-Tenant-Id", "X-University-Id"));
         c.setExposedHeaders(List.of("X-Request-Id"));
         c.setAllowCredentials(true);
         c.setMaxAge(3600L);

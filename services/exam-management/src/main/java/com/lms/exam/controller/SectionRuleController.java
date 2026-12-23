@@ -20,7 +20,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}/sections/{sectionId}/rule")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class SectionRuleController {
     private final SectionRuleService service;
     private final ActorContext actorContext;
@@ -49,7 +49,7 @@ public class SectionRuleController {
 
     private boolean isAdministrator(JwtAuthenticationToken authentication) {
         return authentication.getAuthorities().stream()
-                .anyMatch(authority -> Set.of("ROLE_ADMIN", "ROLE_SUPER_ADMIN")
+                .anyMatch(authority -> Set.of("ROLE_PLATFORM_SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_MULTI_UNIVERSITY_ADMIN", "ROLE_UNIVERSITY_ADMIN", "ROLE_ADMIN", "ROLE_EXAM_CONTROLLER")
                         .contains(authority.getAuthority()));
     }
 }

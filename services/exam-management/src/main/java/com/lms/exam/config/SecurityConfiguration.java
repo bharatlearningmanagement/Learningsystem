@@ -1,5 +1,7 @@
 package com.lms.exam.config;
 
+import com.lms.exam.tenantmanagement.context.TenantContextFilter;
+import com.lms.exam.tenantmanagement.context.TenantContextResolver;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -18,6 +20,7 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.config.http.SessionCreationPolicy;
 
@@ -33,7 +36,7 @@ import java.nio.charset.StandardCharsets;
 public class SecurityConfiguration {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, TenantContextResolver tenantContextResolver) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -43,6 +46,7 @@ public class SecurityConfiguration {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                .addFilterAfter(new TenantContextFilter(tenantContextResolver), BearerTokenAuthenticationFilter.class)
                 .build();
     }
 
@@ -124,7 +128,8 @@ public class SecurityConfiguration {
         }
         for (Object role : roles) {
             if (role instanceof String name
-                    && List.of("SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "DEPARTMENT_ADMIN",
+                    && List.of("PLATFORM_SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN",
+                            "SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "DEPARTMENT_ADMIN",
                             "FACULTY", "EXAM_CONTROLLER", "EVALUATOR", "INVIGILATOR",
                             "EXAMINER", "PROCTOR", "CANDIDATE", "STUDENT",
                             "DEPARTMENT", "CONSULTANT", "TEAMLEADER")

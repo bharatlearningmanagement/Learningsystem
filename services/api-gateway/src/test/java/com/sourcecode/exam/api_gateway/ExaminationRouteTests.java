@@ -46,6 +46,14 @@ class ExaminationRouteTests {
         assertThat(matches.test(exchange("/api/v1/admin/enrollments/pending"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/academic/universities"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/academic/universities/active-branding"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/tenant/my-universities"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/tenant/roles"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/tenant/permissions"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/platform/tenants"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/question-paper-blueprints"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/question-paper-blueprints/123/approve"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/student/examinations/descriptive-answers"))).isTrue();
+        assertThat(matches.test(exchange("/api/v1/proctoring/evidence"))).isTrue();
         assertThat(matches.test(exchange("/api/v1/candidate/unrelated"))).isFalse();
     }
 

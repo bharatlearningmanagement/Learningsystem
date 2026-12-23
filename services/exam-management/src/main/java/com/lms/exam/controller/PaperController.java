@@ -34,7 +34,7 @@ import com.lms.exam.service.QuestionBankQuestionProvider;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class PaperController {
     private final PaperService service;
     private final PaperMapper mapper;
@@ -70,7 +70,7 @@ public class PaperController {
     }
 
     @PostMapping("/paper/revisions/{snapshotId}/publish")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Publish a validated paper revision for new attempts")
     public PaperSnapshotResponse publishRevision(
             @PathVariable UUID examId, @PathVariable UUID snapshotId,
@@ -185,7 +185,7 @@ public class PaperController {
     }
 
     @PostMapping("/publish")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Validate and publish an approved examination")
     public PaperSnapshotResponse publish(
             @PathVariable UUID examId, JwtAuthenticationToken authentication, HttpServletRequest request) {
@@ -197,7 +197,7 @@ public class PaperController {
 
     private boolean isAdministrator(JwtAuthenticationToken authentication) {
         return authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(a.getAuthority())
                         || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
     }
 }

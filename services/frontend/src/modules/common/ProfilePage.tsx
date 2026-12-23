@@ -124,15 +124,27 @@ export default function ProfilePage() {
           <CircularProgress size={28} />
         ) : profile ? (
           <Paper sx={sectionSx}>
-            <Stack spacing={1.25}>
+            <Stack spacing={1.5}>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
                 <Typography variant="h6">{profile.fullName}</Typography>
                 <Chip size="small" color="primary" label={profile.role} />
               </Stack>
-              <Typography variant="body2"><strong>Email:</strong> {profile.email}</Typography>
-              {profile.username && (
-                <Typography variant="body2"><strong>Username:</strong> {profile.username}</Typography>
-              )}
+              <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" }, pt: 0.5 }}>
+                <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: "#F8FAFC", border: 1, borderColor: "divider" }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Full Name</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25 }}>{profile.fullName || "—"}</Typography>
+                </Box>
+                <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: "#F8FAFC", border: 1, borderColor: "divider" }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Email ID</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25, overflowWrap: "anywhere" }}>{profile.email || "—"}</Typography>
+                </Box>
+                <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: "#F8FAFC", border: 1, borderColor: "divider" }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Roll Number / Enrolment No.</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25 }}>
+                    {enrolments[0]?.enrolmentCode || profile.username || "—"}
+                  </Typography>
+                </Box>
+              </Box>
               {profile.phone && (
                 <Typography variant="body2"><strong>Phone:</strong> {profile.phone}</Typography>
               )}

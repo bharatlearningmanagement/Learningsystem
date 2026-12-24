@@ -123,3 +123,60 @@ export function isRoleVisibleInHierarchy(
   );
   return highestTargetRank > actorRank;
 }
+
+const APPROVER_ROLES = new Set<string>([
+  "PLATFORM_SUPER_ADMIN",
+  "SUPER_ADMIN",
+  "MULTI_UNIVERSITY_ADMIN",
+  "UNIVERSITY_ADMIN",
+  "ADMIN",
+  "EXAM_CONTROLLER",
+]);
+
+const WORKFLOW_TRANSITION_ROLES = new Set<string>([
+  ...APPROVER_ROLES,
+  "DEPARTMENT_ADMIN",
+  "DEPARTMENT",
+]);
+
+/**
+ * Matches backend @PreAuthorize on Examination, Question Paper Blueprint,
+ * Assessment Scheme, and Question Bank publish/approve endpoints.
+ */
+export function canApproveExams(role: string | null | undefined): boolean {
+  return Boolean(role && APPROVER_ROLES.has(role));
+}
+
+/**
+ * Matches backend @PreAuthorize on /api/v1/academic/approvals/{id}/transition.
+ */
+export function canTransitionWorkflow(role: string | null | undefined): boolean {
+  return Boolean(role && WORKFLOW_TRANSITION_ROLES.has(role));
+}
+
+export type RoleMasterEntry = {
+  roleId: number;
+  roleCode: string;
+  roleName: string;
+  roleType: "ADMIN" | "ACADEMIC";
+  mappedSystemRole: Role;
+};
+
+/**
+ * Canonical 12-role master mapping (aligned with V37__roles_master_and_mapping.sql)
+ * bridging IIMT CDOE LMS role codes to existing EMUMS JWT/RBAC roles.
+ */
+export const ROLE_MASTER: readonly RoleMasterEntry[] = [
+  { roleId: 1, roleCode: "DEPT_SUPER_ADMIN", roleName: "Department Super Admin", roleType: "ADMIN", mappedSystemRole: "PLATFORM_SUPER_ADMIN" },
+  { roleId: 2, roleCode: "CONSULTANT_ADMIN", roleName: "Consultant Admin", roleType: "ADMIN", mappedSystemRole: "CONSULTANT" },
+  { roleId: 3, roleCode: "TEAM_LEADER", roleName: "Team Leader", roleType: "ADMIN", mappedSystemRole: "TEAMLEADER" },
+  { roleId: 4, roleCode: "VENDOR_EXECUTIVE", roleName: "Vendor / Executive", roleType: "ADMIN", mappedSystemRole: "VENDOR" },
+  { roleId: 5, roleCode: "STUDENT", roleName: "Student", roleType: "ACADEMIC", mappedSystemRole: "STUDENT" },
+  { roleId: 6, roleCode: "LMS_ADMIN", roleName: "LMS Administrator", roleType: "ACADEMIC", mappedSystemRole: "UNIVERSITY_ADMIN" },
+  { roleId: 7, roleCode: "FACULTY", roleName: "Faculty / Instructor", roleType: "ACADEMIC", mappedSystemRole: "FACULTY" },
+  { roleId: 8, roleCode: "COURSE_COORDINATOR", roleName: "Course Coordinator", roleType: "ACADEMIC", mappedSystemRole: "DEPARTMENT_ADMIN" },
+  { roleId: 9, roleCode: "EXAM_COORDINATOR", roleName: "Examination Coordinator", roleType: "ACADEMIC", mappedSystemRole: "EXAM_CONTROLLER" },
+  { roleId: 10, roleCode: "EXAMINER", roleName: "Examiner / Evaluator", roleType: "ACADEMIC", mappedSystemRole: "EXAMINER" },
+  { roleId: 11, roleCode: "RESULT_CONTROLLER", roleName: "Result Controller", roleType: "ACADEMIC", mappedSystemRole: "EXAM_CONTROLLER" },
+  { roleId: 12, roleCode: "RESULT_PUBLISHER", roleName: "Result Publisher", roleType: "ACADEMIC", mappedSystemRole: "UNIVERSITY_ADMIN" },
+];

@@ -18,6 +18,7 @@ import AssessmentSchemesPage from "../modules/common/AssessmentSchemesPage";
 import DescriptiveQuestionsPage from "../modules/common/DescriptiveQuestionsPage";
 import ApprovalWorkflowsPage from "../modules/common/ApprovalWorkflowsPage";
 import ProfilePage from "../modules/common/ProfilePage";
+import RoleDashboardPage from "../modules/common/RoleDashboardPage";
 import PlatformAdminPage from "../modules/common/PlatformAdminPage";
 import MultiUniversityAdminPage from "../modules/common/MultiUniversityAdminPage";
 import TenantRbacPage from "../modules/common/TenantRbacPage";
@@ -66,6 +67,7 @@ export default function App() {
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER", "EVALUATOR", "INVIGILATOR", "EXAMINER", "PROCTOR"]} />}>
         <Route element={<ManagementShell />}>
           <Route path="/admin/profile" element={<ProfilePage />} />
+          <Route path="/admin/dashboard" element={<RoleDashboardPage />} />
           <Route path="/admin/*" element={<ExamManagementDashboard />} />
         </Route>
       </Route>

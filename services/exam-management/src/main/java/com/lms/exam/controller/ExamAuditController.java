@@ -1,5 +1,8 @@
 package com.lms.exam.controller;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.exam.bean.response.ExamAuditResponse;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
@@ -21,19 +24,22 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}/audit-logs")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class ExamAuditController {
     private final ExaminationRepository examinations;
     private final ExamAuditLogRepository auditLogs;
     private final ActorContext actorContext;
     private final ExamAccessPolicy accessPolicy;
+    private final ObjectMapper objectMapper;
 
     public ExamAuditController(ExaminationRepository examinations, ExamAuditLogRepository auditLogs,
-                               ActorContext actorContext, ExamAccessPolicy accessPolicy) {
+                               ActorContext actorContext, ExamAccessPolicy accessPolicy,
+                               ObjectMapper objectMapper) {
         this.examinations = examinations;
         this.auditLogs = auditLogs;
         this.actorContext = actorContext;
         this.accessPolicy = accessPolicy;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping
@@ -53,7 +59,12 @@ public class ExamAuditController {
         return auditLogs.findByExamIdOrderByCreatedAtDesc(examId,
                         PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")))
                 .map(log -> new ExamAuditResponse(log.getId(), log.getExamId(), log.getAction(),
-                        log.getPerformedBy(), log.getOldValues(), log.getNewValues(),
+                        log.getPerformedBy(), toPlain(log.getOldValues()), toPlain(log.getNewValues()),
                         log.getCorrelationId(), log.getCreatedAt()));
+    }
+
+    private Object toPlain(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        return objectMapper.convertValue(node, new TypeReference<Object>() {});
     }
 }

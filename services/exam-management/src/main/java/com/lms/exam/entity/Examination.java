@@ -73,8 +73,26 @@ public class Examination {
     @Column(name = "created_by", nullable = false, updatable = false)
     private UUID createdBy;
 
+    @Column(name = "submitted_by")
+    private UUID submittedBy;
+
+    @Column(name = "submitted_at")
+    private Instant submittedAt;
+
+    @Column(name = "reviewed_by")
+    private UUID reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private Instant reviewedAt;
+
     @Column(name = "approved_by")
     private UUID approvedBy;
+
+    @Column(name = "approval_comment", length = 2000)
+    private String approvalComment;
+
+    @Column(name = "return_reason", length = 2000)
+    private String returnReason;
 
     @Column(name = "published_by")
     private UUID publishedBy;
@@ -141,12 +159,33 @@ public class Examination {
     }
 
     public void transition(ExamStatus status, UUID actor) {
+        transition(status, actor, null);
+    }
+
+    public void transition(ExamStatus status, UUID actor, String reason) {
+        Instant now = Instant.now();
+        String trimmed = (reason == null || reason.isBlank()) ? null : reason.trim();
         this.status = status;
-        if (status == ExamStatus.APPROVED) this.approvedBy = actor;
-        if (status == ExamStatus.DRAFT) this.approvedBy = null;
+        if (status == ExamStatus.READY_FOR_REVIEW) {
+            this.submittedBy = actor;
+            this.submittedAt = now;
+        }
+        if (status == ExamStatus.APPROVED) {
+            this.reviewedBy = actor;
+            this.reviewedAt = now;
+            this.approvedBy = actor;
+            this.approvalComment = trimmed;
+            this.returnReason = null;
+        }
+        if (status == ExamStatus.DRAFT) {
+            this.reviewedBy = actor;
+            this.reviewedAt = now;
+            this.approvedBy = null;
+            this.returnReason = trimmed;
+        }
         if (status == ExamStatus.PUBLISHED) {
             this.publishedBy = actor;
-            this.publishedAt = Instant.now();
+            this.publishedAt = now;
         }
     }
 
@@ -190,7 +229,13 @@ public class Examination {
     public String getInstructions() { return instructions; }
     public ExamStatus getStatus() { return status; }
     public UUID getCreatedBy() { return createdBy; }
+    public UUID getSubmittedBy() { return submittedBy; }
+    public Instant getSubmittedAt() { return submittedAt; }
+    public UUID getReviewedBy() { return reviewedBy; }
+    public Instant getReviewedAt() { return reviewedAt; }
     public UUID getApprovedBy() { return approvedBy; }
+    public String getApprovalComment() { return approvalComment; }
+    public String getReturnReason() { return returnReason; }
     public UUID getPublishedBy() { return publishedBy; }
     public Instant getPublishedAt() { return publishedAt; }
     public UUID getPublishedPaperSnapshotId() { return publishedPaperSnapshotId; }

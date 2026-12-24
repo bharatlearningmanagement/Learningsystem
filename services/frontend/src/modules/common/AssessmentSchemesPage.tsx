@@ -15,8 +15,13 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { canApproveExams } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PageGuideCard from "./PageGuideCard";
+import ApprovalActionDialog from "./ApprovalActionDialog";
+import RecordOwnershipDetails from "./RecordOwnershipDetails";
+import { useUserDirectory } from "../../shared/useUserDirectory";
 
 type Structure = {
   id: string;
@@ -53,6 +58,10 @@ type Scheme = {
   internalMarks: number;
   externalMarks: number;
   status: string;
+  createdBy?: string | null;
+  approvedBy?: string | null;
+  approvalComment?: string | null;
+  approvedAt?: string | null;
   version: number;
 };
 type ExamSummary = { id: string; code: string; name: string; status: string };
@@ -68,8 +77,12 @@ const sectionSx = {
 };
 
 export default function AssessmentSchemesPage() {
+  const role = useAuthStore((s) => s.role);
+  const canApprove = canApproveExams(role);
+  const { resolveActor } = useUserDirectory();
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [tab, setTab] = useState<"schemes" | "link" | "timeframe">("schemes");
+  const [approveSchemeTarget, setApproveSchemeTarget] = useState<Scheme | null>(null);
   const [structures, setStructures] = useState<Structure[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -274,14 +287,16 @@ export default function AssessmentSchemesPage() {
                         Max {sc.maximumMarks} · Pass {sc.passingMarks} · Theory {sc.theoryMarks} · Practical {sc.practicalMarks} · Internal {sc.internalMarks} · External {sc.externalMarks}
                       </Typography>
                     </Box>
-                    {sc.status === "DRAFT" && (
-                      <Button size="small" variant="outlined" disabled={busy}
-                        onClick={() => void mutate(
-                          () => api.post(`/v1/academic/assessment-schemes/${sc.id}/approve`, { version: sc.version }).then(() => undefined),
-                          `Assessment scheme v${sc.schemeVersion} approved.`
-                        )}>
+                    {sc.status === "DRAFT" && canApprove && (
+                      <Button size="small" variant="outlined" color="success" disabled={busy}
+                        onClick={() => setApproveSchemeTarget(sc)}>
                         Approve
                       </Button>
+                    )}
+                    {sc.status === "DRAFT" && !canApprove && (
+                      <Typography variant="caption" color="text.secondary">
+                        Awaiting approval
+                      </Typography>
                     )}
                   </Stack>
                 </Box>
@@ -411,6 +426,41 @@ export default function AssessmentSchemesPage() {
           )}
         </Paper>
       </Stack>
+      <ApprovalActionDialog
+        open={Boolean(approveSchemeTarget)}
+        config={approveSchemeTarget ? {
+          title: `Approve scheme "${approveSchemeTarget.subjectName} (v${approveSchemeTarget.schemeVersion})"`,
+          description: "Approve this marks scheme so it can be linked to examinations.",
+          confirmLabel: "Approve scheme",
+          confirmColor: "success",
+          commentLabel: "Approval comments (optional)",
+          requireComment: false,
+          details: (
+            <RecordOwnershipDetails
+              compact
+              title="Assessment Scheme Ownership"
+              currentStatus={approveSchemeTarget.status}
+              createdBy={approveSchemeTarget.createdBy ? { actor: resolveActor(approveSchemeTarget.createdBy) } : undefined}
+              approvedBy={approveSchemeTarget.approvedBy ? { actor: resolveActor(approveSchemeTarget.approvedBy), timestamp: approveSchemeTarget.approvedAt, comments: approveSchemeTarget.approvalComment } : undefined}
+            />
+          ),
+        } : null}
+        busy={busy}
+        onClose={() => setApproveSchemeTarget(null)}
+        onConfirm={(comment) => {
+          const sc = approveSchemeTarget;
+          if (!sc) return;
+          void mutate(
+            () => api.post(`/v1/academic/assessment-schemes/${sc.id}/approve`, {
+              version: sc.version,
+              ...(comment ? { remarks: comment } : {}),
+            }).then(() => { setApproveSchemeTarget(null); }),
+            comment
+              ? `Assessment scheme v${sc.schemeVersion} approved. Comment: "${comment}"`
+              : `Assessment scheme v${sc.schemeVersion} approved.`,
+          );
+        }}
+      />
     </Container>
   );
 }

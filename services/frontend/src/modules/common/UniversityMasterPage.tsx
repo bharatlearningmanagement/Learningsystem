@@ -17,6 +17,7 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import PageGuideCard from "./PageGuideCard";
 
 type UniversityType =
   | "PUBLIC"
@@ -499,6 +500,12 @@ export default function UniversityMasterPage() {
             </Button>
           </Stack>
         </Box>
+
+        <PageGuideCard
+          title="How University Master & Branding Works"
+          purpose="Configure canonical university records, accreditation details, visual identity, logos, banners, colors, and official document headers/footers."
+          rules="Only Platform Administrators can create, activate, suspend, or change default university tenants. Branding updates immediately reflect in the portal header and footer."
+        />
 
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}

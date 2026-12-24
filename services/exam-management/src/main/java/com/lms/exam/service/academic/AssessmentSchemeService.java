@@ -11,6 +11,9 @@ import java.util.UUID;
 public interface AssessmentSchemeService {
     SchemeResponse create(UUID orgId, UUID actorId, CreateSchemeRequest req);
     SchemeResponse approve(UUID orgId, UUID schemeId, UUID actorId, long version);
+    default SchemeResponse approve(UUID orgId, UUID schemeId, UUID actorId, long version, String remarks) {
+        return approve(orgId, schemeId, actorId, version);
+    }
     SchemeResponse get(UUID orgId, UUID schemeId);
     Page<SchemeResponse> list(UUID orgId, UUID programmeStructureId, UUID programmeSubjectMappingId,
                               String status, int page, int size);

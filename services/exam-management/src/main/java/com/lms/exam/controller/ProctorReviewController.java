@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}/proctor-events")
-@PreAuthorize("hasAnyRole('PROCTOR', 'EXAMINER', 'ADMIN', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+@PreAuthorize("hasAnyRole('PROCTOR', 'INVIGILATOR', 'EXAMINER', 'EVALUATOR', 'ADMIN', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class ProctorReviewController {
     private final CandidateAttemptService attempts;
     private final ActorContext actorContext;

@@ -72,16 +72,19 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
         }
 
         UUID id = UUID.randomUUID();
+        String slug = code.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-+|-+$", "");
+        String tenantKey = (slug.isBlank() ? "tenant" : slug) + "-" + id.toString().substring(0, 8);
         try {
             jdbc.update("""
                     INSERT INTO universities (
-                        id, organisation_id, code, name, short_name, legal_name, university_type,
+                        id, organisation_id, tenant_key, code, name, short_name, legal_name, university_type,
                         established_year, accreditation_body, accreditation_grade, registration_number,
                         website_url, email, phone, address_line1, address_line2, city, state,
                         postal_code, country, timezone, is_default, status, created_by, updated_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                     """,
-                    id, organisationId, code, name,
+                    id, organisationId, tenantKey, code, name,
                     trimOrNull(request.shortName()), trimOrNull(request.legalName()),
                     request.universityType().name(), request.establishedYear(),
                     trimOrNull(request.accreditationBody()), trimOrNull(request.accreditationGrade()),

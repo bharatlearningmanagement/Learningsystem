@@ -81,14 +81,19 @@ public class QuestionBankService {
     }
 
     public Version publish(UUID organisationId, UUID versionId, UUID actorId) {
+        return publish(organisationId, versionId, actorId, null);
+    }
+
+    public Version publish(UUID organisationId, UUID versionId, UUID actorId, String comment) {
         Version version = find(organisationId, versionId, true);
         if (version.status().equals("PUBLISHED")) return version;
         validate(version.questionType(), version.text(), version.options().stream()
                 .map(option -> new OptionInput(option.text(), option.correct())).toList());
+        String trimmed = (comment == null || comment.isBlank()) ? null : comment.trim();
         jdbc.update("""
                 UPDATE question_bank_versions SET status = 'PUBLISHED', published_by = ?,
-                    published_at = CURRENT_TIMESTAMP WHERE id = ?
-                """, actorId, versionId);
+                    published_at = CURRENT_TIMESTAMP, publish_comment = ? WHERE id = ?
+                """, actorId, trimmed, versionId);
         return find(organisationId, versionId, false);
     }
 

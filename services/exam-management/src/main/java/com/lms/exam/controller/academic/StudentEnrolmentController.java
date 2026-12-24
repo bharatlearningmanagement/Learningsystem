@@ -31,7 +31,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic/enrolments")
-@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER', 'CANDIDATE')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER', 'EVALUATOR', 'CANDIDATE')")
 public class StudentEnrolmentController {
     private final StudentEnrolmentService service;
     private final ActorContext actor;
@@ -53,7 +53,7 @@ public class StudentEnrolmentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER', 'EVALUATOR')")
     public Page<StudentEnrolmentResponse> list(
             @RequestParam(required = false) UUID universityId,
             @RequestParam(required = false) UUID programmeOfferingId,
@@ -70,7 +70,7 @@ public class StudentEnrolmentController {
     }
 
     @GetMapping("/eligibility")
-    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER', 'EVALUATOR')")
     public EligibilityResponse eligibility(
             @RequestParam UUID studentId,
             @RequestParam UUID programmeStructureId,
@@ -80,7 +80,7 @@ public class StudentEnrolmentController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER', 'EVALUATOR')")
     public StudentEnrolmentResponse get(@PathVariable UUID id, JwtAuthenticationToken auth) {
         return service.get(actor.organisationId(auth), id);
     }
@@ -116,7 +116,7 @@ public class StudentEnrolmentController {
     }
 
     @GetMapping("/{id}/progression")
-    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'EXAMINER', 'EVALUATOR')")
     public List<ProgressionEntryResponse> progression(@PathVariable UUID id, JwtAuthenticationToken auth) {
         return service.progressionHistory(actor.organisationId(auth), id);
     }

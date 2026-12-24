@@ -4,9 +4,14 @@ import {
   Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { canApproveExams } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import ApprovalActionDialog from "./ApprovalActionDialog";
+import RecordOwnershipDetails from "./RecordOwnershipDetails";
+import { useUserDirectory } from "../../shared/useUserDirectory";
 
 type SectionDraft = {
   sectionName: string;
@@ -28,6 +33,10 @@ type BlueprintView = {
   totalAttemptableMarks: number;
   durationMinutes: number;
   status: string;
+  createdBy?: string | null;
+  approvedBy?: string | null;
+  approvalComment?: string | null;
+  approvedAt?: string | null;
   sections: {
     id: string;
     sectionName: string;
@@ -59,6 +68,9 @@ const emptySection = (seq: number): SectionDraft => ({
 });
 
 export default function QuestionPaperBlueprintPage() {
+  const role = useAuthStore((s) => s.role);
+  const canApprove = canApproveExams(role);
+  const { resolveActor } = useUserDirectory();
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [blueprints, setBlueprints] = useState<BlueprintView[]>([]);
   const [page, setPage] = useState(0);
@@ -69,6 +81,7 @@ export default function QuestionPaperBlueprintPage() {
   const [duration, setDuration] = useState("120");
   const [sections, setSections] = useState<SectionDraft[]>([emptySection(1)]);
   const [busy, setBusy] = useState(false);
+  const [approveTarget, setApproveTarget] = useState<BlueprintView | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -128,12 +141,14 @@ export default function QuestionPaperBlueprintPage() {
     } finally { setBusy(false); }
   };
 
-  const approveBlueprint = async (id: string) => {
-    if (!window.confirm("Approve this blueprint? Approved blueprints become immutable.")) return;
+  const approveBlueprint = async (id: string, comment: string) => {
     setBusy(true); setError(""); setSuccess("");
     try {
-      await api.post(`/v1/question-paper-blueprints/${id}/approve`);
-      setSuccess("Blueprint approved and locked as immutable authority.");
+      await api.post(`/v1/question-paper-blueprints/${id}/approve`, comment ? { comment } : undefined);
+      setSuccess(comment
+        ? `Blueprint approved and locked as immutable authority. Comment: "${comment}"`
+        : "Blueprint approved and locked as immutable authority.");
+      setApproveTarget(null);
       await load();
     } catch (reason) {
       setError((reason as ApiError).message || "Could not approve blueprint.");
@@ -300,10 +315,15 @@ export default function QuestionPaperBlueprintPage() {
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    {bp.status === "DRAFT" && (
-                      <Button size="small" variant="contained" disabled={busy} onClick={() => void approveBlueprint(bp.id)}>
+                    {bp.status === "DRAFT" && canApprove && (
+                      <Button size="small" variant="contained" disabled={busy} onClick={() => setApproveTarget(bp)}>
                         Approve
                       </Button>
+                    )}
+                    {bp.status === "DRAFT" && !canApprove && (
+                      <Typography variant="caption" color="text.secondary">
+                        Awaiting approver
+                      </Typography>
                     )}
                   </TableCell>
                 </TableRow>
@@ -319,6 +339,31 @@ export default function QuestionPaperBlueprintPage() {
           </Box>
         </Card>
       </Stack>
+      <ApprovalActionDialog
+        open={Boolean(approveTarget)}
+        config={approveTarget ? {
+          title: `Approve blueprint "${approveTarget.title}"`,
+          description: "Once approved, this blueprint becomes locked and immutable as the structure authority for Question Papers.",
+          confirmLabel: "Approve blueprint",
+          confirmColor: "success",
+          commentLabel: "Approval comments (optional)",
+          requireComment: false,
+          details: (
+            <RecordOwnershipDetails
+              compact
+              title="Blueprint Ownership"
+              currentStatus={approveTarget.status}
+              createdBy={approveTarget.createdBy ? { actor: resolveActor(approveTarget.createdBy) } : undefined}
+              approvedBy={approveTarget.approvedBy ? { actor: resolveActor(approveTarget.approvedBy), timestamp: approveTarget.approvedAt, comments: approveTarget.approvalComment } : undefined}
+            />
+          ),
+        } : null}
+        busy={busy}
+        onClose={() => setApproveTarget(null)}
+        onConfirm={(comment) => {
+          if (approveTarget) void approveBlueprint(approveTarget.id, comment);
+        }}
+      />
     </Container>
   );
 }

@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../../shared/api";
 import { useTenantStore, type AssignedUniversity } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
+import PageGuideCard from "./PageGuideCard";
 
 export default function MultiUniversityAdminPage() {
   const navigate = useNavigate();
@@ -62,6 +63,14 @@ export default function MultiUniversityAdminPage() {
       </Box>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+      <Box sx={{ mb: 2 }}>
+        <PageGuideCard
+          title="How Assigned Universities Work"
+          purpose="View the universities assigned to your account and switch active university context cleanly."
+          rules="Switching university reloads permissions, navigation, and scoped data immediately. Unassigned universities are inaccessible."
+        />
+      </Box>
 
       <Grid container spacing={2}>
         {paginate(universities, page, pageSize).map((u) => {

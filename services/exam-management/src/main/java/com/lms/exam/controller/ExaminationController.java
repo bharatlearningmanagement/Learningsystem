@@ -59,7 +59,7 @@ public class ExaminationController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Create a draft examination")
     public ResponseEntity<ExamResponse> create(
             @Valid @RequestBody CreateExamRequest request, JwtAuthenticationToken authentication) {
@@ -104,7 +104,7 @@ public class ExaminationController {
     }
 
     @PutMapping("/{examId}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Update a draft examination using optimistic concurrency")
     public ExamResponse update(
             @PathVariable UUID examId,
@@ -126,7 +126,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/submit-review")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Submit a draft examination for review")
     public ExamResponse submitReview(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -162,7 +162,7 @@ public class ExaminationController {
     }
 
     @PostMapping("/{examId}/return-to-draft")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     @Operation(summary = "Return an examination to draft; only administrators may withdraw approval")
     public ExamResponse returnToDraft(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
@@ -220,6 +220,7 @@ public class ExaminationController {
                 .anyMatch(authority -> Set.of(
                         "ROLE_DEPARTMENT",
                         "ROLE_DEPARTMENT_ADMIN",
+                        "ROLE_FACULTY",
                         "ROLE_PROCTOR",
                         "ROLE_INVIGILATOR",
                         "ROLE_EVALUATOR",

@@ -82,6 +82,9 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    kafka:
+      enabled: ${KAFKA_HEALTH_ENABLED:false}
 
 outbox:
   poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:1000}
@@ -89,7 +92,14 @@ outbox:
 
 proctoring:
   evidence:
+    storage-type: ${PROCTORING_EVIDENCE_STORAGE_TYPE:filesystem}
     storage-path: ${PROCTORING_EVIDENCE_STORAGE_PATH:}
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+      access-key: ${MINIO_ACCESS_KEY:${MINIO_ROOT_USER:}}
+      secret-key: ${MINIO_SECRET_KEY:${MINIO_ROOT_PASSWORD:}}
+      bucket: ${MINIO_BUCKET:exam-proctoring-evidence}
+      presign-expiry-seconds: ${MINIO_PRESIGN_EXPIRY_SECONDS:300}
     admit-card:
       max-file-bytes: ${PROCTORING_ADMIT_CARD_MAX_FILE_BYTES:5242880}
 

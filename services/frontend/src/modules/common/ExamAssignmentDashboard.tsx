@@ -23,7 +23,9 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
+import { useTenantStore } from "../../shared/tenantStore";
 import { decodeToken } from "../../shared/jwt";
+import PageGuideCard from "./PageGuideCard";
 
 type Exam = {
   id: string;
@@ -77,16 +79,20 @@ export default function ExamAssignmentDashboard() {
   const [editingGroupId, setEditingGroupId] = useState("");
   const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
   const token = useAuthStore((state) => state.token);
+  const activeUniversityId = useTenantStore((state) => state.activeUniversityId);
   const missingOrganisationClaim = !decodeToken(token ?? "")?.organisationId;
 
   const loadOptions = useCallback(async () => {
     try {
-      const [examResult, studentResult, groupResult] = await Promise.allSettled([
+      const [examResult, studentResult, groupResult, uniAssignResult] = await Promise.allSettled([
         api.get<ExamPage>("/v1/exams", {
           params: { status: "PUBLISHED", page: 0, size: 100, sort: "name", direction: "ASC" },
         }),
         api.get<Student[]>("/auth/students"),
         api.get<CandidateGroup[]>("/auth/groups"),
+        activeUniversityId
+          ? api.get<{ userId: string; status: string }[]>(`/v1/tenant/assignments/university/${activeUniversityId}`)
+          : Promise.resolve({ data: null }),
       ]);
       setError("");
       setStudentError("");
@@ -105,7 +111,23 @@ export default function ExamAssignmentDashboard() {
         );
       }
       if (studentResult.status === "fulfilled") {
-        setStudents(studentResult.value.data);
+        const rawStudents = studentResult.value.data;
+        const uniRows =
+          uniAssignResult.status === "fulfilled" && Array.isArray(uniAssignResult.value.data)
+            ? uniAssignResult.value.data
+            : null;
+        if (uniRows) {
+          const allowedStudentIds = new Set(
+            uniRows.filter((a) => a.status === "ACTIVE").map((a) => a.userId),
+          );
+          setStudents(rawStudents.filter((s) => allowedStudentIds.has(s.id)));
+        } else if (activeUniversityId) {
+          // Strict fail-closed: if tenant membership lookup failed while a university is active,
+          // do not leak students from other universities.
+          setStudents([]);
+        } else {
+          setStudents(rawStudents);
+        }
       } else {
         const apiError = studentResult.reason as ApiError;
         setStudentError(
@@ -128,7 +150,7 @@ export default function ExamAssignmentDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [missingOrganisationClaim]);
+  }, [missingOrganisationClaim, activeUniversityId]);
 
   useEffect(() => {
     void loadOptions();
@@ -255,6 +277,12 @@ export default function ExamAssignmentDashboard() {
               Select a published assessment, then assign it to students individually or by group.
             </Typography>
           </Box>
+          <PageGuideCard
+            title="How Examination Assignments Work"
+            purpose="Assign published examinations to active students belonging to your university, individually or using candidate groups, and set maximum attempts."
+            rules="Only published examinations and active students registered with the current university appear here. Other universities' students are excluded."
+            approvers="Department Admin, Exam Controller, or University Admin."
+          />
 
           {error && !missingOrganisationClaim && <Alert severity="error">{error}</Alert>}
           {studentError && !missingOrganisationClaim && <Alert severity="error">{studentError}</Alert>}

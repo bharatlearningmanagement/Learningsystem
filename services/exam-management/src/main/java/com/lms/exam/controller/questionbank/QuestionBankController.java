@@ -22,7 +22,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/question-bank")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'DEPARTMENT', 'DEPARTMENT_ADMIN', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'DEPARTMENT', 'DEPARTMENT_ADMIN', 'EXAMINER', 'EVALUATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class QuestionBankController {
     private final QuestionBankService questions;
     private final ActorContext actor;
@@ -65,11 +65,15 @@ public class QuestionBankController {
         return questions.get(actor.organisationId(authentication), versionId);
     }
 
+    public record PublishCommentRequest(@jakarta.validation.constraints.Size(max = 2000) String comment) {}
+
     @PostMapping("/versions/{versionId}/publish")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public QuestionBankService.Version publish(@PathVariable UUID versionId,
+            @RequestBody(required = false) PublishCommentRequest req,
             JwtAuthenticationToken authentication) {
-        return questions.publish(actor.organisationId(authentication), versionId, actor.userId(authentication));
+        return questions.publish(actor.organisationId(authentication), versionId, actor.userId(authentication),
+                req == null ? null : req.comment());
     }
 
     @GetMapping("/versions")

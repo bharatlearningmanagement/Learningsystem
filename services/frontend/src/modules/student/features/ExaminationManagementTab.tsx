@@ -26,6 +26,12 @@ import {
   type CandidateExamSchedule,
 } from "./examinationApi";
 import CandidateExamPaperDialog from "./CandidateExamPaperDialog";
+import ExamConsentDialog from "./ExamConsentDialog";
+import {
+  startMonitoredScreenShare,
+  startSecuritySession,
+  verifySecuritySession,
+} from "./preExamSecurity";
 import "./examination-management.css";
 
 type ScheduleState = "upcoming" | "live" | "past" | "unscheduled";
@@ -85,6 +91,7 @@ export default function ExaminationManagementTab() {
   const [filter, setFilter] = useState<ExamFilter>("all");
   const [expandedExam, setExpandedExam] = useState<string | null>(null);
   const [paperExam, setPaperExam] = useState<CandidateExam | null>(null);
+  const [consentExam, setConsentExam] = useState<CandidateExam | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const loadedExams = exams ?? EMPTY_EXAMS;
   const loading = (exams === null && error === null) || refreshing;
@@ -357,7 +364,7 @@ export default function ExaminationManagementTab() {
                     <Stack direction={{ xs: "column", sm: "row" }} spacing={1} className="exam-card-actions">
                       <Button
                         variant={state === "live" ? "contained" : "outlined"}
-                        onClick={() => setPaperExam(exam)}
+                        onClick={() => setConsentExam(exam)}
                         disabled={state !== "live"}
                       >
                         {state === "live" ? "View question paper" : "Paper opens during session"}
@@ -443,6 +450,33 @@ export default function ExaminationManagementTab() {
           </Stack>
         </Box>
       )}
+      <ExamConsentDialog
+        open={Boolean(consentExam)}
+        examId={consentExam?.examId ?? null}
+        examName={consentExam?.name ?? ""}
+        onDeclined={() => setConsentExam(null)}
+        onAccepted={() => {
+          const exam = consentExam;
+          setConsentExam(null);
+          if (!exam) return;
+          void (async () => {
+            try {
+              await startSecuritySession(exam.examId);
+              await verifySecuritySession(exam.examId);
+              if (exam.webcamRequired && typeof navigator.mediaDevices?.getDisplayMedia === "function") {
+                await startMonitoredScreenShare(exam.examId, () => {
+                  setAttemptError(
+                    "Screen sharing stopped unexpectedly. Your saved answers are preserved — please contact your proctor or resume sharing."
+                  );
+                });
+              }
+            } catch {
+              // Proceed gracefully when optional pre-exam security APIs are not enforced for this exam
+            }
+            setPaperExam(exam);
+          })();
+        }}
+      />
       {paperExam && (
         <CandidateExamPaperDialog
           examId={paperExam.examId}

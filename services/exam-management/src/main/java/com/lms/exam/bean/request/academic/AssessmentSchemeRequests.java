@@ -24,7 +24,7 @@ public final class AssessmentSchemeRequests {
             LocalDate effectiveFrom,
             LocalDate effectiveTo) {}
 
-    public record ApproveSchemeRequest(@NotNull @Min(0) Long version) {}
+    public record ApproveSchemeRequest(@NotNull @Min(0) Long version, String remarks) {}
 
     public record LinkExamAcademicRequest(
             @NotNull UUID universityId,

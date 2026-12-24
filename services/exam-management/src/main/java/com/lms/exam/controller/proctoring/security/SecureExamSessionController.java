@@ -124,7 +124,7 @@ public class SecureExamSessionController {
     }
 
     @PostMapping("/exams/attempts/{attemptId}/security/unlock")
-    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER', 'PROCTOR', 'MULTI_UNIVERSITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER', 'PROCTOR', 'INVIGILATOR', 'MULTI_UNIVERSITY_ADMIN')")
     public SecuritySessionView unlockAttempt(
             @PathVariable UUID attemptId,
             @RequestBody(required = false) UnlockRequest request,
@@ -135,7 +135,7 @@ public class SecureExamSessionController {
     }
 
     @PostMapping("/exams/attempts/{attemptId}/security/terminate")
-    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER', 'PROCTOR', 'MULTI_UNIVERSITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER', 'PROCTOR', 'INVIGILATOR', 'MULTI_UNIVERSITY_ADMIN')")
     public TerminationRecordView terminateAttempt(
             @PathVariable UUID attemptId,
             @Valid @RequestBody TerminateRequest request,
@@ -146,7 +146,7 @@ public class SecureExamSessionController {
     }
 
     @GetMapping("/exams/{examId}/security/audit")
-    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER', 'PROCTOR', 'MULTI_UNIVERSITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER', 'PROCTOR', 'INVIGILATOR', 'MULTI_UNIVERSITY_ADMIN')")
     public List<SecurityAuditEntry> auditHistory(
             @PathVariable UUID examId,
             @RequestParam(defaultValue = "100") int limit,

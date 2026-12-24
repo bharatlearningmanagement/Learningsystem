@@ -32,6 +32,9 @@ import com.lms.exam.service.QuestionGrader;
 import com.lms.exam.service.LateEntryPolicyValidator;
 import com.lms.exam.service.ExamResultPolicy;
 import com.lms.exam.service.CandidatePaperOrder;
+import com.lms.exam.config.EmumsProperties;
+import com.lms.exam.service.academic.StudentEnrolmentService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.lms.exam.service.proctoring.configuration.ExamEntryValidationService;
 import com.lms.exam.service.proctoring.configuration.ProctoringPolicyService;
 import com.lms.exam.service.proctoring.livemonitoring.MonitoringSessionService;
@@ -76,6 +79,19 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     private MonitoringSessionService monitoringSessions;
     private ProctoringPolicyService proctoringPolicies;
     private ExamEntryValidationService entryValidation;
+    private StudentEnrolmentService enrolmentService;
+    private JdbcTemplate jdbc;
+    private EmumsProperties emumsProperties;
+
+    @Autowired(required = false)
+    public void setEnrolmentEligibilityServices(
+            StudentEnrolmentService enrolmentService,
+            JdbcTemplate jdbc,
+            EmumsProperties emumsProperties) {
+        this.enrolmentService = enrolmentService;
+        this.jdbc = jdbc;
+        this.emumsProperties = emumsProperties;
+    }
 
     @Autowired(required = false)
     public void setProctoringServices(
@@ -160,7 +176,35 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
         ExamSchedule schedule = activeSchedule(examId);
         lateEntryValidator.validateNewAttempt(schedule, examSettings, now);
         validateProctoringEntry(exam.getOrganisationId(), examId, candidateId);
+        validateEnrolmentEligibility(exam.getOrganisationId(), examId, candidateId);
         return createAttempt(assignment, exam, examSettings, schedule, now);
+    }
+
+    private void validateEnrolmentEligibility(UUID orgId, UUID examId, UUID candidateId) {
+        if (enrolmentService == null || jdbc == null) {
+            return;
+        }
+        if (emumsProperties != null && !emumsProperties.getExamination().getValidation().isValidateEligibility()) {
+            return;
+        }
+        var links = jdbc.queryForList("""
+                SELECT programme_structure_id, semester_id
+                FROM examinations
+                WHERE organisation_id = ? AND id = ?
+                """, orgId, examId);
+        if (links.isEmpty()) {
+            return;
+        }
+        UUID structureId = (UUID) links.getFirst().get("programme_structure_id");
+        UUID semesterId = (UUID) links.getFirst().get("semester_id");
+        if (structureId == null || semesterId == null) {
+            return;
+        }
+        var eligibility = enrolmentService.checkExamEligibility(orgId, candidateId, structureId, semesterId);
+        if (!eligibility.eligible()) {
+            throw ApiException.forbidden(
+                    eligibility.reason() != null ? eligibility.reason() : "Student is not eligible to start this examination");
+        }
     }
 
     @Override

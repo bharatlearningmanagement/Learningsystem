@@ -36,7 +36,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'EXAMINER', 'DEPARTMENT_ADMIN')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'EXAMINER', 'EVALUATOR', 'DEPARTMENT_ADMIN')")
 public class QuestionPaperBlueprintController {
     private final JdbcTemplate jdbc;
     private final ActorContext actor;
@@ -92,6 +92,9 @@ public class QuestionPaperBlueprintController {
             BigDecimal sectionTotalMarks) {
     }
 
+    public record ApproveBlueprintRequest(@Size(max = 2000) String comment) {
+    }
+
     public record BlueprintView(
             UUID id,
             UUID universityId,
@@ -104,6 +107,9 @@ public class QuestionPaperBlueprintController {
             BigDecimal totalAttemptableMarks,
             int durationMinutes,
             String status,
+            UUID createdBy,
+            UUID approvedBy,
+            String approvalComment,
             Instant approvedAt,
             List<BlueprintSectionView> sections) {
     }
@@ -218,7 +224,9 @@ public class QuestionPaperBlueprintController {
     @PostMapping("/question-paper-blueprints/{id}/approve")
     @Transactional
     @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER')")
-    public BlueprintView approveBlueprint(@PathVariable UUID id, JwtAuthenticationToken auth) {
+    public BlueprintView approveBlueprint(@PathVariable UUID id,
+                                          @RequestBody(required = false) ApproveBlueprintRequest req,
+                                          JwtAuthenticationToken auth) {
         UUID orgId = actor.organisationId(auth);
         BlueprintView bp = loadBlueprint(orgId, id);
         tenantAccess.requireUniversityMatch(bp.universityId());
@@ -233,11 +241,13 @@ public class QuestionPaperBlueprintController {
                     "Section attemptable marks (" + bp.totalAttemptableMarks()
                             + ") must equal examination maximum marks (" + bp.maximumMarks() + ") before approval");
         }
+        String comment = (req == null || req.comment() == null || req.comment().isBlank())
+                ? null : req.comment().trim();
         jdbc.update("""
                 UPDATE question_paper_blueprints
-                SET status = 'APPROVED', approved_by = ?, approved_at = ?, version = version + 1
+                SET status = 'APPROVED', approved_by = ?, approved_at = ?, approval_comment = ?, version = version + 1
                 WHERE id = ?
-                """, actor.userId(auth), Timestamp.from(Instant.now()), id);
+                """, actor.userId(auth), Timestamp.from(Instant.now()), comment, id);
         return loadBlueprint(orgId, id);
     }
 
@@ -330,6 +340,9 @@ public class QuestionPaperBlueprintController {
                 totalAttemptable,
                 rs.getInt("duration_minutes"),
                 rs.getString("status"),
+                rs.getObject("created_by", UUID.class),
+                rs.getObject("approved_by", UUID.class),
+                rs.getString("approval_comment"),
                 approvedAt == null ? null : approvedAt.toInstant(),
                 sections
         );

@@ -24,12 +24,19 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
+import { canApproveExams } from "../../shared/roles";
+import { useUserDirectory } from "../../shared/useUserDirectory";
+import ApprovalActionDialog, { type ApprovalDialogConfig } from "./ApprovalActionDialog";
+import RecordOwnershipDetails from "./RecordOwnershipDetails";
+import WorkflowTimeline, { type WorkflowTimelineStep } from "./WorkflowTimeline";
+import ExaminationReadinessChecklist, { type ExamReadinessResult } from "./ExaminationReadinessChecklist";
 import ExamResultsDialog from "./ExamResultsDialog";
 import PaginationBar from "./PaginationBar";
 import { useTenantStore } from "../../shared/tenantStore";
 import TechnicalIncidentsDialog from "./TechnicalIncidentsDialog";
 import MonitoringConnectionsDialog from "./MonitoringConnectionsDialog";
 import PaperQuestionText from "./PaperQuestionText";
+import PageGuideCard from "./PageGuideCard";
 
 type ExamStatus =
   | "DRAFT"
@@ -55,6 +62,18 @@ type Exam = {
   status: ExamStatus;
   version: number;
   resultsPublishedAt: string | null;
+  createdBy?: string | null;
+  submittedBy?: string | null;
+  submittedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  approvedBy?: string | null;
+  approvalComment?: string | null;
+  returnReason?: string | null;
+  publishedBy?: string | null;
+  publishedAt?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 };
 
 type Category = { id: string; code: string; name: string; description: string | null };
@@ -174,11 +193,47 @@ function messageFrom(reason: unknown, fallback: string): string {
 export default function ExamManagementDashboard() {
   const role = useAuthStore((state) => state.role);
   const activeUniversityId = useTenantStore((state) => state.activeUniversityId);
-  const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
+  const activeUniversityName = useTenantStore((state) => state.activeUniversityName);
+  const { resolveActor } = useUserDirectory();
+  const isAdmin = canApproveExams(role);
   const canCreateCategory = isAdmin;
   const [incidentsExam, setIncidentsExam] = useState<Exam | null>(null);
   const [connectionsExam, setConnectionsExam] = useState<Exam | null>(null);
+  const [readinessMap, setReadinessMap] = useState<Record<string, ExamReadinessResult>>({});
+  const [readinessView, setReadinessView] = useState<{ exam: Exam; result: ExamReadinessResult } | null>(null);
+  const [approvalDialog, setApprovalDialog] = useState<{
+    exam: Exam;
+    action: string;
+    config: ApprovalDialogConfig;
+  } | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
   const [exams, setExams] = useState<Exam[]>([]);
+
+  useEffect(() => {
+    const approvedIds = exams.filter((e) => e.status === "APPROVED").map((e) => e.id);
+    if (approvedIds.length === 0) return;
+    let active = true;
+    void Promise.all(
+      approvedIds.map((id) =>
+        api
+          .get<ExamReadinessResult>(`/v1/exams/${id}/readiness/publication`)
+          .then((res) => [id, res.data] as const)
+          .catch(() => null),
+      ),
+    ).then((entries) => {
+      if (!active) return;
+      const next: Record<string, ExamReadinessResult> = {};
+      for (const entry of entries) {
+        if (entry) next[entry[0]] = entry[1];
+      }
+      if (Object.keys(next).length > 0) {
+        setReadinessMap((prev) => ({ ...prev, ...next }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [exams]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
@@ -234,6 +289,11 @@ export default function ExamManagementDashboard() {
   const [settingsForm, setSettingsForm] = useState<ExamSettings | null>(null);
   const [auditExam, setAuditExam] = useState<Exam | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditLookup, setAuditLookup] = useState<{
+    sections: Record<string, string>;
+    questions: Record<string, string>;
+    snapshots: Record<string, string>;
+  }>({ sections: {}, questions: {}, snapshots: {} });
   const [resultsExam, setResultsExam] = useState<Exam | null>(null);
   const [editingCategoryId, setEditingCategoryId] = useState("");
 
@@ -331,19 +391,21 @@ export default function ExamManagementDashboard() {
     }
   };
 
-  const performAction = async (exam: Exam, action: string, confirmation?: string) => {
+  const performAction = async (exam: Exam, action: string, confirmation?: string, reason?: string) => {
     if (confirmation && !window.confirm(confirmation)) return;
     setError("");
     setSuccess("");
+    setApprovalBusy(true);
     try {
       if (action === "delete") {
         await api.delete(`/v1/exams/${exam.id}`);
       } else if (action === "publish") {
-        await api.post(`/v1/exams/${exam.id}/publish`);
+        await api.post(`/v1/exams/${exam.id}/publish`, reason ? { reason } : undefined);
       } else {
-        await api.post(`/v1/exams/${exam.id}/${action}`, {});
+        await api.post(`/v1/exams/${exam.id}/${action}`, reason ? { reason } : {});
       }
       setSuccess(action === "delete" ? `${exam.name} was deleted.` : `${exam.name} status was updated.`);
+      setApprovalDialog(null);
       await loadData();
     } catch (reason) {
       const message = messageFrom(reason, "The requested examination action failed.");
@@ -352,7 +414,42 @@ export default function ExamManagementDashboard() {
         || message === "At least one examination section is required")
         ? `${message} Return the exam to draft to edit its paper; it must then be submitted and approved again.`
         : message);
+    } finally {
+      setApprovalBusy(false);
     }
+  };
+
+  const openApprovalDialog = (exam: Exam, action: string, config: ApprovalDialogConfig) => {
+    const creator = resolveActor(exam.createdBy);
+    const submitter = resolveActor(exam.submittedBy);
+    const reviewer = resolveActor(exam.reviewedBy);
+    const approver = resolveActor(exam.approvedBy);
+    setApprovalDialog({
+      exam,
+      action,
+      config: {
+        ...config,
+        details: (
+          <RecordOwnershipDetails
+            compact
+            title="Examination Ownership"
+            universityName={activeUniversityName || undefined}
+            currentStatus={exam.status}
+            pendingWith={
+              exam.status === "READY_FOR_REVIEW"
+                ? "Exam Controller or University Admin"
+                : exam.status === "APPROVED"
+                  ? "Exam Controller or University Admin (Publish)"
+                  : undefined
+            }
+            createdBy={creator ? { actor: creator, timestamp: exam.createdAt } : undefined}
+            submittedBy={submitter ? { actor: submitter, timestamp: exam.submittedAt } : undefined}
+            reviewedBy={reviewer ? { actor: reviewer, timestamp: exam.reviewedAt, comments: exam.returnReason } : undefined}
+            approvedBy={approver ? { actor: approver, comments: exam.approvalComment } : undefined}
+          />
+        ),
+      },
+    });
   };
 
   const openSchedules = async (exam: Exam) => {
@@ -830,12 +927,33 @@ export default function ExamManagementDashboard() {
   const openAudit = async (exam: Exam) => {
     setAuditExam(exam);
     setAuditLogs([]);
+    setAuditLookup({ sections: {}, questions: {}, snapshots: {} });
     setError("");
     try {
-      const { data } = await api.get<Page<AuditLog>>(`/v1/exams/${exam.id}/audit-logs`, {
-        params: { page: 0, size: 50 },
-      });
-      setAuditLogs(data.content);
+      const [auditRes, secRes, snapRes, qRes] = await Promise.all([
+        api.get<Page<AuditLog>>(`/v1/exams/${exam.id}/audit-logs`, { params: { page: 0, size: 50 } }),
+        api.get<Section[]>(`/v1/exams/${exam.id}/sections`).catch(() => ({ data: [] as Section[] })),
+        api.get<PaperSnapshot[]>(`/v1/exams/${exam.id}/paper/snapshots`).catch(() => ({ data: [] as PaperSnapshot[] })),
+        api.get<Array<{ questionVersionId?: string; versionId?: string; text?: string }>>("/v1/question-bank/versions", { params: { size: 200 } })
+          .catch(() => ({ data: [] as Array<{ questionVersionId?: string; versionId?: string; text?: string }> })),
+      ]);
+      const sectionsMap: Record<string, string> = {};
+      for (const s of Array.isArray(secRes.data) ? secRes.data : []) {
+        sectionsMap[s.id] = s.name;
+      }
+      const snapshotsMap: Record<string, string> = {};
+      for (const sn of Array.isArray(snapRes.data) ? snapRes.data : []) {
+        snapshotsMap[sn.id] = `Paper v${sn.version} (${sn.status})`;
+      }
+      const questionsMap: Record<string, string> = {};
+      for (const q of Array.isArray(qRes.data) ? qRes.data : []) {
+        const key = q.questionVersionId ?? q.versionId;
+        if (key && q.text) {
+          questionsMap[key] = q.text.length > 90 ? `${q.text.slice(0, 90)}…` : q.text;
+        }
+      }
+      setAuditLookup({ sections: sectionsMap, questions: questionsMap, snapshots: snapshotsMap });
+      setAuditLogs(auditRes.data.content);
     } catch (reason) {
       setError(messageFrom(reason, "Audit history could not be loaded."));
     }
@@ -1905,9 +2023,114 @@ export default function ExamManagementDashboard() {
                     </Box>
                     <Button variant="outlined" onClick={() => setAuditExam(null)}>← Back to list</Button>
                   </Stack>
+                  {(() => {
+                    const creator = resolveActor(auditExam.createdBy);
+                    const submitEntry = auditLogs.find((l) => l.action.includes("SUBMIT"));
+                    const approveEntry = auditLogs.find((l) => l.action.includes("APPROV"));
+                    const latestEntry = auditLogs[0];
+                    const timelineSteps: WorkflowTimelineStep[] = auditLogs
+                      .slice()
+                      .reverse()
+                      .map((entry, idx) => {
+                        const actor = resolveActor(entry.performedBy);
+                        const reasonText =
+                          entry.newValues && typeof entry.newValues === "object" && "reason" in entry.newValues
+                            ? String((entry.newValues as Record<string, unknown>).reason ?? "")
+                            : "";
+                        return {
+                          stepNumber: idx + 1,
+                          stepName: entry.action.replaceAll("_", " "),
+                          performedByName: actor?.name ?? entry.performedBy,
+                          performedByEmail: actor?.email,
+                          performedByRole: actor?.roleLabel,
+                          action: entry.action,
+                          timestamp: entry.createdAt,
+                          comments: reasonText || undefined,
+                          status: entry.action.includes("RETURN") || entry.action.includes("REJECT")
+                            ? "RETURNED"
+                            : entry.action.includes("CANCEL")
+                              ? "CANCELLED"
+                              : "COMPLETED",
+                        };
+                      });
+                    return (
+                      <>
+                        <RecordOwnershipDetails
+                          universityName={activeUniversityName || undefined}
+                          currentStatus={auditExam.status}
+                          pendingWith={
+                            auditExam.status === "READY_FOR_REVIEW"
+                              ? "Exam Controller or University Admin"
+                              : auditExam.status === "APPROVED"
+                                ? "Ready to publish"
+                                : auditExam.status === "DRAFT"
+                                  ? "Exam Author (Draft)"
+                                  : undefined
+                          }
+                          createdBy={creator ? { actor: creator, timestamp: auditExam.createdAt } : undefined}
+                          submittedBy={
+                            auditExam.submittedBy || submitEntry
+                              ? {
+                                  actor: resolveActor(auditExam.submittedBy ?? submitEntry?.performedBy),
+                                  timestamp: auditExam.submittedAt ?? submitEntry?.createdAt,
+                                }
+                              : undefined
+                          }
+                          reviewedBy={
+                            auditExam.reviewedBy
+                              ? {
+                                  actor: resolveActor(auditExam.reviewedBy),
+                                  timestamp: auditExam.reviewedAt,
+                                  comments: auditExam.returnReason,
+                                }
+                              : undefined
+                          }
+                          approvedBy={
+                            auditExam.approvedBy || approveEntry
+                              ? {
+                                  actor: resolveActor(auditExam.approvedBy ?? approveEntry?.performedBy),
+                                  timestamp: approveEntry?.createdAt,
+                                  comments: auditExam.approvalComment,
+                                }
+                              : undefined
+                          }
+                          lastAction={
+                            latestEntry
+                              ? {
+                                  action: latestEntry.action,
+                                  performedBy: resolveActor(latestEntry.performedBy),
+                                  timestamp: latestEntry.createdAt,
+                                }
+                              : null
+                          }
+                        />
+                        {timelineSteps.length > 0 && (
+                          <WorkflowTimeline
+                            title="Examination Approval Journey"
+                            steps={timelineSteps}
+                            currentStatus={auditExam.status}
+                            pendingWith={
+                              auditExam.status === "READY_FOR_REVIEW"
+                                ? "Exam Controller or University Admin"
+                                : auditExam.status === "APPROVED"
+                                  ? "Ready to publish"
+                                  : auditExam.status === "DRAFT"
+                                    ? "Exam Author (Draft)"
+                                    : undefined
+                            }
+                            createdBy={creator}
+                            submittedBy={resolveActor(auditExam.submittedBy ?? submitEntry?.performedBy)}
+                            submittedAt={auditExam.submittedAt ?? submitEntry?.createdAt}
+                          />
+                        )}
+                      </>
+                    );
+                  })()}
                   {auditLogs.length === 0 ? (
                     <Alert severity="info">No audit entries are available for this examination.</Alert>
-                  ) : auditLogs.map((entry) => (
+                  ) : auditLogs.map((entry) => {
+                    const entryActor = resolveActor(entry.performedBy);
+                    return (
                     <Box key={entry.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 1.5, bgcolor: "#F8FAFC" }}>
                       <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
                         <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>{entry.action.replaceAll("_", " ")}</Typography>
@@ -1915,16 +2138,74 @@ export default function ExamManagementDashboard() {
                           {new Date(entry.createdAt).toLocaleString()}
                         </Typography>
                       </Stack>
-                      <Typography variant="caption" color="text.secondary">Actor {entry.performedBy}</Typography>
-                      {Boolean(entry.oldValues || entry.newValues) && (
-                        <Typography component="pre" variant="caption" sx={{
-                          whiteSpace: "pre-wrap", overflowWrap: "anywhere", mb: 0,
-                        }}>
-                          {JSON.stringify({ before: entry.oldValues, after: entry.newValues }, null, 2)}
-                        </Typography>
-                      )}
+                      <Typography variant="caption" color="text.secondary">
+                        Performed by <strong>{entryActor?.name ?? entry.performedBy}</strong>
+                        {entryActor?.email ? ` (${entryActor.email})` : ""}
+                        {entryActor?.roleLabel && entryActor.roleLabel !== "—" ? ` · ${entryActor.roleLabel}` : ""}
+                      </Typography>
+                      {(() => {
+                        const JACKSON_META = new Set([
+                          "array", "bigDecimal", "bigInteger", "binary", "boolean", "containerNode",
+                          "double", "empty", "float", "floatingPointNumber", "int", "integralNumber",
+                          "long", "missingNode", "nodeType", "null", "number", "object", "pojo",
+                          "short", "textual", "valueNode",
+                        ]);
+                        const cleanObj = (val: unknown): Record<string, unknown> => {
+                          if (!val || typeof val !== "object" || Array.isArray(val)) return {};
+                          return Object.fromEntries(
+                            Object.entries(val as Record<string, unknown>).filter(([k]) => !JACKSON_META.has(k)),
+                          );
+                        };
+                        const before = cleanObj(entry.oldValues);
+                        const after = cleanObj(entry.newValues);
+                        const keys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]));
+                        if (keys.length === 0) return null;
+                        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                        const labelFor = (key: string): string => {
+                          if (key === "sectionId" || key === "section_id") return "Section";
+                          if (key === "questionVersionId" || key === "question_version_id") return "Question";
+                          if (key === "snapshotId" || key === "snapshot_id") return "Paper Snapshot";
+                          return key
+                            .replace(/([A-Z])/g, " $1")
+                            .replaceAll("_", " ")
+                            .replace(/^./, (c) => c.toUpperCase());
+                        };
+                        const formatAuditValue = (key: string, v: unknown): string => {
+                          if (v === undefined || v === null || v === "") return "—";
+                          if (typeof v !== "string") return String(v);
+                          if ((key === "sectionId" || key === "section_id") && auditLookup.sections[v]) {
+                            return auditLookup.sections[v];
+                          }
+                          if ((key === "questionVersionId" || key === "question_version_id") && auditLookup.questions[v]) {
+                            return auditLookup.questions[v];
+                          }
+                          if ((key === "snapshotId" || key === "snapshot_id") && auditLookup.snapshots[v]) {
+                            return auditLookup.snapshots[v];
+                          }
+                          if (UUID_RE.test(v)) return `Ref #${v.slice(0, 8)}`;
+                          return v.replaceAll("_", " ");
+                        };
+                        return (
+                          <Stack spacing={0.5} sx={{ mt: 1 }}>
+                            {keys.map((key) => {
+                              const label = labelFor(key);
+                              const oldVal = before[key];
+                              const newVal = after[key];
+                              return (
+                                <Typography key={key} variant="caption" color="text.secondary">
+                                  <strong>{label}:</strong>{" "}
+                                  {oldVal !== undefined && newVal !== undefined && oldVal !== newVal
+                                    ? `${formatAuditValue(key, oldVal)} → ${formatAuditValue(key, newVal)}`
+                                    : formatAuditValue(key, newVal ?? oldVal)}
+                                </Typography>
+                              );
+                            })}
+                          </Stack>
+                        );
+                      })()}
                     </Box>
-                  ))}
+                    );
+                  })}
                 </Stack>
               </Box>
             )}
@@ -1952,6 +2233,12 @@ export default function ExamManagementDashboard() {
                   Start with a draft, then complete each setup area before sending it for review.
                 </Typography>
               </Box>
+              <PageGuideCard
+                title="How Examinations Work & Who Can Approve"
+                purpose="Create, configure sections, attach approved Question Paper versions, set proctoring/attempt settings, schedule, validate, and publish university examinations."
+                rules="Draft → Ready for Review → Approved → Published. Passing marks cannot exceed total paper marks. Self-approval is strictly prohibited."
+                approvers="Exam Controller or University Admin (independent of the draft creator)."
+              />
               <Stepper alternativeLabel activeStep={-1} sx={{
                 overflowX: "auto", px: { xs: 0, sm: 1 },
                 "& .MuiStepLabel-label": { typography: "caption", mt: 0.5 },
@@ -2089,10 +2376,45 @@ export default function ExamManagementDashboard() {
                             : exam.status === "CANCELLED" ? "error" : "primary"}
                           label={exam.status.replaceAll("_", " ")}
                           sx={{ fontWeight: 700, letterSpacing: ".02em" }} />
+                        {exam.status === "APPROVED" && readinessMap[exam.id] && (() => {
+                          const r = readinessMap[exam.id];
+                          const firstFail = r.checks.find((c) => c.status === "FAILED");
+                          return (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              color={r.ready ? "success" : "warning"}
+                              label={r.ready ? "✓ Publication Ready" : `! Missing: ${firstFail?.name ?? "Prerequisites"}`}
+                              onClick={() => setReadinessView({ exam, result: r })}
+                              sx={{ fontWeight: 600, cursor: "pointer" }}
+                            />
+                          );
+                        })()}
                       </Stack>
                       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
                         {exam.code} · {exam.type} · {exam.mode} · {exam.durationMinutes} min · Pass: {exam.passingMarks}
                       </Typography>
+                      {(() => {
+                        const creator = resolveActor(exam.createdBy);
+                        const approver = resolveActor(exam.approvedBy);
+                        if (!creator && !approver) return null;
+                        return (
+                          <Stack direction="row" spacing={1.25} useFlexGap sx={{ mt: 0.75, flexWrap: "wrap", alignItems: "center" }}>
+                            {creator && (
+                              <Typography variant="caption" color="text.secondary">
+                                Created by <strong>{creator.name}</strong>
+                                {creator.roleLabel !== "—" ? ` (${creator.roleLabel})` : ""}
+                                {exam.createdAt ? ` · ${new Date(exam.createdAt).toLocaleDateString()}` : ""}
+                              </Typography>
+                            )}
+                            {approver && (
+                              <Typography variant="caption" color="success.main">
+                                Approved by <strong>{approver.name}</strong>
+                              </Typography>
+                            )}
+                          </Stack>
+                        );
+                      })()}
                     </Box>
                     <Box role="group" aria-label={`Actions for ${exam.name}`} sx={{
                       display: "grid", gridTemplateColumns: {
@@ -2142,22 +2464,73 @@ export default function ExamManagementDashboard() {
                             </Tooltip>
                         </>
                       )}
-                        {exam.status === "READY_FOR_REVIEW" && isAdmin && (
-                          <Tooltip title="Approve this examination so it can be published">
-                            <Button size="small" variant="contained" onClick={() => void performAction(exam, "approve")}>
-                              Approve
-                            </Button>
-                          </Tooltip>
-                      )}
+                        {exam.status === "READY_FOR_REVIEW" && (
+                          <>
+                            {isAdmin && (
+                              <>
+                                <Tooltip title="Approve this examination so it can be published">
+                                  <Button size="small" variant="contained" color="success"
+                                    onClick={() => openApprovalDialog(exam, "approve", {
+                                      title: `Approve "${exam.name}"`,
+                                      description: "Once approved, this examination can be scheduled and published to candidates.",
+                                      confirmLabel: "Approve exam",
+                                      confirmColor: "success",
+                                      commentLabel: "Approval comments (optional)",
+                                      commentPlaceholder: "Add any approval notes or conditions (recorded in audit history)...",
+                                      requireComment: false,
+                                    })}>
+                                    Approve
+                                  </Button>
+                                </Tooltip>
+                                <Tooltip title="Send this examination back to draft for changes">
+                                  <Button size="small" variant="outlined" color="warning"
+                                    onClick={() => openApprovalDialog(exam, "return-to-draft", {
+                                      title: `Return "${exam.name}" to draft`,
+                                      description: "The exam will move back to DRAFT so the author can make corrections and resubmit.",
+                                      confirmLabel: "Return to draft",
+                                      confirmColor: "warning",
+                                      commentLabel: "Reason for returning to draft (required)",
+                                      commentPlaceholder: "Specify what needs to be corrected before resubmission...",
+                                      requireComment: true,
+                                    })}>
+                                    Return to draft
+                                  </Button>
+                                </Tooltip>
+                              </>
+                            )}
+                            <Tooltip title="View examination change history">
+                              <Button size="small" onClick={() => void openAudit(exam)}>Audit</Button>
+                            </Tooltip>
+                          </>
+                        )}
                         {exam.status === "APPROVED" && (
-                          <Tooltip title="Review or update the exam schedule">
-                            <Button size="small" onClick={() => void openSchedules(exam)}>Schedules</Button>
-                          </Tooltip>
+                          <>
+                            <Tooltip title="Review or update the exam schedule">
+                              <Button size="small" onClick={() => void openSchedules(exam)}>Schedules</Button>
+                            </Tooltip>
+                            <Tooltip title="Check all publication prerequisites">
+                              <Button size="small" variant="outlined" onClick={() => {
+                                void api.get<ExamReadinessResult>(`/v1/exams/${exam.id}/readiness/publication`)
+                                  .then(({ data }) => {
+                                    setReadinessMap((prev) => ({ ...prev, [exam.id]: data }));
+                                    setReadinessView({ exam, result: data });
+                                  })
+                                  .catch((err) => setError(messageFrom(err, "Could not load publication readiness.")));
+                              }}>Readiness</Button>
+                            </Tooltip>
+                          </>
                         )}
                         {exam.status === "APPROVED" && isAdmin && (
                           <Tooltip title="Withdraw approval to edit the paper">
-                            <Button size="small" onClick={() => void performAction(exam, "return-to-draft",
-                              `Return "${exam.name}" to draft? Its approval will be withdrawn and it must be approved again.`)}>
+                            <Button size="small" onClick={() => openApprovalDialog(exam, "return-to-draft", {
+                              title: `Return "${exam.name}" to draft`,
+                              description: "Its approval will be withdrawn and it must be submitted and approved again.",
+                              confirmLabel: "Return to draft",
+                              confirmColor: "warning",
+                              commentLabel: "Reason for returning to draft (required)",
+                              commentPlaceholder: "Explain why approval is being withdrawn...",
+                              requireComment: true,
+                            })}>
                               Return to draft
                             </Button>
                           </Tooltip>
@@ -2166,12 +2539,26 @@ export default function ExamManagementDashboard() {
                           <>
                             <Tooltip title="Stop accepting attempts and close this examination">
                               <Button size="small" color="warning" sx={{ gridColumn: { lg: "1" } }} onClick={() =>
-                                void performAction(exam, "close", `Close "${exam.name}"?`)
+                                openApprovalDialog(exam, "close", {
+                                  title: `Close "${exam.name}"`,
+                                  description: "Candidates will no longer be able to start new attempts.",
+                                  confirmLabel: "Close exam",
+                                  confirmColor: "warning",
+                                  commentLabel: "Reason for closing (required)",
+                                  requireComment: true,
+                                })
                               }>Close</Button>
                             </Tooltip>
                             <Tooltip title="Cancel this published examination">
                               <Button size="small" color="error" sx={{ gridColumn: { lg: "2" } }} onClick={() =>
-                                void performAction(exam, "cancel", `Cancel "${exam.name}"?`)
+                                openApprovalDialog(exam, "cancel", {
+                                  title: `Cancel "${exam.name}"`,
+                                  description: "This examination will be marked as cancelled.",
+                                  confirmLabel: "Cancel exam",
+                                  confirmColor: "error",
+                                  commentLabel: "Reason for cancellation (required)",
+                                  requireComment: true,
+                                })
                               }>Cancel</Button>
                             </Tooltip>
                           </>
@@ -2186,15 +2573,28 @@ export default function ExamManagementDashboard() {
                               onClick={() => setConnectionsExam(exam)}>Connection status</Button>
                           </>
                         )}
-                        {exam.status === "APPROVED" && (
-                          isAdmin && <Tooltip title="Validate the exam and make it available to assigned candidates">
-                            <Button size="small" variant="contained"
-                              onClick={() => void performAction(exam, "publish",
-                                `Publish "${exam.name}"? The paper will be validated before publishing.`)}>
-                              Publish exam
-                            </Button>
-                          </Tooltip>
-                        )}
+                        {exam.status === "APPROVED" && isAdmin && (() => {
+                          const pubReady = readinessMap[exam.id];
+                          const blocked = Boolean(pubReady && !pubReady.ready);
+                          const failedLabel = pubReady?.checks.filter((c) => c.status === "FAILED").map((c) => c.name).join(", ");
+                          return (
+                            <Tooltip title={blocked ? `Publication blocked. Missing: ${failedLabel}` : "Validate the exam and make it available to assigned candidates"}>
+                              <span>
+                                <Button size="small" variant="contained" disabled={blocked}
+                                  onClick={() => openApprovalDialog(exam, "publish", {
+                                    title: `Publish "${exam.name}"`,
+                                    description: "The question paper will be validated before making the exam available to assigned candidates.",
+                                    confirmLabel: "Publish exam",
+                                    confirmColor: "success",
+                                    commentLabel: "Publication comments (optional)",
+                                    requireComment: false,
+                                  })}>
+                                  Publish exam
+                                </Button>
+                              </span>
+                            </Tooltip>
+                          );
+                        })()}
                     </Box>
                   </Box>
                 </Box>
@@ -2243,6 +2643,52 @@ export default function ExamManagementDashboard() {
         onClose={() => setIncidentsExam(null)} />}
       {connectionsExam && <MonitoringConnectionsDialog examId={connectionsExam.id} examName={connectionsExam.name}
         onClose={() => setConnectionsExam(null)} />}
+      <ApprovalActionDialog
+        open={Boolean(approvalDialog)}
+        config={approvalDialog?.config ?? null}
+        busy={approvalBusy}
+        onClose={() => setApprovalDialog(null)}
+        onConfirm={(comment) => {
+          if (approvalDialog) {
+            void performAction(approvalDialog.exam, approvalDialog.action, undefined, comment);
+          }
+        }}
+      />
+      {readinessView && (
+        <Box
+          role="dialog"
+          aria-modal="true"
+          sx={{
+            position: "fixed", inset: 0, zIndex: 1300, bgcolor: "rgba(15,23,42,.45)",
+            display: "flex", alignItems: "center", justifyContent: "center", p: 2,
+          }}
+          onClick={() => setReadinessView(null)}
+        >
+          <Box sx={{ width: "100%", maxWidth: 640, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+            <Box sx={{ bgcolor: "background.paper", borderRadius: 3, p: 2.5, boxShadow: 24 }}>
+              <Stack spacing={2}>
+                <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                    Readiness — {readinessView.exam.name}
+                  </Typography>
+                  <Button size="small" onClick={() => setReadinessView(null)}>Close</Button>
+                </Stack>
+                <ExaminationReadinessChecklist
+                  result={readinessView.result}
+                  onAction={(requiredAction) => {
+                    const ex = readinessView.exam;
+                    setReadinessView(null);
+                    if (requiredAction === "CONFIGURE_SCHEDULE") void openSchedules(ex);
+                    else if (requiredAction === "CONFIGURE_SECTIONS") void openSections(ex);
+                    else if (requiredAction === "CONFIGURE_SETTINGS") void openSettings(ex);
+                    else if (requiredAction === "CONFIGURE_PAPER") void openPaper(ex);
+                  }}
+                />
+              </Stack>
+            </Box>
+          </Box>
+        </Box>
+      )}
 
 
     </Box>

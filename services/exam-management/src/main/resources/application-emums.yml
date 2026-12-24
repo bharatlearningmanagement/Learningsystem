@@ -21,6 +21,11 @@ emums:
     # Security invariant: MUST always remain false (validated at startup)
     self-approval-allowed: false
     rejection-reason-required: true
+
+  notifications:
+    enabled: true
+    # IN_APP, EMAIL, or BOTH
+    default-channel: IN_APP
     audit-enabled: true
     hierarchy:
       - FACULTY

@@ -30,14 +30,14 @@ public class EvidenceAccessController {
     }
 
     @GetMapping("/{evidenceId}")
-    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'INVIGILATOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public EvidenceRecord metadata(@PathVariable UUID evidenceId, JwtAuthenticationToken auth) {
         boolean requireOwnership = isCandidateOnly(auth);
         return access.authorise(actor.organisationId(auth), evidenceId, actor.userId(auth), requireOwnership);
     }
 
     @GetMapping("/{evidenceId}/content")
-    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'INVIGILATOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public ResponseEntity<byte[]> download(@PathVariable UUID evidenceId, JwtAuthenticationToken auth) {
         boolean requireOwnership = isCandidateOnly(auth);
         EvidenceRecord record = access.authorise(

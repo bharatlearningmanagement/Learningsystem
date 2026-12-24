@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
@@ -9,11 +9,19 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { canTransitionWorkflow, roleDisplayLabel } from "../../shared/roles";
+import { useTenantStore } from "../../shared/tenantStore";
+import { useUserDirectory } from "../../shared/useUserDirectory";
 import PageGuideCard from "./PageGuideCard";
+import RecordOwnershipDetails from "./RecordOwnershipDetails";
+import WorkflowTimeline, { type WorkflowTimelineStep } from "./WorkflowTimeline";
 
 type Workflow = {
   id: string;
@@ -39,6 +47,8 @@ type WorkflowHistory = {
   occurredAt: string;
 };
 
+type InboxTab = "approvals" | "submissions" | "returned" | "history";
+
 const ENTITY_TYPES = ["QUESTION", "QUESTION_PAPER", "EXAMINATION", "ASSESSMENT_SCHEME", "ENROLMENT"];
 
 const sectionSx = {
@@ -50,10 +60,32 @@ const sectionSx = {
   boxShadow: "0 4px 18px rgba(30,41,59,.045)",
 };
 
+function pendingWithLabel(stage: string, status: string): string {
+  if (["APPROVED", "REJECTED", "CANCELLED", "WITHDRAWN"].includes(status)) return "Completed";
+  switch (stage) {
+    case "DEPARTMENT_REVIEW":
+      return "Department Admin / HOD";
+    case "EXAM_CONTROLLER_REVIEW":
+      return "Exam Controller";
+    case "UNIVERSITY_ADMIN_APPROVAL":
+      return "University Admin";
+    case "RETURNED":
+      return "Submitter (Correction Required)";
+    default:
+      return stage.replaceAll("_", " ");
+  }
+}
+
 export default function ApprovalWorkflowsPage() {
+  const role = useAuthStore((s) => s.role);
+  const currentUserId = useAuthStore((s) => s.userId);
+  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const canTransition = canTransitionWorkflow(role);
+  const { resolveActor } = useUserDirectory();
+
+  const [tab, setTab] = useState<InboxTab>("approvals");
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [filterType, setFilterType] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
   const [selected, setSelected] = useState<Workflow | null>(null);
   const [history, setHistory] = useState<WorkflowHistory[]>([]);
 
@@ -73,16 +105,15 @@ export default function ApprovalWorkflowsPage() {
       const { data } = await api.get<Workflow[]>("/v1/academic/approvals", {
         params: {
           entityType: filterType || undefined,
-          status: filterStatus || undefined,
         },
       });
       setWorkflows(data);
     } catch (reason) {
-      setError((reason as ApiError).message || "Approval queue could not be loaded.");
+      setError((reason as ApiError).message || "Could not load approval workflows.");
     } finally {
       setLoading(false);
     }
-  }, [filterType, filterStatus]);
+  }, [filterType]);
 
   useEffect(() => {
     void load();
@@ -95,134 +126,309 @@ export default function ApprovalWorkflowsPage() {
       const { data } = await api.get<WorkflowHistory[]>(`/v1/academic/approvals/${wf.id}/history`);
       setHistory(data);
     } catch (reason) {
-      setError((reason as ApiError).message || "History could not be loaded.");
+      setError((reason as ApiError).message || "Could not load workflow history.");
     }
   };
 
   const submitNew = async () => {
     if (!submitEntityId.trim()) {
-      setError("Enter the entity UUID to submit for approval.");
+      setError("Enter the target entity UUID.");
       return;
     }
-    setBusy(true); setError(""); setSuccess("");
+    setBusy(true);
+    setError("");
+    setSuccess("");
     try {
       await api.post("/v1/academic/approvals", {
         entityType: submitType,
         entityId: submitEntityId.trim(),
         remarks: submitRemarks.trim() || null,
       });
-      setSubmitEntityId(""); setSubmitRemarks("");
+      setSubmitEntityId("");
+      setSubmitRemarks("");
       setSuccess("Submitted for multi-stage approval.");
       await load();
     } catch (reason) {
       setError((reason as ApiError).message || "Could not submit workflow.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const transition = async (action: "REVIEWED" | "APPROVED" | "RETURNED" | "REJECTED") => {
     if (!selected) return;
-    if (action === "REJECTED" && !remarks.trim()) {
-      setError("Remarks are required when rejecting.");
+    if ((action === "REJECTED" || action === "RETURNED") && !remarks.trim()) {
+      setError(
+        action === "REJECTED"
+          ? "Remarks are required when rejecting."
+          : "A reason is required when returning for correction.",
+      );
       return;
     }
-    setBusy(true); setError(""); setSuccess("");
+    setBusy(true);
+    setError("");
+    setSuccess("");
     try {
       const { data } = await api.post<Workflow>(`/v1/academic/approvals/${selected.id}/transition`, {
         version: selected.version,
         action,
         remarks: remarks.trim() || null,
       });
-      setSuccess(`Workflow moved to ${data.currentStage} (${data.status}).`);
+      setSuccess(`Workflow moved to ${data.currentStage.replaceAll("_", " ")} (${data.status}).`);
       await load();
       await inspect(data);
     } catch (reason) {
       setError((reason as ApiError).message || "Could not transition workflow.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const counts = useMemo(
+    () => ({
+      approvals: workflows.filter((w) => ["PENDING", "IN_REVIEW"].includes(w.status)).length,
+      submissions: workflows.filter((w) => currentUserId && w.submittedBy === currentUserId).length,
+      returned: workflows.filter((w) => ["RETURNED", "CHANGES_REQUESTED"].includes(w.status)).length,
+      history: workflows.filter((w) =>
+        ["APPROVED", "REJECTED", "CANCELLED", "WITHDRAWN"].includes(w.status),
+      ).length,
+    }),
+    [workflows, currentUserId],
+  );
+
+  const visibleWorkflows = useMemo(() => {
+    switch (tab) {
+      case "approvals":
+        return workflows.filter((w) => ["PENDING", "IN_REVIEW"].includes(w.status));
+      case "submissions":
+        return workflows.filter((w) => currentUserId && w.submittedBy === currentUserId);
+      case "returned":
+        return workflows.filter((w) => ["RETURNED", "CHANGES_REQUESTED"].includes(w.status));
+      case "history":
+        return workflows.filter((w) =>
+          ["APPROVED", "REJECTED", "CANCELLED", "WITHDRAWN"].includes(w.status),
+        );
+    }
+  }, [workflows, tab, currentUserId]);
+
+  const selectedTimelineSteps: WorkflowTimelineStep[] = useMemo(() => {
+    if (!selected) return [];
+    const executed: WorkflowTimelineStep[] = history
+      .slice()
+      .reverse()
+      .map((h, idx) => {
+        const actor = resolveActor(h.actorId, h.actorRole);
+        return {
+          stepNumber: idx + 1,
+          stepName: h.toStage.replaceAll("_", " "),
+          performedByName: actor?.name ?? h.actorId,
+          performedByEmail: actor?.email,
+          performedByRole: h.actorRole ? roleDisplayLabel(h.actorRole) : actor?.roleLabel,
+          action: h.action,
+          timestamp: h.occurredAt,
+          comments: h.remarks,
+          status:
+            h.action === "REJECTED"
+              ? "REJECTED"
+              : h.action === "RETURNED" || h.action === "CHANGES_REQUESTED"
+                ? "RETURNED"
+                : "COMPLETED",
+        };
+      });
+    if (["PENDING", "IN_REVIEW"].includes(selected.status)) {
+      executed.push({
+        stepNumber: executed.length + 1,
+        stepName: selected.currentStage.replaceAll("_", " "),
+        assignedRole: pendingWithLabel(selected.currentStage, selected.status),
+        status: "PENDING",
+      });
+    }
+    return executed;
+  }, [selected, history, resolveActor]);
+
+  const selectedSubmitter = resolveActor(selected?.submittedBy);
+  const selectedDecider = resolveActor(selected?.decidedBy);
+  const latestReview = history.find((h) => h.action === "REVIEWED");
+  const selectedReviewer = resolveActor(latestReview?.actorId, latestReview?.actorRole);
+  const latestHistory = history[0];
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
-        <Box sx={{
-          p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: "1px solid #D9E6F1",
-          background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)",
-        }}>
+        <Box
+          sx={{
+            p: { xs: 2.5, sm: 3.5 },
+            borderRadius: 4,
+            border: "1px solid #D9E6F1",
+            background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)",
+          }}
+        >
           <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
-            Multi-Stage Governance
+            My Work · Multi-Stage Governance
           </Typography>
-          <Typography variant="h4" component="h1">Approval Workflows</Typography>
+          <Typography variant="h4" component="h1">
+            Approval Workflows &amp; Inbox
+          </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-            Faculty → Department Review → Exam Controller Review → University Admin Approval → Published, with append-only audit history.
+            Track who created, submitted, reviewed, and approved each record across Department Review → Exam Controller Review → University Admin Approval.
           </Typography>
         </Box>
 
         <PageGuideCard
           title="How Approval Workflows Work & Who Can Approve"
-          purpose="Review, return for changes, reject (with mandatory remarks), or approve examinations, question papers, blueprints, and academic records."
-          rules="Self-approval is strictly prohibited. Workflows progress through Department Review → Exam Controller Review → University Admin Approval."
+          purpose="Central inbox to review, return for correction (with mandatory reason), reject (with mandatory remarks), or approve examinations, question papers, blueprints, and academic records."
+          rules="Self-approval is strictly prohibited. Workflows progress through Department Review → Exam Controller Review → University Admin Approval with an append-only timeline."
           approvers="Department Admin, Exam Controller, or University Admin (independent of the submitter)."
         />
-        {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
-        {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
+        {error && (
+          <Alert severity="error" onClose={() => setError("")}>
+            {error}
+          </Alert>
+        )}
+        {success && (
+          <Alert severity="success" onClose={() => setSuccess("")}>
+            {success}
+          </Alert>
+        )}
+
+        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" } }}>
+          {[
+            { label: "Pending Approvals", value: counts.approvals, color: "warning.main" },
+            { label: "My Submissions", value: counts.submissions, color: "primary.main" },
+            { label: "Returned for Correction", value: counts.returned, color: "error.main" },
+            { label: "Completed History", value: counts.history, color: "success.main" },
+          ].map((card) => (
+            <Paper key={card.label} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                {card.label}
+              </Typography>
+              <Typography variant="h4" sx={{ fontWeight: 800, color: card.color, mt: 0.25 }}>
+                {card.value}
+              </Typography>
+            </Paper>
+          ))}
+        </Box>
 
         <Paper sx={sectionSx}>
-          <Typography variant="h6" sx={{ mb: 2 }}>Submit item for approval</Typography>
+          <Typography variant="h6" sx={{ mb: 2 }}>
+            Submit item for approval
+          </Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
-            <TextField select label="Entity type" value={submitType} sx={{ minWidth: 200 }}
-              onChange={(e) => setSubmitType(e.target.value)}>
-              {ENTITY_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
+            <TextField
+              select
+              label="Entity type"
+              value={submitType}
+              sx={{ minWidth: 200 }}
+              onChange={(e) => setSubmitType(e.target.value)}
+            >
+              {ENTITY_TYPES.map((t) => (
+                <MenuItem key={t} value={t}>
+                  {t}
+                </MenuItem>
+              ))}
             </TextField>
-            <TextField fullWidth label="Entity UUID" value={submitEntityId}
-              onChange={(e) => setSubmitEntityId(e.target.value)} />
-            <TextField fullWidth label="Remarks (optional)" value={submitRemarks}
-              onChange={(e) => setSubmitRemarks(e.target.value)} />
-            <Button variant="contained" disabled={busy} onClick={() => void submitNew()}>Submit</Button>
+            <TextField
+              fullWidth
+              label="Entity UUID"
+              value={submitEntityId}
+              onChange={(e) => setSubmitEntityId(e.target.value)}
+            />
+            <TextField
+              fullWidth
+              label="Remarks (optional)"
+              value={submitRemarks}
+              onChange={(e) => setSubmitRemarks(e.target.value)}
+            />
+            <Button variant="contained" disabled={busy} onClick={() => void submitNew()}>
+              Submit
+            </Button>
           </Stack>
         </Paper>
 
         <Paper sx={sectionSx}>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2, alignItems: { sm: "center" } }}>
-            <Typography variant="h6" sx={{ flexGrow: 1 }}>Approval queue</Typography>
-            <TextField select size="small" label="Entity type" value={filterType} sx={{ minWidth: 180 }}
-              onChange={(e) => setFilterType(e.target.value)}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 1.5, alignItems: { sm: "center" } }}>
+            <Tabs value={tab} onChange={(_, val: InboxTab) => setTab(val)} variant="scrollable" scrollButtons="auto" sx={{ flexGrow: 1 }}>
+              <Tab value="approvals" label={`My Approvals (${counts.approvals})`} />
+              <Tab value="submissions" label={`My Submissions (${counts.submissions})`} />
+              <Tab value="returned" label={`Returned (${counts.returned})`} />
+              <Tab value="history" label={`Approval History (${counts.history})`} />
+            </Tabs>
+            <TextField
+              select
+              size="small"
+              label="Module / Type"
+              value={filterType}
+              sx={{ minWidth: 180 }}
+              onChange={(e) => setFilterType(e.target.value)}
+            >
               <MenuItem value="">All</MenuItem>
-              {ENTITY_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
-            </TextField>
-            <TextField select size="small" label="Status" value={filterStatus} sx={{ minWidth: 150 }}
-              onChange={(e) => setFilterStatus(e.target.value)}>
-              <MenuItem value="">All</MenuItem>
-              {["PENDING", "IN_REVIEW", "APPROVED", "RETURNED", "REJECTED"].map((s) => (
-                <MenuItem key={s} value={s}>{s}</MenuItem>
+              {ENTITY_TYPES.map((t) => (
+                <MenuItem key={t} value={t}>
+                  {t}
+                </MenuItem>
               ))}
             </TextField>
+            <Button size="small" onClick={() => void load()} disabled={loading}>
+              Refresh
+            </Button>
           </Stack>
 
-          {loading ? <CircularProgress size={28} /> : workflows.length === 0 ? (
-            <Typography color="text.secondary">No approval workflows found.</Typography>
+          {loading ? (
+            <CircularProgress size={28} />
+          ) : visibleWorkflows.length === 0 ? (
+            <Typography color="text.secondary">No records in this view.</Typography>
           ) : (
             <Stack spacing={1.25}>
-              {workflows.map((wf) => (
-                <Box key={wf.id} sx={{
-                  p: 1.75, border: 1, borderRadius: 2,
-                  borderColor: selected?.id === wf.id ? "primary.main" : "divider",
-                }}>
-                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
-                    sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
-                    <Box sx={{ overflowWrap: "anywhere" }}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                        <Chip size="small" label={wf.entityType} variant="outlined" />
-                        <Chip size="small" color="info" label={wf.currentStage} />
-                        <Chip size="small" label={wf.status}
-                          color={wf.status === "APPROVED" ? "success" : wf.status === "REJECTED" ? "error" : "warning"} />
-                      </Stack>
-                      <Typography variant="caption" color="text.secondary">
-                        Entity: {wf.entityId} · Submitted {new Date(wf.submittedAt).toLocaleString()}
-                      </Typography>
-                    </Box>
-                    <Button size="small" onClick={() => void inspect(wf)}>Review & history</Button>
-                  </Stack>
-                </Box>
-              ))}
+              {visibleWorkflows.map((wf) => {
+                const submitter = resolveActor(wf.submittedBy);
+                return (
+                  <Box
+                    key={wf.id}
+                    sx={{
+                      p: 1.75,
+                      border: 1,
+                      borderRadius: 2,
+                      borderColor: selected?.id === wf.id ? "primary.main" : "divider",
+                    }}
+                  >
+                    <Stack
+                      direction={{ xs: "column", sm: "row" }}
+                      spacing={1}
+                      sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+                    >
+                      <Box sx={{ overflowWrap: "anywhere" }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5 }}>
+                          <Chip size="small" label={wf.entityType} variant="outlined" />
+                          <Chip size="small" color="info" label={wf.currentStage.replaceAll("_", " ")} />
+                          <Chip
+                            size="small"
+                            label={wf.status}
+                            color={
+                              wf.status === "APPROVED"
+                                ? "success"
+                                : wf.status === "REJECTED" || wf.status === "RETURNED"
+                                  ? "error"
+                                  : "warning"
+                            }
+                          />
+                        </Stack>
+                        <Typography variant="body2">
+                          Submitted by <strong>{submitter?.name ?? wf.submittedBy}</strong>
+                          {submitter?.roleLabel && submitter.roleLabel !== "—" ? ` (${submitter.roleLabel})` : ""}
+                          {" · "}
+                          {new Date(wf.submittedAt).toLocaleString()}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Pending with: <strong>{pendingWithLabel(wf.currentStage, wf.status)}</strong> · Ref: {wf.entityId}
+                        </Typography>
+                      </Box>
+                      <Button size="small" variant="outlined" onClick={() => void inspect(wf)}>
+                        View details &amp; timeline
+                      </Button>
+                    </Stack>
+                  </Box>
+                );
+              })}
             </Stack>
           )}
         </Paper>
@@ -230,24 +436,73 @@ export default function ApprovalWorkflowsPage() {
         {selected && (
           <Paper sx={sectionSx}>
             <Stack spacing={2}>
-              <Typography variant="h6">
-                {selected.entityType} — {selected.currentStage} ({selected.status})
-              </Typography>
-              {["PENDING", "IN_REVIEW", "RETURNED"].includes(selected.status) && (
+              <Stack direction={{ xs: "column", sm: "row" }} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                <Typography variant="h6">
+                  {selected.entityType} — {selected.currentStage.replaceAll("_", " ")} ({selected.status})
+                </Typography>
+                <Button size="small" onClick={() => setSelected(null)}>
+                  Close
+                </Button>
+              </Stack>
+
+              <RecordOwnershipDetails
+                universityName={activeUniversityName || undefined}
+                currentStatus={selected.status}
+                currentStage={selected.currentStage}
+                pendingWith={pendingWithLabel(selected.currentStage, selected.status)}
+                submittedBy={
+                  selectedSubmitter
+                    ? { actor: selectedSubmitter, timestamp: selected.submittedAt }
+                    : undefined
+                }
+                reviewedBy={
+                  selectedReviewer && latestReview
+                    ? {
+                        actor: selectedReviewer,
+                        timestamp: latestReview.occurredAt,
+                        comments: latestReview.remarks,
+                      }
+                    : undefined
+                }
+                approvedBy={
+                  selectedDecider
+                    ? { actor: selectedDecider, timestamp: selected.decidedAt }
+                    : undefined
+                }
+                lastAction={
+                  latestHistory
+                    ? {
+                        action: latestHistory.action,
+                        performedBy: resolveActor(latestHistory.actorId, latestHistory.actorRole),
+                        timestamp: latestHistory.occurredAt,
+                        comments: latestHistory.remarks,
+                      }
+                    : null
+                }
+              />
+
+              {["PENDING", "IN_REVIEW", "RETURNED"].includes(selected.status) && canTransition && (
                 <>
-                  <TextField fullWidth multiline minRows={2} label="Review remarks (required for reject)"
-                    value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+                  <TextField
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    label="Comments / remarks (optional for approve, required for return or reject)"
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                  />
                   <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-                    {(selected.currentStage === "DEPARTMENT_REVIEW" || selected.currentStage === "EXAM_CONTROLLER_REVIEW") && (
+                    {(selected.currentStage === "DEPARTMENT_REVIEW" ||
+                      selected.currentStage === "EXAM_CONTROLLER_REVIEW") && (
                       <Button variant="contained" disabled={busy} onClick={() => void transition("REVIEWED")}>
                         Advance review
                       </Button>
                     )}
                     <Button variant="contained" color="success" disabled={busy} onClick={() => void transition("APPROVED")}>
-                      Approve & publish
+                      Approve &amp; publish
                     </Button>
                     <Button variant="outlined" color="warning" disabled={busy} onClick={() => void transition("RETURNED")}>
-                      Return
+                      Return for correction
                     </Button>
                     <Button variant="outlined" color="error" disabled={busy} onClick={() => void transition("REJECTED")}>
                       Reject
@@ -255,18 +510,21 @@ export default function ApprovalWorkflowsPage() {
                   </Stack>
                 </>
               )}
-              <Typography variant="subtitle1">Transition history</Typography>
-              {history.map((h) => (
-                <Box key={h.id} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}>
-                  <Typography variant="body2">
-                    <strong>{h.action}</strong>: {h.fromStage ?? "START"} → {h.toStage}
-                    {h.actorRole ? ` (${h.actorRole})` : ""}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {new Date(h.occurredAt).toLocaleString()}{h.remarks ? ` · ${h.remarks}` : ""}
-                  </Typography>
-                </Box>
-              ))}
+              {["PENDING", "IN_REVIEW", "RETURNED"].includes(selected.status) && !canTransition && (
+                <Alert severity="info">
+                  Awaiting action by an authorised approver (Department Admin, Exam Controller, or University Admin).
+                </Alert>
+              )}
+
+              <WorkflowTimeline
+                title="Workflow Approval Journey"
+                steps={selectedTimelineSteps}
+                currentStatus={selected.status}
+                currentStage={selected.currentStage}
+                pendingWith={pendingWithLabel(selected.currentStage, selected.status)}
+                submittedBy={selectedSubmitter}
+                submittedAt={selected.submittedAt}
+              />
             </Stack>
           </Paper>
         )}

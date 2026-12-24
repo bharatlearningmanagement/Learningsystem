@@ -5,9 +5,11 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
+import { canApproveExams } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import ApprovalActionDialog from "./ApprovalActionDialog";
 
 type Difficulty = "EASY" | "MEDIUM" | "HARD";
 type QuestionType =
@@ -96,8 +98,7 @@ export default function QuestionBankPage() {
   const role = useAuthStore((state) => state.role);
   const activeUniversityId = useTenantStore((state) => state.activeUniversityId);
   const activeUniversityName = useTenantStore((state) => state.activeUniversityName);
-  const admin = role === "ADMIN" || role === "SUPER_ADMIN" || role === "PLATFORM_SUPER_ADMIN"
-    || role === "MULTI_UNIVERSITY_ADMIN" || role === "UNIVERSITY_ADMIN" || role === "EXAM_CONTROLLER";
+  const admin = canApproveExams(role);
 
   const [status, setStatus] = useState<Status>("PUBLISHED");
   const [page, setPage] = useState(0);
@@ -105,6 +106,7 @@ export default function QuestionBankPage() {
   const [items, setItems] = useState<Question[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [form, setForm] = useState<Form>(emptyForm);
@@ -270,12 +272,17 @@ export default function QuestionBankPage() {
     } finally { setBusy(false); }
   };
 
-  const publish = async () => {
-    if (!selected || !window.confirm(`Publish version ${selected.versionNumber}? Published versions cannot be changed.`)) return;
+  const publish = async (comment: string) => {
+    if (!selected) return;
     setBusy(true); setError(""); setSuccess("");
     try {
-      const { data } = await api.post<Version>(`/v1/question-bank/versions/${selected.versionId}/publish`);
-      setSelected(data); setSuccess("Question version published.");
+      const { data } = await api.post<Version>(
+        `/v1/question-bank/versions/${selected.versionId}/publish`,
+        comment ? { comment } : undefined,
+      );
+      setSelected(data);
+      setPublishDialogOpen(false);
+      setSuccess(comment ? `Question version published. Comment: "${comment}"` : "Question version published.");
       await load();
     } catch (reason) {
       setError((reason as ApiError).message || "Question could not be published.");
@@ -424,7 +431,9 @@ export default function QuestionBankPage() {
               <Stack direction="row" sx={{ mt: 1, flexWrap: "wrap", gap: 1 }}>
                 <Button variant="outlined" disabled={busy} onClick={() => revise(selected)}>Create new version</Button>
                 {admin && selected.status === "DRAFT" && (
-                  <Button disabled={busy} variant="contained" onClick={() => void publish()}>Publish</Button>
+                  <Button disabled={busy} variant="contained" color="success" onClick={() => setPublishDialogOpen(true)}>
+                    Publish
+                  </Button>
                 )}
                 <Button onClick={() => setSelected(null)}>Close</Button>
               </Stack>
@@ -621,6 +630,20 @@ export default function QuestionBankPage() {
           </Stack>
         </Box>
       </Stack>
+      <ApprovalActionDialog
+        open={publishDialogOpen && Boolean(selected)}
+        config={selected ? {
+          title: `Publish question version v${selected.versionNumber}`,
+          description: "Published versions are immutable and become available for Question Papers.",
+          confirmLabel: "Publish version",
+          confirmColor: "success",
+          commentLabel: "Approval / publish comments (optional)",
+          requireComment: false,
+        } : null}
+        busy={busy}
+        onClose={() => setPublishDialogOpen(false)}
+        onConfirm={(comment) => void publish(comment)}
+      />
     </Container>
   );
 }

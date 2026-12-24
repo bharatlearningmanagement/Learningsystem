@@ -12,6 +12,7 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import PageGuideCard from "./PageGuideCard";
 
 type UserProfile = {
   id: string;
@@ -116,6 +117,12 @@ export default function ProfilePage() {
             View your account details, academic enrolment profile, and manage your password.
           </Typography>
         </Box>
+
+        <PageGuideCard
+          title="About My Profile"
+          purpose="Review your verified Name, Email ID, Roll Number / Enrolment ID, academic enrolment details, and update your password securely."
+          rules="Passwords must be at least 8 characters. Active sessions follow the configured idle timeout."
+        />
 
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}

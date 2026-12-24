@@ -30,7 +30,7 @@ public class ActivityDetectionController {
     }
 
     @PostMapping("/monitoring/sessions/{sessionId}/observations")
-    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'INVIGILATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public ResponseEntity<ActivityDetectionService.DetectionResult> record(
             @PathVariable UUID sessionId,
             @RequestBody ObservationRequest request,
@@ -41,7 +41,7 @@ public class ActivityDetectionController {
     }
 
     @GetMapping("/exams/attempts/{attemptId}/observations")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'INVIGILATOR', 'EXAM_CONTROLLER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN')")
     public List<ActivityDetectionService.DetectionResult> listByAttempt(
             @PathVariable UUID attemptId,
             @RequestParam(defaultValue = "0") int page,

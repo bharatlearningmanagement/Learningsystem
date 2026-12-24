@@ -142,7 +142,7 @@ public class ExamTimeframeController {
     }
 
     @GetMapping("/timeframe")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'PROCTOR', 'DEPARTMENT', 'CANDIDATE', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'PROCTOR', 'INVIGILATOR', 'DEPARTMENT', 'DEPARTMENT_ADMIN', 'FACULTY', 'CANDIDATE', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public TimeframeResponse getTimeframe(@PathVariable UUID examId, JwtAuthenticationToken auth) {
         UUID orgId = actor.organisationId(auth);
         Instant now = Instant.now();
@@ -198,7 +198,7 @@ public class ExamTimeframeController {
     }
 
     @GetMapping("/entry-check")
-    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN', 'SUPER_ADMIN', 'PROCTOR', 'INVIGILATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public EntryCheckResponse checkEntry(@PathVariable UUID examId, JwtAuthenticationToken auth) {
         UUID orgId = actor.organisationId(auth);
         UUID candidateId = actor.userId(auth);

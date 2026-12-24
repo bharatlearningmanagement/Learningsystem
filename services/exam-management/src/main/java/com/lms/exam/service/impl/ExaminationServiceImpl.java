@@ -4,6 +4,7 @@ import com.lms.exam.application.ApiException;
 import com.lms.exam.service.ExaminationService;
 import com.lms.exam.service.ExamLifecyclePolicy;
 import com.lms.exam.service.ExamAccessPolicy;
+import com.lms.exam.service.WorkflowNotificationService;
 import com.lms.exam.entity.ExamExaminerDelegation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -49,6 +50,7 @@ public class ExaminationServiceImpl implements ExaminationService {
     private final ExamAttemptRepository attempts;
     private final ExamLifecyclePolicy lifecycle;
     private final ExamAccessPolicy accessPolicy;
+    private final WorkflowNotificationService notifications;
 
     public ExaminationServiceImpl(
             ExaminationRepository examinations,
@@ -60,7 +62,8 @@ public class ExaminationServiceImpl implements ExaminationService {
             ObjectMapper objectMapper,
             ExamAttemptRepository attempts,
             ExamLifecyclePolicy lifecycle,
-            ExamAccessPolicy accessPolicy) {
+            ExamAccessPolicy accessPolicy,
+            WorkflowNotificationService notifications) {
         this.examinations = examinations;
         this.categories = categories;
         this.history = history;
@@ -71,6 +74,7 @@ public class ExaminationServiceImpl implements ExaminationService {
         this.attempts = attempts;
         this.lifecycle = lifecycle;
         this.accessPolicy = accessPolicy;
+        this.notifications = notifications;
     }
 
     @Override
@@ -252,11 +256,15 @@ public class ExaminationServiceImpl implements ExaminationService {
         }
         lifecycle.validate(exam.getStatus(), target);
         ExamStatus previous = exam.getStatus();
-        exam.transition(target, actorId);
+        exam.transition(target, actorId, reason);
         history.save(ExamStatusHistory.create(exam.getId(), previous, target, actorId, reason));
+        ObjectNode afterValues = objectMapper.createObjectNode().put("status", target.name());
+        if (reason != null && !reason.isBlank()) {
+            afterValues.put("reason", reason.trim());
+        }
         auditLogs.save(ExamAuditLog.create(examId, "EXAM_STATUS_CHANGED", actorId,
                 objectMapper.createObjectNode().put("status", previous.name()),
-                objectMapper.createObjectNode().put("status", target.name()), correlationId));
+                afterValues, correlationId));
         if (target == ExamStatus.CLOSED || target == ExamStatus.CANCELLED) {
             UUID eventId = UUID.randomUUID();
             String eventType = target == ExamStatus.CLOSED ? "exam.closed.v1" : "exam.cancelled.v1";
@@ -270,6 +278,35 @@ public class ExaminationServiceImpl implements ExaminationService {
             event.set("payload", objectMapper.createObjectNode()
                     .put("examId", examId.toString()).put("status", target.name()));
             outbox.save(OutboxEvent.create(eventId, examId, eventType, event.toString(), correlationId));
+        }
+        String eventNote = (reason == null || reason.isBlank()) ? "" : " Comments: " + reason.trim();
+        switch (target) {
+            case READY_FOR_REVIEW -> notifications.notifyEvent(
+                    organisationId, exam.getUniversityId(), null, "EXAM_CONTROLLER",
+                    "SUBMITTED", "EXAMINATION", exam.getId(), exam.getName(),
+                    "Examination submitted for review: " + exam.getName(),
+                    "Examination " + exam.getCode() + " is ready for review and approval." + eventNote,
+                    exam.getCreatedBy(), actorId, actorId);
+            case APPROVED -> notifications.notifyEvent(
+                    organisationId, exam.getUniversityId(), exam.getCreatedBy(), null,
+                    "APPROVED", "EXAMINATION", exam.getId(), exam.getName(),
+                    "Examination approved: " + exam.getName(),
+                    "Examination " + exam.getCode() + " has been approved." + eventNote,
+                    exam.getCreatedBy(), exam.getSubmittedBy(), actorId);
+            case DRAFT -> notifications.notifyEvent(
+                    organisationId, exam.getUniversityId(),
+                    exam.getSubmittedBy() != null ? exam.getSubmittedBy() : exam.getCreatedBy(), null,
+                    "RETURNED", "EXAMINATION", exam.getId(), exam.getName(),
+                    "Examination returned to draft: " + exam.getName(),
+                    "Examination " + exam.getCode() + " was returned for correction." + eventNote,
+                    exam.getCreatedBy(), exam.getSubmittedBy(), actorId);
+            case CANCELLED -> notifications.notifyEvent(
+                    organisationId, exam.getUniversityId(), exam.getCreatedBy(), null,
+                    "CANCELLED", "EXAMINATION", exam.getId(), exam.getName(),
+                    "Examination cancelled: " + exam.getName(),
+                    "Examination " + exam.getCode() + " has been cancelled." + eventNote,
+                    exam.getCreatedBy(), exam.getSubmittedBy(), actorId);
+            default -> {}
         }
         return exam;
     }

@@ -17,7 +17,7 @@ class ExamLifecyclePolicyTest {
         Map<ExamStatus, Set<ExamStatus>> allowed = Map.of(
                 ExamStatus.DRAFT, Set.of(ExamStatus.READY_FOR_REVIEW),
                 ExamStatus.READY_FOR_REVIEW, Set.of(ExamStatus.APPROVED, ExamStatus.DRAFT),
-                ExamStatus.APPROVED, Set.of(ExamStatus.PUBLISHED),
+                ExamStatus.APPROVED, Set.of(ExamStatus.PUBLISHED, ExamStatus.DRAFT),
                 ExamStatus.PUBLISHED, Set.of(ExamStatus.CLOSED, ExamStatus.CANCELLED),
                 ExamStatus.CLOSED, Set.of(ExamStatus.ARCHIVED));
         for (ExamStatus current : ExamStatus.values()) {

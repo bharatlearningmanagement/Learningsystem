@@ -41,7 +41,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/exams/{examId}/assignments")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'CONSULTANT', 'TEAMLEADER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'DEPARTMENT', 'DEPARTMENT_ADMIN', 'FACULTY', 'CONSULTANT', 'TEAMLEADER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class AssignmentController {
     private final AssignmentService service;
     private final AssignmentMapper mapper;
@@ -211,6 +211,8 @@ public class AssignmentController {
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(a.getAuthority())
                         || a.getAuthority().equals("ROLE_SUPER_ADMIN")
                         || a.getAuthority().equals("ROLE_DEPARTMENT")
+                        || a.getAuthority().equals("ROLE_DEPARTMENT_ADMIN")
+                        || a.getAuthority().equals("ROLE_FACULTY")
                         || a.getAuthority().equals("ROLE_CONSULTANT")
                         || a.getAuthority().equals("ROLE_TEAMLEADER"));
     }

@@ -44,6 +44,7 @@ public class TenantAssignmentController {
     }
 
     @GetMapping("/university/{universityId}")
+    @PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'FACULTY', 'EXAMINER', 'EVALUATOR', 'CONSULTANT', 'TEAMLEADER')")
     @Operation(summary = "List user memberships for a university tenant")
     public List<UserUniversityAssignmentResponse> listForUniversity(@PathVariable UUID universityId) {
         accessValidator.requireUniversityMatch(universityId);

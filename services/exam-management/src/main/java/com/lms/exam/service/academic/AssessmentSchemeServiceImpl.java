@@ -96,6 +96,11 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
 
     @Override
     public SchemeResponse approve(UUID orgId, UUID schemeId, UUID actorId, long version) {
+        return approve(orgId, schemeId, actorId, version, null);
+    }
+
+    @Override
+    public SchemeResponse approve(UUID orgId, UUID schemeId, UUID actorId, long version, String remarks) {
         List<SchemeResponse> rows = jdbc.query(
                 SCHEME_SELECT + " WHERE a.organisation_id = ? AND a.id = ? FOR UPDATE OF a",
                 this::mapScheme, orgId, schemeId);
@@ -112,11 +117,12 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
                 UPDATE assessment_schemes SET status = 'RETIRED', updated_by = ?, version = version + 1
                 WHERE organisation_id = ? AND programme_subject_mapping_id = ? AND status = 'APPROVED'
                 """, actorId, orgId, current.programmeSubjectMappingId());
+        String comment = (remarks == null || remarks.isBlank()) ? null : remarks.trim();
         jdbc.update("""
                 UPDATE assessment_schemes SET status = 'APPROVED', approved_by = ?, approved_at = CURRENT_TIMESTAMP,
-                    updated_by = ?, version = version + 1
+                    approval_comment = ?, updated_by = ?, version = version + 1
                 WHERE organisation_id = ? AND id = ?
-                """, actorId, actorId, orgId, schemeId);
+                """, actorId, comment, actorId, orgId, schemeId);
         return get(orgId, schemeId);
     }
 
@@ -277,7 +283,9 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
                 toLocalDate(rs, "effective_from"),
                 toLocalDate(rs, "effective_to"),
                 rs.getString("status"),
+                rs.getObject("created_by", UUID.class),
                 rs.getObject("approved_by", UUID.class),
+                rs.getString("approval_comment"),
                 toInstant(rs, "approved_at"),
                 toInstant(rs, "created_at"),
                 toInstant(rs, "updated_at"),

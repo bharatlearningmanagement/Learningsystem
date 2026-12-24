@@ -27,7 +27,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'DEPARTMENT', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'EXAMINER', 'EVALUATOR', 'DEPARTMENT', 'DEPARTMENT_ADMIN', 'FACULTY', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
 public class AssessmentSchemeController {
     private final AssessmentSchemeService service;
     private final ActorContext actor;
@@ -65,7 +65,7 @@ public class AssessmentSchemeController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public SchemeResponse approve(
             @PathVariable UUID schemeId, @Valid @RequestBody ApproveSchemeRequest req, JwtAuthenticationToken auth) {
-        return service.approve(actor.organisationId(auth), schemeId, actor.userId(auth), req.version());
+        return service.approve(actor.organisationId(auth), schemeId, actor.userId(auth), req.version(), req.remarks());
     }
 
     @GetMapping("/exams/generate-code")

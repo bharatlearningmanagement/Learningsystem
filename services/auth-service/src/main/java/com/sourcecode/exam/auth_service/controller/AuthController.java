@@ -57,6 +57,7 @@ public class AuthController {
     public record TokenResponse(String token, String role) {}
     public record StudentResponse(UUID id, String fullName, String email) {}
     public record ManagedUserResponse(UUID id, String fullName, String email, String role, boolean active) {}
+    public record RenameUserRequest(String fullName, @Email String email) {}
     public record CandidateEligibilityResponse(UUID candidateId, boolean eligible) {}
     public record CandidateGroupRequest(@NotBlank @Size(max = 150) String name) {}
     public record CandidateGroupMembersRequest(
@@ -64,7 +65,8 @@ public class AuthController {
     public record CandidateGroupResponse(UUID id, String name, int memberCount) {}
 
     private static final List<Role> EXAM_MANAGEMENT_ROLES =
-            List.of(Role.DEPARTMENT, Role.CONSULTANT, Role.TEAMLEADER, Role.EXAMINER,
+            List.of(Role.DEPARTMENT, Role.DEPARTMENT_ADMIN, Role.FACULTY,
+                    Role.CONSULTANT, Role.TEAMLEADER, Role.EXAMINER, Role.EVALUATOR,
                     Role.ADMIN, Role.SUPER_ADMIN, Role.PLATFORM_SUPER_ADMIN,
                     Role.MULTI_UNIVERSITY_ADMIN, Role.UNIVERSITY_ADMIN, Role.EXAM_CONTROLLER);
 
@@ -256,6 +258,51 @@ public class AuthController {
                     "Unsupported account role");
         }
         createUser(request);
+    }
+
+    @Operation(summary = "Safely rename a user's email and/or display name while preserving user ID and encrypted blind index")
+    @PatchMapping("/admin/users/{userId}")
+    public ManagedUserResponse renameManagedUser(
+            @PathVariable UUID userId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody RenameUserRequest request) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw ApiException.unauthorized("Administrator bearer token is required");
+        }
+        String actorRole;
+        User actor;
+        try {
+            String token = authorization.substring("Bearer ".length());
+            actorRole = jwt.role(token);
+            actor = users.findById(jwt.userId(token)).filter(User::isActive)
+                    .orElseThrow(() -> ApiException.unauthorized("Administrator account is inactive"));
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
+        if (!actor.getRole().name().equals(actorRole)
+                || (!"SUPER_ADMIN".equals(actorRole) && !"PLATFORM_SUPER_ADMIN".equals(actorRole))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                    "Only a Platform Super Admin can rename user accounts");
+        }
+        User target = users.findById(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.VALIDATION_FAILED, "User not found"));
+        if (request.email() != null && !request.email().isBlank()) {
+            String nextEmail = request.email().trim().toLowerCase();
+            String nextHash = crypto.blindIndex(nextEmail);
+            users.findByEmailHash(nextHash)
+                    .filter(existing -> !existing.getId().equals(userId))
+                    .ifPresent(existing -> {
+                        throw ApiException.conflict(ErrorCode.EMAIL_ALREADY_EXISTS, "Email is already registered");
+                    });
+            target.setEmail(nextEmail);
+            target.setEmailHash(nextHash);
+        }
+        if (request.fullName() != null && !request.fullName().isBlank()) {
+            target.setFullName(request.fullName().trim());
+        }
+        users.save(target);
+        return new ManagedUserResponse(
+                target.getId(), target.getFullName(), target.getEmail(), target.getRole().name(), target.isActive());
     }
 
     private void createUser(RegisterRequest r) {

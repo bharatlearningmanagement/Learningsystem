@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Component;
  * no other proctoring code needs to change.
  */
 @Component
+@ConditionalOnProperty(name = "proctoring.evidence.storage-type", havingValue = "filesystem", matchIfMissing = true)
 public class FilesystemEvidenceStorageService implements EvidenceStorageService {
     private final Path root;
 

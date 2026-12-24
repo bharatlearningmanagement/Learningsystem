@@ -3,6 +3,7 @@ package com.lms.exam.controller.academic;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.config.EmumsProperties;
+import com.lms.exam.service.WorkflowNotificationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -30,16 +31,19 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/academic/approvals")
-@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'FACULTY', 'EXAM_CONTROLLER', 'EXAMINER', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'UNIVERSITY_ADMIN', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'FACULTY', 'EXAM_CONTROLLER', 'EXAMINER', 'EVALUATOR', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN')")
 public class ApprovalWorkflowController {
     private final JdbcTemplate jdbc;
     private final ActorContext actor;
     private final EmumsProperties emumsProperties;
+    private final WorkflowNotificationService notifications;
 
-    public ApprovalWorkflowController(JdbcTemplate jdbc, ActorContext actor, EmumsProperties emumsProperties) {
+    public ApprovalWorkflowController(JdbcTemplate jdbc, ActorContext actor, EmumsProperties emumsProperties,
+                                      WorkflowNotificationService notifications) {
         this.jdbc = jdbc;
         this.actor = actor;
         this.emumsProperties = emumsProperties;
+        this.notifications = notifications;
     }
 
     public record SubmitWorkflowRequest(
@@ -94,6 +98,11 @@ public class ApprovalWorkflowController {
         }
         recordHistory(orgId, id, "FACULTY_DRAFT", "DEPARTMENT_REVIEW", "SUBMITTED",
                 userId, extractRole(auth), req.remarks());
+        notifications.notifyEvent(orgId, null, null, "DEPARTMENT_ADMIN",
+                "SUBMITTED", entityType, req.entityId(), entityType + " " + req.entityId(),
+                "New approval request: " + entityType,
+                "Submitted for Department Review." + (req.remarks() == null || req.remarks().isBlank() ? "" : " Remarks: " + req.remarks().trim()),
+                userId, userId, userId);
         return ResponseEntity.status(HttpStatus.CREATED).body(get(orgId, id));
     }
 
@@ -179,6 +188,16 @@ public class ApprovalWorkflowController {
                 """, nextStage, nextStatus, terminal, userId, terminal, orgId, workflowId);
         recordHistory(orgId, workflowId, current.currentStage(), nextStage, action,
                 userId, extractRole(auth), req.remarks());
+        String remarksNote = (req.remarks() == null || req.remarks().isBlank()) ? "" : " Remarks: " + req.remarks().trim();
+        UUID notifyUser = "REVIEWED".equals(action) ? null : current.submittedBy();
+        String notifyRole = "REVIEWED".equals(action)
+                ? ("EXAM_CONTROLLER_REVIEW".equals(nextStage) ? "EXAM_CONTROLLER" : "UNIVERSITY_ADMIN")
+                : null;
+        notifications.notifyEvent(orgId, null, notifyUser, notifyRole,
+                action, current.entityType(), current.entityId(), current.entityType() + " " + current.entityId(),
+                "Approval update (" + action + "): " + current.entityType(),
+                "Moved from " + current.currentStage() + " to " + nextStage + "." + remarksNote,
+                current.submittedBy(), current.submittedBy(), userId);
         return get(orgId, workflowId);
     }
 

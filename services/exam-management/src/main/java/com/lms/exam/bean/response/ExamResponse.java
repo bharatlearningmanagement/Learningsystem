@@ -10,6 +10,7 @@ import java.util.UUID;
 
 public record ExamResponse(
         UUID id,
+        UUID universityId,
         String code,
         String name,
         String description,
@@ -22,6 +23,15 @@ public record ExamResponse(
         String instructions,
         ExamStatus status,
         UUID createdBy,
+        UUID submittedBy,
+        Instant submittedAt,
+        UUID reviewedBy,
+        Instant reviewedAt,
+        UUID approvedBy,
+        String approvalComment,
+        String returnReason,
+        UUID publishedBy,
+        Instant publishedAt,
         Instant createdAt,
         Instant updatedAt,
         long version,

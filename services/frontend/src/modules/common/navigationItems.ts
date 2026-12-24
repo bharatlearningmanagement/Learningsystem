@@ -44,6 +44,10 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
 
   const items: PortalNavigationItem[] = [];
 
+  if (!isDept && role !== "CONSULTANT" && role !== "TEAMLEADER") {
+    items.push({ label: "Dashboard", path: "/admin/dashboard" });
+  }
+
   // Platform group
   if (isPlatform) {
     items.push({ label: "Platform Dashboard", path: "/platform", group: "Platform" });

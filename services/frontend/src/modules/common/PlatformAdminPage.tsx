@@ -26,6 +26,7 @@ import {
 } from "@mui/material";
 import { api } from "../../shared/api";
 import PaginationBar, { paginate } from "./PaginationBar";
+import PageGuideCard from "./PageGuideCard";
 
 type PlatformOverview = {
   totalTenants: number;
@@ -242,6 +243,14 @@ export default function PlatformAdminPage() {
 
       {error && <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 2 }}>{error}</Alert>}
       {success && <Alert severity="success" onClose={() => setSuccess(null)} sx={{ mb: 2 }}>{success}</Alert>}
+
+      <Box sx={{ mb: 2 }}>
+        <PageGuideCard
+          title="How Platform Administration Works"
+          purpose="Register and activate/suspend university tenants, assign subscription plans, provision departments, create University Admins, and review platform security audit logs."
+          rules="Restricted strictly to Platform administration. Each university's academic data remains isolated by tenant ID."
+        />
+      </Box>
 
       {overview && (
         <Grid container spacing={2} sx={{ mb: 3 }}>

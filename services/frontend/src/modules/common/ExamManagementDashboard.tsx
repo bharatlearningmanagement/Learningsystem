@@ -1175,6 +1175,17 @@ export default function ExamManagementDashboard() {
                     </Stack>
                   </Stack>
                   {error && <Alert severity="error">{error}</Alert>}
+                  <Alert severity="info" variant="outlined" sx={{ bgcolor: "#F8FAFC" }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                      How to Create an Examination Successfully
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" component="div">
+                      <strong>Prerequisites:</strong> Ensure University configuration, Academic Session, Programme &amp; Semester, mapped Subjects, Marks scheme, Question Paper Blueprint, and an independent Approving Authority exist.
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+                      <strong>Steps:</strong> 1. Basic Details &amp; Marks → 2. Sections → 3. Question Paper (approved versions) → 4. Settings → 5. Schedule → 6. Validate → 7. Submit for Approval (no self-approval) → 8. Publish.
+                    </Typography>
+                  </Alert>
                   <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}>
                     <TextField required label="Exam code" value={form.code} onChange={(event) => updateForm("code", event.target.value)} />
                     <TextField required label="Exam name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} />

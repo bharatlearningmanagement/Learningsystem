@@ -113,10 +113,10 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
     // Students group
     items.push({ label: "Student Enrolments", path: "/admin/student-enrolments", group: "Students" });
 
-    // University Admin ONLY: Departments & Roles & RBAC (per university config)
-    if (isUniAdmin) {
-      items.push({ label: "Departments", path: "/admin/departments", group: "University Setup" });
-      items.push({ label: "Roles & RBAC", path: "/admin/rbac", group: "University Setup" });
+    // Platform Super Admin & University Admin: Departments & Roles & RBAC (per university config)
+    if (isPlatform || isUniAdmin) {
+      items.push({ label: "Departments", path: "/admin/departments", group: "University Configuration" });
+      items.push({ label: "Roles & RBAC", path: "/admin/rbac", group: "University Configuration" });
     }
     return items;
   }

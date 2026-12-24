@@ -1,0 +1,215 @@
+emums:
+  examination:
+    approval-required: true
+    # Security invariant: MUST always remain false (validated at startup)
+    self-approval-allowed: false
+    creation:
+      require-academic-session: true
+      require-programme: true
+      require-semester: true
+      require-subject: true
+      require-blueprint: true
+      require-question-paper-for-publication: true
+    validation:
+      validate-marks: true
+      validate-duration: true
+      validate-eligibility: true
+      prevent-duplicates: true
+
+  approval:
+    enabled: true
+    # Security invariant: MUST always remain false (validated at startup)
+    self-approval-allowed: false
+    rejection-reason-required: true
+    audit-enabled: true
+    hierarchy:
+      - FACULTY
+      - HOD
+      - DEPARTMENT_ADMIN
+      - DEAN
+      - EXAM_CONTROLLER
+      - DEPUTY_CONTROLLER
+      - UNIVERSITY_ADMIN
+      - PLATFORM_SUPER_ADMIN
+
+  proctoring:
+    room-inspection-enabled: true
+    admit-card-verification-enabled: true
+    live-monitoring-enabled: true
+    screen-sharing-enabled: true
+    recording-enabled: true
+
+  enums:
+    exam-types:
+      - OBJECTIVE
+      - DESCRIPTIVE
+      - MIXED
+      - CODING
+    exam-modes:
+      - ONLINE
+      - OFFLINE
+      - HYBRID
+    exam-statuses:
+      - DRAFT
+      - READY_FOR_REVIEW
+      - APPROVED
+      - PUBLISHED
+      - CLOSED
+      - CANCELLED
+      - ARCHIVED
+    assignment-statuses:
+      - ASSIGNED
+      - IN_PROGRESS
+      - SUBMITTED
+      - EXPIRED
+      - CANCELLED
+    attempt-statuses:
+      - NOT_STARTED
+      - IN_PROGRESS
+      - PAUSED
+      - SUBMITTED
+      - AUTO_SUBMITTED
+      - TERMINATED
+      - COMPLETED
+    grading-statuses:
+      - PENDING
+      - AUTO_GRADED
+      - MANUAL_REVIEW
+      - GRADED
+      - PUBLISHED
+    late-entry-policies:
+      - NOT_ALLOWED
+      - ALLOW_WITH_GRACE
+      - ALLOW_ANYTIME
+    paper-snapshot-statuses:
+      - DRAFT
+      - VALIDATED
+      - PUBLISHED
+      - SUPERSEDED
+    proctor-event-types:
+      - TAB_SWITCH
+      - FULLSCREEN_EXIT
+      - FACE_NOT_VISIBLE
+      - MULTIPLE_PERSONS_DETECTED
+      - SCREEN_SHARE_STOPPED
+      - CAMERA_DISABLED
+      - MICROPHONE_DISABLED
+      - MONITORING_DISCONNECTED
+      - SUSPICIOUS_ACTIVITY
+    question-difficulties:
+      - EASY
+      - MEDIUM
+      - HARD
+    question-types:
+      - SINGLE_CHOICE
+      - MULTIPLE_CHOICE
+      - MCQ
+      - MULTIPLE_SELECT
+      - TRUE_FALSE
+      - SHORT_ANSWER
+      - LONG_ANSWER
+      - DESCRIPTIVE
+      - NUMERICAL
+      - FILE_UPLOAD
+      - CODING
+    result-visibilities:
+      - IMMEDIATE
+      - SCHEDULED
+      - MANUAL
+      - HIDDEN
+    schedule-statuses:
+      - SCHEDULED
+      - ACTIVE
+      - COMPLETED
+      - CANCELLED
+    section-selection-modes:
+      - FIXED
+      - RANDOM_FILTERED
+      - BLUEPRINT
+    session-recovery-policies:
+      - ALLOW_RESUME
+      - REQUIRE_APPROVAL
+      - TERMINATE_ON_DISCONNECT
+    academic-patterns:
+      - SEMESTER
+      - ANNUAL
+      - TRIMESTER
+      - CUSTOM
+    academic-statuses:
+      - ACTIVE
+      - INACTIVE
+    department-types:
+      - ACADEMIC
+      - ADMINISTRATIVE
+      - RESEARCH
+    department-statuses:
+      - ACTIVE
+      - INACTIVE
+      - SUSPENDED
+    degree-levels:
+      - CERTIFICATE
+      - DIPLOMA
+      - UNDERGRADUATE
+      - POSTGRADUATE
+      - INTEGRATED
+      - DOCTORAL
+      - OTHER
+    student-enrolment-statuses:
+      - ACTIVE
+      - PROMOTED
+      - GRADUATED
+      - SUSPENDED
+      - WITHDRAWN
+    subject-types:
+      - THEORY
+      - LABORATORY
+      - PRACTICAL
+      - ELECTIVE
+      - PROJECT
+    university-statuses:
+      - PENDING
+      - ACTIVE
+      - SUSPENDED
+      - DISABLED
+    university-types:
+      - PUBLIC
+      - PRIVATE
+      - DEEMED
+      - CENTRAL
+      - STATE
+      - AUTONOMOUS
+      - OPEN
+    tenant-statuses:
+      - PENDING
+      - ACTIVE
+      - SUSPENDED
+      - DISABLED
+    tenant-assignment-statuses:
+      - ACTIVE
+      - SUSPENDED
+      - REVOKED
+    role-scope-levels:
+      - PLATFORM
+      - MULTI_UNIVERSITY
+      - UNIVERSITY
+      - DEPARTMENT
+      - EXAMINATION
+    subscription-plan-codes:
+      - FREE_TRIAL
+      - BASIC
+      - PROFESSIONAL
+      - ENTERPRISE
+    pre-exam-statuses:
+      - PENDING
+      - IN_PROGRESS
+      - SUBMITTED
+      - APPROVED
+      - REJECTED
+    evidence-types:
+      - ROOM_INSPECTION_IMAGE
+      - ROOM_INSPECTION_VIDEO
+      - ADMIT_CARD
+      - SCREENSHOT
+      - SCREEN_RECORDING
+      - WEBCAM_RECORDING
+      - INCIDENT_EVIDENCE

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Box, FormControl, MenuItem, Select, Typography, type SelectChangeEvent } from "@mui/material";
+import { FormControl, MenuItem, Select, type SelectChangeEvent } from "@mui/material";
 import { api } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore, type AssignedUniversity } from "../../shared/tenantStore";
@@ -19,7 +19,6 @@ export default function UniversitySwitcher() {
 
   const {
     activeUniversityId,
-    activeUniversityName,
     assignedUniversities,
     setAssignedUniversities,
     setActiveContext,
@@ -32,7 +31,8 @@ export default function UniversitySwitcher() {
       .then((res) => {
         if (!mounted || !Array.isArray(res.data)) return;
         setAssignedUniversities(res.data);
-        if (!activeUniversityId && res.data.length > 0) {
+        const stillValid = !!activeUniversityId && res.data.some((u) => u.universityId === activeUniversityId);
+        if (!stillValid && res.data.length > 0) {
           const def = res.data.find((u) => u.isDefault) ?? res.data[0];
           void switchTo(def.universityId);
         }
@@ -60,13 +60,6 @@ export default function UniversitySwitcher() {
       // Errors are surfaced by API interceptor
     }
   };
-
-  const activeObj =
-    assignedUniversities.find((u) => u.universityId === activeUniversityId) ??
-    assignedUniversities[0];
-  const displayName = activeObj
-    ? `${activeObj.universityName} (${activeObj.universityCode})`
-    : activeUniversityName;
 
   // Platform & Multi-University users get the interactive university switcher dropdown
   if (canSwitchUniversity) {
@@ -105,35 +98,6 @@ export default function UniversitySwitcher() {
     );
   }
 
-  // Single-university users see a highlighted read-only university name badge (no dropdown)
-  if (!displayName) return null;
-
-  return (
-    <Box
-      aria-label={`Active university: ${displayName}`}
-      sx={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 0.75,
-        px: 1.5,
-        py: 0.6,
-        borderRadius: 999,
-        bgcolor: "rgba(255,255,255,0.14)",
-        border: "1px solid rgba(255,255,255,0.28)",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.1)",
-        maxWidth: { xs: 200, sm: 290 },
-      }}
-    >
-      <Box component="span" aria-hidden sx={{ fontSize: "0.95rem", lineHeight: 1, flexShrink: 0 }}>
-        🎓
-      </Box>
-      <Typography
-        variant="body2"
-        noWrap
-        sx={{ fontWeight: 700, color: "#FFFFFF", fontSize: "0.82rem", letterSpacing: ".01em" }}
-      >
-        {displayName}
-      </Typography>
-    </Box>
-  );
+  // Single-university users already see their university branding on the left of the header
+  return null;
 }

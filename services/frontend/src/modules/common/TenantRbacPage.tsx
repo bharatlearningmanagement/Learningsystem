@@ -16,6 +16,8 @@ import {
   Typography,
 } from "@mui/material";
 import { api } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
+import { isRoleVisibleInHierarchy } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
 
@@ -67,6 +69,7 @@ type UniAssignment = {
 };
 
 export default function TenantRbacPage() {
+  const role = useAuthStore((s) => s.role);
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [tab, setTab] = useState(0);
   const [roles, setRoles] = useState<RoleItem[]>([]);
@@ -113,13 +116,24 @@ export default function TenantRbacPage() {
               .catch(() => [] as UniAssignment[])
           )
         );
-        const rows: UserMappingRow[] = assignmentLists.flat().map((a) => {
-          const user = byId.get(a.userId);
-          return {
-            assignmentId: a.id,
-            userId: a.userId,
-            email: user?.email ?? a.userId,
-            fullName: user?.fullName ?? "—",
+        const rows: UserMappingRow[] = assignmentLists
+          .flat()
+          .filter((a) => {
+            if (a.status !== "ACTIVE") return false;
+            const user = byId.get(a.userId);
+            const roleCodes = [
+              ...(a.roles ?? []).map((r) => r.roleCode),
+              ...(user?.role ? [user.role] : []),
+            ];
+            return isRoleVisibleInHierarchy(role, Array.from(new Set(roleCodes)));
+          })
+          .map((a) => {
+            const user = byId.get(a.userId);
+            return {
+              assignmentId: a.id,
+              userId: a.userId,
+              email: user?.email ?? a.userId,
+              fullName: user?.fullName ?? "—",
             authRole: user?.role ?? "—",
             universityCode: a.universityCode,
             universityName: a.universityName,
@@ -132,14 +146,17 @@ export default function TenantRbacPage() {
       .catch(() => {
         // Keep roles/permissions visible even if user list endpoint is unavailable
       });
-  }, [activeUniversityId]);
+  }, [activeUniversityId, role]);
 
   return (
     <Container maxWidth="lg" sx={{ py: 3 }}>
       <Box sx={{ mb: 3 }}>
+        <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
+          University Configuration
+        </Typography>
         <Typography variant="h4" sx={{ fontWeight: 700 }}>Roles & Permissions (RBAC)</Typography>
         <Typography variant="body2" color="text.secondary">
-          Hierarchical scoped roles and granular permissions enforced by backend authorization.
+          Hierarchical scoped roles, reusable role master data, and university-scoped user mappings enforced by backend authorization.
         </Typography>
       </Box>
 

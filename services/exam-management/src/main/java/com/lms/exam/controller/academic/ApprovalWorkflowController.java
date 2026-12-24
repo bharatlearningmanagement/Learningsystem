@@ -2,6 +2,7 @@ package com.lms.exam.controller.academic;
 
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
+import com.lms.exam.config.EmumsProperties;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -33,10 +34,12 @@ import java.util.UUID;
 public class ApprovalWorkflowController {
     private final JdbcTemplate jdbc;
     private final ActorContext actor;
+    private final EmumsProperties emumsProperties;
 
-    public ApprovalWorkflowController(JdbcTemplate jdbc, ActorContext actor) {
+    public ApprovalWorkflowController(JdbcTemplate jdbc, ActorContext actor, EmumsProperties emumsProperties) {
         this.jdbc = jdbc;
         this.actor = actor;
+        this.emumsProperties = emumsProperties;
     }
 
     public record SubmitWorkflowRequest(
@@ -105,6 +108,19 @@ public class ApprovalWorkflowController {
         WorkflowResponse current = lock(orgId, workflowId, req.version());
         String action = req.action().trim().toUpperCase(java.util.Locale.ROOT);
 
+        // Guard against transitioning already completed workflows
+        if ("APPROVED".equals(current.status()) || "REJECTED".equals(current.status())
+                || "CANCELLED".equals(current.status()) || "WITHDRAWN".equals(current.status())) {
+            throw ApiException.conflict("Approval workflow is already completed with status " + current.status());
+        }
+
+        // Security invariant: self-approval is strictly prohibited
+        if (("APPROVED".equals(action) || "PUBLISHED".equals(action))
+                && userId.equals(current.submittedBy())) {
+            throw ApiException.forbidden(
+                    "Self-approval is prohibited. An independent authorised authority must approve this record.");
+        }
+
         String nextStage;
         String nextStatus;
         switch (action) {
@@ -121,20 +137,38 @@ public class ApprovalWorkflowController {
                 nextStatus = "APPROVED";
             }
             case "REJECTED" -> {
-                if (req.remarks() == null || req.remarks().isBlank()) {
+                if (emumsProperties.getApproval().isRejectionReasonRequired()
+                        && (req.remarks() == null || req.remarks().isBlank())) {
                     throw ApiException.badRequest("Remarks are required when rejecting");
                 }
                 nextStage = "RETURNED";
                 nextStatus = "REJECTED";
             }
-            case "RETURNED" -> {
+            case "CHANGES_REQUESTED", "RETURNED" -> {
+                if (emumsProperties.getApproval().isRejectionReasonRequired()
+                        && "CHANGES_REQUESTED".equals(action)
+                        && (req.remarks() == null || req.remarks().isBlank())) {
+                    throw ApiException.badRequest("Remarks are required when requesting changes");
+                }
                 nextStage = "RETURNED";
-                nextStatus = "RETURNED";
+                nextStatus = "CHANGES_REQUESTED".equals(action) ? "CHANGES_REQUESTED" : "RETURNED";
+            }
+            case "WITHDRAWN" -> {
+                if (!userId.equals(current.submittedBy())) {
+                    throw ApiException.forbidden("Only the submitter may withdraw this approval request");
+                }
+                nextStage = "WITHDRAWN";
+                nextStatus = "WITHDRAWN";
+            }
+            case "CANCELLED" -> {
+                nextStage = "CANCELLED";
+                nextStatus = "CANCELLED";
             }
             default -> throw ApiException.badRequest("Unsupported workflow action: " + action);
         }
 
-        boolean terminal = "APPROVED".equals(nextStatus) || "REJECTED".equals(nextStatus);
+        boolean terminal = "APPROVED".equals(nextStatus) || "REJECTED".equals(nextStatus)
+                || "CANCELLED".equals(nextStatus) || "WITHDRAWN".equals(nextStatus);
         jdbc.update("""
                 UPDATE approval_workflows SET
                     current_stage = ?, status = ?,

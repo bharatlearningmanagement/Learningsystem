@@ -12,6 +12,7 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useTenantStore } from "../../shared/tenantStore";
 
 type Subject = { id: string; subjectCode: string; subjectName: string; status: string };
 type Mapping = { id: string; subjectName: string; effectiveSubjectCode: string; semesterName: string; status: string };
@@ -48,6 +49,7 @@ const sectionSx = {
 };
 
 export default function DescriptiveQuestionsPage() {
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [created, setCreated] = useState<CreatedQuestion[]>([]);
@@ -67,9 +69,12 @@ export default function DescriptiveQuestionsPage() {
   const [success, setSuccess] = useState("");
 
   const loadMasters = useCallback(async () => {
+    setError("");
     try {
       const [subRes, mapRes] = await Promise.all([
-        api.get<PageRes<Subject>>("/v1/academic/subjects", { params: { page: 0, size: 100 } }),
+        api.get<PageRes<Subject>>("/v1/academic/subjects", {
+          params: { page: 0, size: 100, universityId: activeUniversityId || undefined },
+        }),
         api.get<PageRes<Mapping>>("/v1/academic/programme-subject-mappings", { params: { page: 0, size: 100 } }),
       ]);
       setSubjects(subRes.data.content.filter((s) => s.status === "ACTIVE"));
@@ -77,7 +82,7 @@ export default function DescriptiveQuestionsPage() {
     } catch (reason) {
       setError((reason as ApiError).message || "Academic subjects could not be loaded.");
     }
-  }, []);
+  }, [activeUniversityId]);
 
   useEffect(() => {
     void loadMasters();

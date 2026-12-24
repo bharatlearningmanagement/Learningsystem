@@ -30,8 +30,11 @@ public class TenantContextFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         try {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            String path = request.getRequestURI();
+            boolean skipHeaderValidation = path != null
+                    && (path.endsWith("/tenant/my-universities") || path.endsWith("/tenant/switch"));
             if (authentication instanceof JwtAuthenticationToken jwt && jwt.isAuthenticated()) {
-                UUID requestedUniversityId = extractRequestedUniversityId(request);
+                UUID requestedUniversityId = skipHeaderValidation ? null : extractRequestedUniversityId(request);
                 TenantContext context = resolver.resolve(jwt, requestedUniversityId);
                 TenantContextHolder.set(context);
             }

@@ -84,7 +84,10 @@ export default function PlatformAdminPage() {
   const [auditPage, setAuditPage] = useState(0);
   const [auditPageSize, setAuditPageSize] = useState(10);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [openCreate, setOpenCreate] = useState(false);
+  const [openDeptCreate, setOpenDeptCreate] = useState(false);
+  const [openUserCreate, setOpenUserCreate] = useState(false);
   const [form, setForm] = useState({
     code: "",
     name: "",
@@ -92,6 +95,19 @@ export default function PlatformAdminPage() {
     planCode: "FREE_TRIAL",
     activateImmediately: true,
     email: "",
+  });
+  const [deptForm, setDeptForm] = useState({
+    universityId: "",
+    code: "",
+    name: "",
+    description: "",
+  });
+  const [userForm, setUserForm] = useState({
+    fullName: "",
+    email: "",
+    password: "",
+    role: "UNIVERSITY_ADMIN",
+    universityId: "",
   });
 
   const loadAll = async () => {
@@ -140,19 +156,92 @@ export default function PlatformAdminPage() {
     }
   };
 
+  const handleCreateDept = async () => {
+    if (!deptForm.universityId || !deptForm.code.trim() || !deptForm.name.trim()) {
+      setError("Select a university and enter both department code and name.");
+      return;
+    }
+    setError(null);
+    setSuccess(null);
+    try {
+      await api.post("/v1/academic/departments", {
+        universityId: deptForm.universityId,
+        code: deptForm.code.trim().toUpperCase(),
+        name: deptForm.name.trim(),
+        description: deptForm.description.trim() || null,
+      });
+      setOpenDeptCreate(false);
+      setDeptForm({ universityId: "", code: "", name: "", description: "" });
+      setSuccess("Department created and available in Department Master Data dropdowns.");
+      await loadAll();
+    } catch (e: unknown) {
+      setError((e as { message?: string })?.message ?? "Failed to create department");
+    }
+  };
+
+  const handleCreateUser = async () => {
+    const emailNorm = userForm.email.trim().toLowerCase();
+    if (!userForm.fullName.trim() || !emailNorm || userForm.password.length < 8) {
+      setError("Enter full name, valid email, and a password of at least 8 characters.");
+      return;
+    }
+    setError(null);
+    setSuccess(null);
+    try {
+      await api.post("/auth/admin/users", {
+        fullName: userForm.fullName.trim(),
+        email: emailNorm,
+        password: userForm.password,
+        role: userForm.role,
+      });
+      if (userForm.universityId) {
+        const [usersRes, rolesRes] = await Promise.all([
+          api.get<{ id: string; email: string }[]>("/auth/admin/users"),
+          api.get<{ id: string; code: string }[]>("/v1/tenant/roles", {
+            params: { universityId: userForm.universityId },
+          }),
+        ]);
+        const created = usersRes.data.find((u) => u.email.toLowerCase() === emailNorm);
+        const roleMatch = rolesRes.data.find((r) => r.code === userForm.role);
+        if (created) {
+          await api.post("/v1/tenant/assignments", {
+            userId: created.id,
+            universityId: userForm.universityId,
+            isDefault: true,
+            initialRoleId: roleMatch?.id ?? null,
+            scopeType: "UNIVERSITY",
+            scopeRefId: null,
+            reason: "Provisioned via Platform Administration",
+          });
+        }
+      }
+      setOpenUserCreate(false);
+      setUserForm({ fullName: "", email: "", password: "", role: "UNIVERSITY_ADMIN", universityId: "" });
+      setSuccess(`User "${emailNorm}" created${userForm.universityId ? " and assigned to the selected university" : ""} with role ${userForm.role}.`);
+      await loadAll();
+    } catch (e: unknown) {
+      setError((e as { message?: string })?.message ?? "Failed to create user");
+    }
+  };
+
   return (
     <Container maxWidth="lg" sx={{ py: 3 }}>
-      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 3 }}>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ justifyContent: "space-between", alignItems: { sm: "center" }, mb: 3 }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700 }}>Platform Administration</Typography>
           <Typography variant="body2" color="text.secondary">
-            Manage multi-tenant universities, SaaS subscriptions, and platform security audit logs.
+            Manage multi-tenant universities, departments, University Admins, SaaS subscriptions, and platform security audit logs.
           </Typography>
         </Box>
-        <Button variant="contained" onClick={() => setOpenCreate(true)}>Register University</Button>
+        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", flexShrink: 0 }}>
+          <Button variant="outlined" onClick={() => setOpenDeptCreate(true)}>+ Create Department</Button>
+          <Button variant="outlined" onClick={() => setOpenUserCreate(true)}>+ Create User / Admin</Button>
+          <Button variant="contained" onClick={() => setOpenCreate(true)}>Register University</Button>
+        </Stack>
       </Stack>
 
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {error && <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 2 }}>{error}</Alert>}
+      {success && <Alert severity="success" onClose={() => setSuccess(null)} sx={{ mb: 2 }}>{success}</Alert>}
 
       {overview && (
         <Grid container spacing={2} sx={{ mb: 3 }}>
@@ -330,6 +419,61 @@ export default function PlatformAdminPage() {
         <DialogActions>
           <Button onClick={() => setOpenCreate(false)}>Cancel</Button>
           <Button variant="contained" onClick={() => void handleRegister()}>Register</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={openDeptCreate} onClose={() => setOpenDeptCreate(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Create Department</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField select fullWidth label="University *" value={deptForm.universityId}
+              onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}>
+              {tenants.map((t) => (
+                <MenuItem key={t.id} value={t.id}>{t.name} ({t.code})</MenuItem>
+              ))}
+            </TextField>
+            <TextField fullWidth required label="Department Code" placeholder="e.g. CSE, ECE"
+              value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
+            <TextField fullWidth required label="Department Name" placeholder="e.g. Computer Science & Engineering"
+              value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} />
+            <TextField fullWidth multiline minRows={2} label="Description (optional)"
+              value={deptForm.description} onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })} />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenDeptCreate(false)}>Cancel</Button>
+          <Button variant="contained" onClick={() => void handleCreateDept()}>Create Department</Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={openUserCreate} onClose={() => setOpenUserCreate(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Create User / Assign University Admin</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField select fullWidth label="University" value={userForm.universityId}
+              onChange={(e) => setUserForm({ ...userForm, universityId: e.target.value })}>
+              <MenuItem value="">Global / Platform</MenuItem>
+              {tenants.map((t) => (
+                <MenuItem key={t.id} value={t.id}>{t.name} ({t.code})</MenuItem>
+              ))}
+            </TextField>
+            <TextField fullWidth required label="Full Name"
+              value={userForm.fullName} onChange={(e) => setUserForm({ ...userForm, fullName: e.target.value })} />
+            <TextField fullWidth required type="email" label="Email ID"
+              value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
+            <TextField fullWidth required type="password" label="Password (min 8 chars)"
+              value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
+            <TextField select fullWidth label="Role (Master Data)" value={userForm.role}
+              onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}>
+              {["UNIVERSITY_ADMIN", "MULTI_UNIVERSITY_ADMIN", "DEPARTMENT_ADMIN", "EXAM_CONTROLLER", "EXAMINER", "PROCTOR", "STUDENT"].map((r) => (
+                <MenuItem key={r} value={r}>{r}</MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenUserCreate(false)}>Cancel</Button>
+          <Button variant="contained" onClick={() => void handleCreateUser()}>Create User</Button>
         </DialogActions>
       </Dialog>
     </Container>

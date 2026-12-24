@@ -195,7 +195,10 @@ public class AuthController {
             throw ApiException.unauthorized("Invalid or expired access token");
         }
         if (!"ADMIN".equals(actorRole) && !"SUPER_ADMIN".equals(actorRole)
-                && !"PLATFORM_SUPER_ADMIN".equals(actorRole)) {
+                && !"PLATFORM_SUPER_ADMIN".equals(actorRole)
+                && !"MULTI_UNIVERSITY_ADMIN".equals(actorRole)
+                && !"UNIVERSITY_ADMIN".equals(actorRole)
+                && !"EXAM_CONTROLLER".equals(actorRole)) {
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
                     "Only administrators can list managed accounts");
         }
@@ -229,7 +232,9 @@ public class AuthController {
             throw ApiException.unauthorized("Administrator token no longer matches the account role");
         }
         if (!"ADMIN".equals(actorRole) && !"SUPER_ADMIN".equals(actorRole)
-                && !"PLATFORM_SUPER_ADMIN".equals(actorRole)) {
+                && !"PLATFORM_SUPER_ADMIN".equals(actorRole)
+                && !"MULTI_UNIVERSITY_ADMIN".equals(actorRole)
+                && !"UNIVERSITY_ADMIN".equals(actorRole)) {
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
                     "Only administrators can provision managed accounts");
         }

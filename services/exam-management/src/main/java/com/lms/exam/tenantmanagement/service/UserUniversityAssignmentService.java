@@ -144,7 +144,7 @@ public class UserUniversityAssignmentService {
                        a.revoked_at, a.reason
                 FROM user_university_assignments a
                 JOIN universities u ON u.id = a.university_id
-                WHERE a.university_id = ?
+                WHERE a.university_id = ? AND a.status = 'ACTIVE'
                 ORDER BY a.created_at DESC
                 """, this::mapAssignment, universityId);
     }

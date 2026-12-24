@@ -46,6 +46,7 @@ api.interceptors.response.use(
 
     if (status === 401 && !skipRedirect) {
       const reason = body?.code === "SESSION_REPLACED" ? "replaced" : "expired";
+      useTenantStore.getState().clearTenant();
       useAuthStore.getState().logout();
       allowNextUnload();
       window.location.assign(`/login?reason=${reason}`);

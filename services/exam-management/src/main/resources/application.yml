@@ -1,6 +1,8 @@
 spring:
   application:
     name: examination-service
+  config:
+    import: optional:classpath:application-emums.yml
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/${DB_NAME:exam_db}}
     username: ${DB_USER:postgres}

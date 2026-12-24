@@ -96,7 +96,7 @@ export default function App() {
           <Route path="/admin/subjects" element={<SubjectsPage />} />
         </Route>
       </Route>
-      <Route element={<ProtectedRoute allow={["ADMIN", "UNIVERSITY_ADMIN"]} />}>
+      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN"]} />}>
         <Route element={<ManagementShell />}>
           <Route path="/admin/departments" element={<DepartmentsPage />} />
           <Route path="/admin/rbac" element={<TenantRbacPage />} />

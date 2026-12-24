@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useTenantStore } from "../../shared/tenantStore";
+import PageGuideCard from "./PageGuideCard";
 
 type Structure = {
   id: string;
@@ -189,6 +190,12 @@ export default function AssessmentSchemesPage() {
           </Typography>
         </Box>
 
+        <PageGuideCard
+          title="How Marks Schemes & Exam Timeframes Work"
+          purpose="Define versioned marks distributions (theory, practical, internal, external), link examinations to academic masters, and configure server-side exam timeframes."
+          rules="Theory + Practical + Internal + External must equal Maximum Marks before an assessment scheme can be approved."
+          approvers="Exam Controller or University Admin."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

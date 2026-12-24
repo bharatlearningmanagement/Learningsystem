@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useTenantStore } from "../../shared/tenantStore";
+import PageGuideCard from "./PageGuideCard";
 
 type Subject = { id: string; subjectCode: string; subjectName: string; status: string };
 type Mapping = { id: string; subjectName: string; effectiveSubjectCode: string; semesterName: string; status: string };
@@ -133,6 +134,12 @@ export default function DescriptiveQuestionsPage() {
           </Typography>
         </Box>
 
+        <PageGuideCard
+          title="How Descriptive & Multi-Format Questions Work"
+          purpose="Author subjective, descriptive, numerical, and file-upload questions linked to approved subjects and programme-subject mappings with evaluation rubrics."
+          rules="Draft questions remain editable until published. Once published, content and maximum marks are locked for examinations."
+          approvers="Exam Controller or University Admin. Question authors cannot approve or publish their own drafts."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

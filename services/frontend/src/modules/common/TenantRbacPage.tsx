@@ -20,6 +20,7 @@ import { useAuthStore } from "../../shared/authStore";
 import { isRoleVisibleInHierarchy } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
+import PageGuideCard from "./PageGuideCard";
 
 type RoleItem = {
   id: string;
@@ -160,6 +161,14 @@ export default function TenantRbacPage() {
         </Typography>
       </Box>
 
+      <Box sx={{ mb: 2 }}>
+        <PageGuideCard
+          title="How Roles & Permissions (RBAC) Work"
+          purpose="Review hierarchical roles, granular backend-enforced permissions, and active staff user mappings for your university."
+          rules="Platform and higher-tier roles cannot be assigned through university-level management. Only active staff users in your university and within your downward hierarchy are listed."
+          approvers="University Admin."
+        />
+      </Box>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>

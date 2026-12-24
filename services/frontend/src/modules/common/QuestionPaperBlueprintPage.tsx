@@ -6,6 +6,7 @@ import {
 import { api, type ApiError } from "../../shared/api";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
+import PageGuideCard from "./PageGuideCard";
 
 type SectionDraft = {
   sectionName: string;
@@ -118,7 +119,9 @@ export default function QuestionPaperBlueprintPage() {
         })),
       });
       setCode(""); setTitle(""); setSections([emptySection(1)]);
-      setSuccess("Question paper blueprint created.");
+      setSuccess(
+        "Blueprint draft saved! Next step: Independent approval required. Authorised approvers: Exam Controller or University Admin (self-approval is not permitted)."
+      );
       await load();
     } catch (reason) {
       setError((reason as ApiError).message || "Could not create blueprint.");
@@ -187,6 +190,12 @@ export default function QuestionPaperBlueprintPage() {
                 </Step>
               ))}
             </Stepper>
+            <PageGuideCard
+              title="How Question Paper Blueprints Work & Who Can Approve"
+              purpose="Define exact section layout, question types, quantities, attempt count, marks per question, and descriptive word limits before anyone builds a Question Paper."
+              rules="Question Papers cannot exceed the blueprint's marks or question limits. Once approved, a blueprint is locked and immutable."
+              approvers="Exam Controller or University Admin. Draft creators cannot approve their own blueprints."
+            />
           </Stack>
         </Box>
 
@@ -266,6 +275,7 @@ export default function QuestionPaperBlueprintPage() {
                 <TableCell>Marks</TableCell>
                 <TableCell>Sections</TableCell>
                 <TableCell>Status</TableCell>
+                <TableCell>Approver / Next Step</TableCell>
                 <TableCell align="right">Action</TableCell>
               </TableRow>
             </TableHead>
@@ -282,6 +292,13 @@ export default function QuestionPaperBlueprintPage() {
                   <TableCell>
                     <Chip size="small" label={bp.status} color={bp.status === "APPROVED" ? "success" : "default"} />
                   </TableCell>
+                  <TableCell>
+                    <Typography variant="caption" color="text.secondary">
+                      {bp.status === "DRAFT"
+                        ? "Approve by: Exam Controller or University Admin"
+                        : "Locked & immutable · Ready for Question Paper"}
+                    </Typography>
+                  </TableCell>
                   <TableCell align="right">
                     {bp.status === "DRAFT" && (
                       <Button size="small" variant="contained" disabled={busy} onClick={() => void approveBlueprint(bp.id)}>
@@ -292,7 +309,7 @@ export default function QuestionPaperBlueprintPage() {
                 </TableRow>
               ))}
               {blueprints.length === 0 && (
-                <TableRow><TableCell colSpan={6} align="center">No blueprints created yet.</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} align="center">No blueprints created yet.</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

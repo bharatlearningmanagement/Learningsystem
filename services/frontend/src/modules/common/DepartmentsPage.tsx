@@ -29,6 +29,7 @@ import { isRoleVisibleInHierarchy, roleDisplayLabel } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PaginationBar, { paginate } from "./PaginationBar";
+import PageGuideCard from "./PageGuideCard";
 
 type AcademicStatus = "ACTIVE" | "INACTIVE";
 
@@ -398,6 +399,12 @@ export default function DepartmentsPage() {
           </Stack>
         </Box>
 
+        <PageGuideCard
+          title="How Departments & Users Work"
+          purpose="Manage university department master data, view departments using tabs, create staff users, and assign department/university RBAC roles."
+          rules="Only active staff users belonging to your university and below your role hierarchy are displayed (students and other universities are excluded). New departments immediately appear in all academic dropdowns."
+          approvers="University Admin."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

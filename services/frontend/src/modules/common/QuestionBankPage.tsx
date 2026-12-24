@@ -7,6 +7,7 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
+import PageGuideCard from "./PageGuideCard";
 
 type Difficulty = "EASY" | "MEDIUM" | "HARD";
 type QuestionType =
@@ -228,7 +229,7 @@ export default function QuestionBankPage() {
       }
       setBusy(true); setError(""); setSuccess("");
       try {
-        await api.post("/v1/academic/question-versions", {
+        await api.post("/v1/academic/question-versions/descriptive", {
           subjectId: selectedSubjectId,
           questionType: form.questionType,
           difficulty: form.difficulty,
@@ -250,15 +251,16 @@ export default function QuestionBankPage() {
     const correct = form.options.filter((option) => option.correct).length;
     if (!form.subjectName.trim()) { setError("Select a course/subject or enter a subject name."); return; }
     if (form.options.some((option) => !option.text.trim())) { setError("Enter text for every option."); return; }
-    if (correct === 0 || (form.questionType === "SINGLE_CHOICE" && correct !== 1)) {
-      setError(form.questionType === "SINGLE_CHOICE" ? "Select one correct option." : "Select at least one correct option.");
+    if (correct === 0 || (isSingleCorrectType(form.questionType) && correct !== 1)) {
+      setError(isSingleCorrectType(form.questionType) ? "Select one correct option." : "Select at least one correct option.");
       return;
     }
+    const apiChoiceType = isSingleCorrectType(form.questionType) ? "SINGLE_CHOICE" : "MULTIPLE_CHOICE";
     setBusy(true); setError(""); setSuccess("");
     try {
       const path = revisionOf ? `/v1/question-bank/questions/${revisionOf.questionId}/versions`
         : "/v1/question-bank/questions";
-      const { data } = await api.post<Version>(path, { ...form, subjectName: form.subjectName.trim() });
+      const { data } = await api.post<Version>(path, { ...form, questionType: apiChoiceType, subjectName: form.subjectName.trim() });
       setSelected(data); setRevisionOf(null); setForm(emptyForm());
       setSuccess(`Draft version ${data.versionNumber} saved.`);
       if (status === "DRAFT" && page === 0) await load();
@@ -332,6 +334,12 @@ export default function QuestionBankPage() {
                 </Step>
               ))}
             </Stepper>
+            <PageGuideCard
+              title="How Question Bank Works & Who Can Publish / Approve"
+              purpose="Create reusable, semester- and course-linked questions across all supported formats (Single Choice, Multiple Choice, MCQ, True/False, Short Answer, Long Answer, Descriptive, Numerical, File Upload)."
+              rules="Drafts can be revised freely. Once published, a question version is locked and immutable for use in Blueprints and Question Papers."
+              approvers="Exam Controller or University Admin. Question creators cannot approve or publish their own drafts."
+            />
           </Stack>
         </Box>
 

@@ -20,6 +20,7 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
+import PageGuideCard from "./PageGuideCard";
 
 type AcademicStatus = "ACTIVE" | "INACTIVE";
 type DegreeLevel =
@@ -280,6 +281,12 @@ export default function AcademicMastersPage() {
           </Typography>
         </Box>
 
+        <PageGuideCard
+          title="How Academic Masters Work"
+          purpose="Configure university departments, programme types, degrees, programmes, reusable specialisations, and programme offerings in one cascading hierarchy."
+          rules="Follow the cascade: Department → Degree → Programme → Specialisation → Programme Offering. Changing a parent clears dependent selections."
+          approvers="University Admin (for own university academic configuration)."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

@@ -20,6 +20,7 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
+import PageGuideCard from "./PageGuideCard";
 
 type AcademicPattern = "SEMESTER" | "ANNUAL" | "TRIMESTER" | "CUSTOM";
 type AcademicStatus = "ACTIVE" | "INACTIVE";
@@ -234,6 +235,12 @@ export default function AcademicStructurePage() {
           </Typography>
         </Box>
 
+        <PageGuideCard
+          title="How Academic Structure & Sessions Work"
+          purpose="Define versioned programme durations, auto-generated academic years/semesters, integrated phases, and academic sessions."
+          rules="Semester pattern automatically enforces 2 semesters per year (e.g., 3 years = 6 semesters, 4 years = 8 semesters)."
+          approvers="University Admin."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

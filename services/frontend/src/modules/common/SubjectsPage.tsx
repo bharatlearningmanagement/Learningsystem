@@ -20,6 +20,7 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
+import PageGuideCard from "./PageGuideCard";
 
 type SubjectType = "THEORY" | "PRACTICAL" | "LABORATORY" | "PROJECT" | "VIVA" | "ELECTIVE";
 type AcademicStatus = "ACTIVE" | "INACTIVE";
@@ -214,6 +215,12 @@ export default function SubjectsPage() {
           </Typography>
         </Box>
 
+        <PageGuideCard
+          title="How Subjects & Programme Mapping Work"
+          purpose="Create university subject masters and map subjects to exact programme structures, years, and semesters with credits and mandatory/elective flags."
+          rules="Subjects must be mapped to a programme semester before linking them to Question Bank items, Blueprints, or Examinations."
+          approvers="University Admin or Exam Controller."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

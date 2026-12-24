@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import PageGuideCard from "./PageGuideCard";
 
 type Workflow = {
   id: string;
@@ -155,6 +156,12 @@ export default function ApprovalWorkflowsPage() {
           </Typography>
         </Box>
 
+        <PageGuideCard
+          title="How Approval Workflows Work & Who Can Approve"
+          purpose="Review, return for changes, reject (with mandatory remarks), or approve examinations, question papers, blueprints, and academic records."
+          rules="Self-approval is strictly prohibited. Workflows progress through Department Review → Exam Controller Review → University Admin Approval."
+          approvers="Department Admin, Exam Controller, or University Admin (independent of the submitter)."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

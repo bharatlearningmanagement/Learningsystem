@@ -18,6 +18,7 @@ import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PaginationBar, { paginate } from "./PaginationBar";
+import PageGuideCard from "./PageGuideCard";
 
 type EligibilityResult = {
   eligible: boolean;
@@ -312,6 +313,12 @@ export default function StudentEnrolmentsPage() {
           </Typography>
         </Box>
 
+        <PageGuideCard
+          title="How Student Enrolment & Progression Works"
+          purpose="Enrol university-registered students into approved programme offerings, track enrolment IDs, verify examination eligibility, and promote students across semesters."
+          rules="Only students registered with the active university appear in the enrolment search. Progression history is preserved immutably."
+          approvers="University Admin or Exam Controller."
+        />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 

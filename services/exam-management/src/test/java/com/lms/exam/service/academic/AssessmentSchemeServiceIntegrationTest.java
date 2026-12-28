@@ -14,10 +14,6 @@ import com.lms.exam.bean.request.academic.AssessmentSchemeRequests.LinkExamAcade
 import com.lms.exam.bean.request.academic.SubjectRequests.CreateMappingRequest;
 import com.lms.exam.bean.request.academic.SubjectRequests.CreateSubjectRequest;
 import com.lms.exam.bean.request.academic.UniversityRequests.CreateUniversityRequest;
-import com.lms.exam.domain.academic.AcademicPattern;
-import com.lms.exam.domain.academic.DegreeLevel;
-import com.lms.exam.domain.academic.SubjectType;
-import com.lms.exam.domain.academic.UniversityType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,25 +82,25 @@ class AssessmentSchemeServiceIntegrationTest {
         UUID corr = UUID.randomUUID();
 
         var uni = tx.execute(s -> universityService.create(orgId, actor, corr, new CreateUniversityRequest(
-                "ASM-UNI", "Assessment University", "AU", null, UniversityType.PUBLIC, 2000,
+                "ASM-UNI", "Assessment University", "AU", null, "PUBLIC", 2000,
                 null, null, null, null, null, null, null, null, null, null, null, null, "UTC", true)));
         var dept = tx.execute(s -> academicService.createDepartment(orgId, actor, corr,
                 new CreateDepartmentRequest(uni.id(), "MATH", "Mathematics", null, null)));
         var pType = tx.execute(s -> academicService.createProgrammeType(orgId, actor, corr,
                 new CreateProgrammeTypeRequest("REG", "Regular", null, false)));
         var bsc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("BSC", "B.Sc.", DegreeLevel.UNDERGRADUATE, null)));
+                new CreateDegreeRequest("BSC", "B.Sc.", "UNDERGRADUATE", null)));
         var prog = tx.execute(s -> academicService.createProgramme(orgId, actor, corr,
                 new CreateProgrammeRequest(bsc.id(), pType.id(), "BSC-MATH", "B.Sc. Math", null)));
         var offering = tx.execute(s -> academicService.createOffering(orgId, actor, corr,
                 new CreateOfferingRequest(uni.id(), dept.id(), prog.id(), null, LocalDate.of(2026, 7, 1), null)));
         var structure = tx.execute(s -> structureService.createStructure(orgId, actor, corr,
-                new CreateStructureRequest(offering.id(), 3, 6, AcademicPattern.SEMESTER, null, null, true)));
+                new CreateStructureRequest(offering.id(), 3, 6, "SEMESTER", null, null, true)));
         var sessions = tx.execute(s -> structureService.generateSessions(orgId, actor, corr,
                 new GenerateSessionsRequest(uni.id(), 2027, 7, 1, 1)));
         var sem1 = structureService.listSemesters(orgId, structure.id(), 1, null).getFirst();
         var sub = tx.execute(s -> subjectService.createSubject(orgId, actor, corr,
-                new CreateSubjectRequest(uni.id(), "MATH", "Mathematics", null, SubjectType.THEORY, new BigDecimal("4.00"))));
+                new CreateSubjectRequest(uni.id(), "MATH", "Mathematics", null, "THEORY", new BigDecimal("4.00"))));
         var mapping = tx.execute(s -> subjectService.createMapping(orgId, actor, corr,
                 new CreateMappingRequest(structure.id(), sem1.id(), sub.id(), null, null, true, null, null)));
 

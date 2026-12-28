@@ -1,5 +1,7 @@
 package com.lms.exam.service.academic;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.exam.application.ApiException;
@@ -9,8 +11,6 @@ import com.lms.exam.bean.request.academic.SubjectRequests.UpdateMappingRequest;
 import com.lms.exam.bean.request.academic.SubjectRequests.UpdateSubjectRequest;
 import com.lms.exam.bean.response.academic.SubjectResponses.MappingResponse;
 import com.lms.exam.bean.response.academic.SubjectResponses.SubjectResponse;
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.SubjectType;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -70,7 +70,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                         description, subject_type, default_credits, status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                     """, id, orgId, req.universityId(), code, name, trimOrNull(req.description()),
-                    req.subjectType().name(), req.defaultCredits(), actorId, actorId);
+                    req.subjectType(), req.defaultCredits(), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A subject with this code already exists in the selected university");
         }
@@ -89,7 +89,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                     UPDATE subjects SET subject_code = ?, subject_name = ?, description = ?,
                         subject_type = ?, default_credits = ?, updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, code, name, trimOrNull(req.description()), req.subjectType().name(),
+                    """, code, name, trimOrNull(req.description()), req.subjectType(),
                     req.defaultCredits(), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A subject with this code already exists in the selected university");
@@ -101,26 +101,26 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
 
     @Override
     public SubjectResponse setSubjectStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                            long version, AcademicStatus status) {
+                                            long version, String status) {
         SubjectResponse current = lockSubject(orgId, id, version);
         if (current.status() == status) return current;
         jdbc.update("UPDATE subjects SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                status.name(), actorId, orgId, id);
+                status, actorId, orgId, id);
         SubjectResponse updated = getSubject(orgId, id);
-        audit(orgId, "SUBJECT", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "SUBJECT", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<SubjectResponse> listSubjects(UUID orgId, UUID universityId, SubjectType subjectType,
-                                              AcademicStatus status, String q, int page, int size) {
+    public Page<SubjectResponse> listSubjects(UUID orgId, UUID universityId, String subjectType,
+                                              String status, String q, int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE s.organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
         if (universityId != null) { where.append(" AND s.university_id = ?"); params.add(universityId); }
-        if (subjectType != null) { where.append(" AND s.subject_type = ?"); params.add(subjectType.name()); }
-        if (status != null) { where.append(" AND s.status = ?"); params.add(status.name()); }
+        if (subjectType != null) { where.append(" AND s.subject_type = ?"); params.add(subjectType); }
+        if (status != null) { where.append(" AND s.status = ?"); params.add(status); }
         String trimmed = trimOrNull(q);
         if (trimmed != null) {
             String pat = "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
@@ -205,19 +205,19 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
 
     @Override
     public MappingResponse setMappingStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                            long version, AcademicStatus status) {
+                                            long version, String status) {
         MappingResponse current = lockMapping(orgId, id, version);
         if (current.status() == status) return current;
         try {
             jdbc.update("""
                     UPDATE programme_subject_mappings SET status = ?, updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, status.name(), actorId, orgId, id);
+                    """, status, actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("Another active mapping already exists for this subject and semester");
         }
         MappingResponse updated = getMapping(orgId, id);
-        audit(orgId, "PROGRAMME_SUBJECT_MAPPING", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "PROGRAMME_SUBJECT_MAPPING", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
@@ -233,7 +233,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
     @Override
     @Transactional(readOnly = true)
     public Page<MappingResponse> listMappings(UUID orgId, UUID programmeStructureId, UUID semesterId, UUID phaseId,
-                                              UUID subjectId, Boolean isMandatory, AcademicStatus status,
+                                              UUID subjectId, Boolean isMandatory, String status,
                                               int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE m.organisation_id = ?");
@@ -243,7 +243,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
         if (phaseId != null) { where.append(" AND sem.phase_id = ?"); params.add(phaseId); }
         if (subjectId != null) { where.append(" AND m.subject_id = ?"); params.add(subjectId); }
         if (isMandatory != null) { where.append(" AND m.is_mandatory = ?"); params.add(isMandatory); }
-        if (status != null) { where.append(" AND m.status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND m.status = ?"); params.add(status); }
         Long total = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM programme_subject_mappings m
                 JOIN semesters sem ON sem.id = m.semester_id AND sem.structure_id = m.programme_structure_id
@@ -315,8 +315,8 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
         return new SubjectResponse(
                 rs.getObject("id", UUID.class), rs.getObject("university_id", UUID.class),
                 rs.getString("university_name"), rs.getString("subject_code"), rs.getString("subject_name"),
-                rs.getString("description"), SubjectType.valueOf(rs.getString("subject_type")),
-                rs.getBigDecimal("default_credits"), AcademicStatus.valueOf(rs.getString("status")),
+                rs.getString("description"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.SUBJECT_TYPE, rs.getString("subject_type")),
+                rs.getBigDecimal("default_credits"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
@@ -332,10 +332,10 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                 rs.getObject("phase_id", UUID.class), rs.getString("phase_name"),
                 rs.getObject("subject_id", UUID.class), code, override,
                 override != null ? override : code,
-                rs.getString("subject_name"), SubjectType.valueOf(rs.getString("subject_type")),
+                rs.getString("subject_name"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.SUBJECT_TYPE, rs.getString("subject_type")),
                 rs.getBigDecimal("credits"), rs.getBoolean("is_mandatory"), rs.getInt("mapping_version"),
                 toLocalDate(rs, "effective_from"), toLocalDate(rs, "effective_to"),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 

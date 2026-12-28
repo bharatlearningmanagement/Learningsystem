@@ -1,7 +1,6 @@
 package com.lms.exam.service;
 
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.LateEntryPolicy;
 import com.lms.exam.entity.ExamSchedule;
 import com.lms.exam.entity.ExamSettings;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,10 +22,10 @@ public class LateEntryPolicyValidator {
 
     public void validateNewAttempt(ExamSchedule schedule, ExamSettings settings, Instant now) {
         Duration allowedDelay = null;
-        if (!schedule.isLateEntryAllowed() || settings.getLateEntryPolicy() == LateEntryPolicy.DENY) {
+        if (!schedule.isLateEntryAllowed() || "DENY".equals(settings.getLateEntryPolicy())) {
             allowedDelay = startGrace;
         }
-        if (settings.getLateEntryPolicy() == LateEntryPolicy.ALLOW_WITH_GRACE) {
+        if ("ALLOW_WITH_GRACE".equals(settings.getLateEntryPolicy())) {
             Duration configuredGrace = Duration.ofMinutes(settings.getLateEntryGraceMinutes());
             if (allowedDelay == null || configuredGrace.compareTo(allowedDelay) < 0) {
                 allowedDelay = configuredGrace;

@@ -2,7 +2,6 @@ package com.lms.exam.service;
 
 import com.lms.exam.bean.response.CandidateAttemptResponse;
 import com.lms.exam.bean.response.ProctorEventResponse;
-import com.lms.exam.domain.ProctorEventType;
 import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.UUID;
@@ -22,6 +21,6 @@ public interface CandidateAttemptService {
     CandidateAttemptResponse get(UUID candidateId, UUID attemptId);
     Page<CandidateAttemptResponse> list(UUID candidateId, Pageable pageable);
     ProctorEventResponse recordProctorEvent(
-            UUID candidateId, UUID attemptId, ProctorEventType eventType, Instant occurredAt, JsonNode metadata);
+            UUID candidateId, UUID attemptId, String eventType, Instant occurredAt, JsonNode metadata);
     Page<ProctorEventResponse> reviewProctorEvents(UUID organisationId, UUID examId, Pageable pageable);
 }

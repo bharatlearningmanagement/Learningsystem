@@ -5,11 +5,9 @@ import com.lms.exam.service.AssignmentService;
 import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.service.CandidateEligibilityVerifier;
 import com.lms.exam.service.CandidateGroupMemberProvider;
-import com.lms.exam.domain.AssignmentStatus;
 import com.lms.exam.entity.ExamAssignment;
 import com.lms.exam.entity.ExamAssignmentHistory;
 import com.lms.exam.entity.ExamAuditLog;
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.entity.OutboxEvent;
 import com.lms.exam.repository.ExamAssignmentHistoryRepository;
@@ -76,7 +74,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         if (!candidateVerifier.isEligible(candidateId, accessToken)) {
             throw ApiException.badRequest("Candidate does not exist or is not eligible");
         }
-        if (assignments.existsByExamIdAndCandidateIdAndStatus(examId, candidateId, AssignmentStatus.ASSIGNED)) {
+        if (assignments.existsByExamIdAndCandidateIdAndStatus(examId, candidateId, "ASSIGNED")) {
             throw ApiException.conflict("Candidate already has an active assignment for this examination");
         }
         ExamAssignment assignment;
@@ -87,7 +85,7 @@ public class AssignmentServiceImpl implements AssignmentService {
             throw ApiException.conflict("Candidate already has an active assignment for this examination");
         }
         history.save(ExamAssignmentHistory.create(assignment.getId(), null,
-                AssignmentStatus.ASSIGNED, actorId, "Assigned to examination"));
+                "ASSIGNED", actorId, "Assigned to examination"));
         auditLogs.save(ExamAuditLog.create(examId, "EXAM_ASSIGNMENT_CREATED", actorId, null,
                 objectMapper.createObjectNode().put("assignmentId", assignment.getId().toString())
                         .put("candidateId", candidateId.toString())
@@ -119,7 +117,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                 rejected.add(new BulkAssignmentResult.Rejection(candidateId,
                         "Candidate does not exist or is not eligible"));
             } else if (assignments.existsByExamIdAndCandidateIdAndStatus(
-                    examId, candidateId, AssignmentStatus.ASSIGNED)) {
+                    examId, candidateId, "ASSIGNED")) {
                 rejected.add(new BulkAssignmentResult.Rejection(candidateId,
                         "Candidate already has an active assignment for this examination"));
             } else {
@@ -140,7 +138,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         }
         history.saveAll(savedAssignments.stream()
                 .map(assignment -> ExamAssignmentHistory.create(assignment.getId(), null,
-                        AssignmentStatus.ASSIGNED, actorId, "Bulk assigned to examination"))
+                        "ASSIGNED", actorId, "Bulk assigned to examination"))
                 .toList());
         auditLogs.saveAll(savedAssignments.stream()
                 .map(assignment -> ExamAuditLog.create(examId, "EXAM_ASSIGNMENT_CREATED", actorId, null,
@@ -175,21 +173,21 @@ public class AssignmentServiceImpl implements AssignmentService {
             UUID organisationId, UUID examId, UUID assignmentId, UUID actorId,
             boolean administrator, UUID correlationId, String reason) {
         Examination exam = findExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.APPROVED && exam.getStatus() != ExamStatus.PUBLISHED) {
+        if (!"APPROVED".equals(exam.getStatus()) && !"PUBLISHED".equals(exam.getStatus())) {
             throw ApiException.conflict("Assignments can only be cancelled for approved or published examinations");
         }
         ExamAssignment assignment = assignments.findByIdAndExamId(assignmentId, examId)
                 .orElseThrow(() -> ApiException.notFound("Examination assignment"));
-        if (assignment.getStatus() != AssignmentStatus.ASSIGNED) {
+        if (!"ASSIGNED".equals(assignment.getStatus())) {
             throw ApiException.conflict("Only active candidate assignments can be cancelled");
         }
-        assignment.changeStatus(AssignmentStatus.CANCELLED);
-        history.save(ExamAssignmentHistory.create(assignmentId, AssignmentStatus.ASSIGNED,
-                AssignmentStatus.CANCELLED, actorId,
+        assignment.changeStatus("CANCELLED");
+        history.save(ExamAssignmentHistory.create(assignmentId, "ASSIGNED",
+                "CANCELLED", actorId,
                 reason == null || reason.isBlank() ? "Cancelled from examination management" : reason.trim()));
         auditLogs.save(ExamAuditLog.create(examId, "EXAM_ASSIGNMENT_CANCELLED", actorId,
-                objectMapper.createObjectNode().put("assignmentStatus", AssignmentStatus.ASSIGNED.name()),
-                objectMapper.createObjectNode().put("assignmentStatus", AssignmentStatus.CANCELLED.name())
+                objectMapper.createObjectNode().put("assignmentStatus", "ASSIGNED"),
+                objectMapper.createObjectNode().put("assignmentStatus", "CANCELLED")
                         .put("assignmentId", assignmentId.toString()),
                 correlationId));
         return assignment;
@@ -198,7 +196,7 @@ public class AssignmentServiceImpl implements AssignmentService {
     private void validateAssignmentRequest(
             UUID organisationId, UUID examId, UUID actorId, boolean administrator, int maxAttempts) {
         Examination exam = findExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.APPROVED && exam.getStatus() != ExamStatus.PUBLISHED) {
+        if (!"APPROVED".equals(exam.getStatus()) && !"PUBLISHED".equals(exam.getStatus())) {
             throw ApiException.conflict("Candidates may only be assigned to approved or published examinations");
         }
         if (maxAttempts < 1) throw ApiException.badRequest("maxAttempts must be positive");
@@ -223,7 +221,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                 .put("assignmentId", assignment.getId().toString())
                 .put("examId", assignment.getExamId().toString())
                 .put("candidateId", assignment.getCandidateId().toString())
-                .put("status", assignment.getStatus().name())
+                .put("status", assignment.getStatus())
                 .put("maxAttempts", assignment.getMaxAttempts())
                 .put("assignedBy", actorId.toString()));
         return OutboxEvent.create(eventId, assignment.getExamId(),

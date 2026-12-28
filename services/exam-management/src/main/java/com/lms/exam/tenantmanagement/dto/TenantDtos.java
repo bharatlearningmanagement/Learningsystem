@@ -1,10 +1,5 @@
 package com.lms.exam.tenantmanagement.dto;
 
-import com.lms.exam.domain.academic.UniversityType;
-import com.lms.exam.tenantmanagement.domain.AssignmentStatus;
-import com.lms.exam.tenantmanagement.domain.RoleScopeLevel;
-import com.lms.exam.tenantmanagement.domain.SubscriptionPlanCode;
-import com.lms.exam.tenantmanagement.domain.TenantStatus;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,18 +21,18 @@ public final class TenantDtos {
             @Size(max = 100) String tenantKey,
             @Size(max = 60) String shortName,
             @Size(max = 250) String legalName,
-            @NotNull UniversityType universityType,
+            @NotNull String universityType,
             @Email @Size(max = 200) String email,
             @Size(max = 50) String phone,
             @Size(max = 80) String timezone,
-            SubscriptionPlanCode planCode,
+            String planCode,
             UUID initialAdminUserId,
             boolean activateImmediately
     ) {
     }
 
     public record TenantStatusTransitionRequest(
-            @NotNull TenantStatus status,
+            @NotNull String status,
             @Size(max = 1000) String reason,
             @NotNull Long version
     ) {
@@ -57,9 +52,9 @@ public final class TenantDtos {
             String code,
             String name,
             String shortName,
-            UniversityType universityType,
+            String universityType,
             String timezone,
-            TenantStatus status,
+            String status,
             boolean isDefault,
             String planCode,
             String subscriptionStatus,
@@ -91,14 +86,14 @@ public final class TenantDtos {
             @NotNull UUID universityId,
             boolean isDefault,
             UUID initialRoleId,
-            RoleScopeLevel scopeType,
+            String scopeType,
             UUID scopeRefId,
             @Size(max = 1000) String reason
     ) {
     }
 
     public record UpdateAssignmentStatusRequest(
-            @NotNull AssignmentStatus status,
+            @NotNull String status,
             @Size(max = 1000) String reason
     ) {
     }
@@ -111,8 +106,8 @@ public final class TenantDtos {
             String universityCode,
             String universityName,
             String tenantKey,
-            TenantStatus universityStatus,
-            AssignmentStatus status,
+            String universityStatus,
+            String status,
             boolean isDefault,
             List<AssignedRoleSummary> roles,
             Instant assignedAt,
@@ -127,7 +122,7 @@ public final class TenantDtos {
             UUID roleId,
             String roleCode,
             String roleName,
-            RoleScopeLevel scopeLevel,
+            String scopeLevel,
             String scopeType,
             UUID scopeRefId
     ) {
@@ -155,7 +150,7 @@ public final class TenantDtos {
             String code,
             String name,
             String category,
-            RoleScopeLevel scopeLevel,
+            String scopeLevel,
             String description,
             boolean sensitive
     ) {
@@ -166,7 +161,7 @@ public final class TenantDtos {
             String code,
             String name,
             String description,
-            RoleScopeLevel scopeLevel,
+            String scopeLevel,
             UUID universityId,
             boolean systemRole,
             String status,
@@ -178,7 +173,7 @@ public final class TenantDtos {
             @NotBlank @Size(max = 80) String code,
             @NotBlank @Size(max = 150) String name,
             @Size(max = 500) String description,
-            @NotNull RoleScopeLevel scopeLevel,
+            @NotNull String scopeLevel,
             UUID universityId,
             @NotNull Set<String> permissionCodes
     ) {
@@ -187,7 +182,7 @@ public final class TenantDtos {
     public record AssignRoleRequest(
             @NotNull UUID assignmentId,
             @NotNull UUID roleId,
-            RoleScopeLevel scopeType,
+            String scopeType,
             UUID scopeRefId
     ) {
     }
@@ -211,7 +206,7 @@ public final class TenantDtos {
     }
 
     public record AssignSubscriptionRequest(
-            @NotNull SubscriptionPlanCode planCode,
+            @NotNull String planCode,
             String status,
             Instant endsAt,
             Map<String, Object> entitlementOverrides

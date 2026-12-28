@@ -2,7 +2,6 @@ package com.lms.exam.service.proctoring.screenshotmanagement;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.proctoring.evidence.EvidenceRecord;
-import com.lms.exam.service.proctoring.evidence.EvidenceType;
 import com.lms.exam.service.proctoring.evidence.EvidenceUploadService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -49,10 +48,10 @@ public class ScreenshotEvidenceServiceImpl implements ScreenshotEvidenceService 
         if (!ALLOWED_SOURCES.contains(source)) {
             throw ApiException.badRequest("Source must be WEBCAM, SCREEN_SHARE, or SUPERVISOR_UPLOAD");
         }
-        EvidenceType type = switch (source) {
-            case "WEBCAM" -> EvidenceType.WEBCAM_SCREENSHOT;
-            case "SCREEN_SHARE" -> EvidenceType.SCREEN_SHARE_SCREENSHOT;
-            default -> EvidenceType.SUPERVISOR_UPLOAD;
+        String type = switch (source) {
+            case "WEBCAM" -> "WEBCAM_SCREENSHOT";
+            case "SCREEN_SHARE" -> "SCREEN_SHARE_SCREENSHOT";
+            default -> "SUPERVISOR_UPLOAD";
         };
         EvidenceRecord evidence = evidenceUpload.upload(new EvidenceUploadService.UploadRequest(
                 organisationId, type, examId, attemptId, candidateId, uploadedBy,

@@ -1,11 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.GradingStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -35,12 +31,10 @@ public class ExamAttempt {
     private UUID candidateId;
     @Column(name = "attempt_number", nullable = false, updatable = false)
     private int attemptNumber;
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private AttemptStatus status = AttemptStatus.IN_PROGRESS;
-    @Enumerated(EnumType.STRING)
+    private String status = "IN_PROGRESS";
     @Column(name = "grading_status", nullable = false)
-    private GradingStatus gradingStatus = GradingStatus.NOT_STARTED;
+    private String gradingStatus = "NOT_STARTED";
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, String> answers = new HashMap<>();
@@ -99,18 +93,18 @@ public class ExamAttempt {
     }
 
     public void submit(Instant submittedAt) {
-        status = AttemptStatus.SUBMITTED;
-        gradingStatus = GradingStatus.PENDING;
+        status = "SUBMITTED";
+        gradingStatus = "PENDING";
         this.submittedAt = submittedAt;
     }
 
     public void expire() {
-        status = AttemptStatus.EXPIRED;
+        status = "EXPIRED";
     }
 
     public void completeGrading(BigDecimal score) {
         this.score = score;
-        gradingStatus = GradingStatus.COMPLETE;
+        gradingStatus = "COMPLETE";
     }
 
     public UUID getId() { return id; }
@@ -119,8 +113,8 @@ public class ExamAttempt {
     public UUID getPaperSnapshotId() { return paperSnapshotId; }
     public UUID getCandidateId() { return candidateId; }
     public int getAttemptNumber() { return attemptNumber; }
-    public AttemptStatus getStatus() { return status; }
-    public GradingStatus getGradingStatus() { return gradingStatus; }
+    public String getStatus() { return status; }
+    public String getGradingStatus() { return gradingStatus; }
     public Map<String, String> getAnswers() { return Map.copyOf(answers); }
     public UUID getCurrentQuestionVersionId() { return currentQuestionVersionId; }
     public Set<UUID> getMarkedForReview() { return Set.copyOf(markedForReview); }

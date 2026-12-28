@@ -2,7 +2,6 @@ package com.lms.exam.service.proctoring.admitcardverification;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.proctoring.evidence.EvidenceRecord;
-import com.lms.exam.service.proctoring.evidence.EvidenceType;
 import com.lms.exam.service.proctoring.evidence.EvidenceUploadService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -51,7 +50,7 @@ public class AdmitCardUploadServiceImpl implements AdmitCardUploadService {
         }
 
         EvidenceRecord evidence = evidenceUpload.upload(new EvidenceUploadService.UploadRequest(
-                organisationId, EvidenceType.ADMIT_CARD, examId, null, candidateId, candidateId,
+                organisationId, "ADMIT_CARD", examId, null, candidateId, candidateId,
                 originalFilename, content, ALLOWED_EXTENSIONS, maxFileSizeBytes, null));
 
         AdmitCardFieldExtractor.ExtractionResult extraction = fieldExtractor.extract(content, evidence.contentType());

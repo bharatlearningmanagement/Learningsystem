@@ -1,9 +1,5 @@
 package com.lms.exam.bean.response;
 
-import com.lms.exam.domain.AssignmentStatus;
-import com.lms.exam.domain.ExamMode;
-import com.lms.exam.domain.ExamType;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -15,12 +11,12 @@ public record CandidateExamResponse(
         String code,
         String name,
         String description,
-        ExamType type,
-        ExamMode mode,
+        String type,
+        String mode,
         int durationMinutes,
         BigDecimal passingMarks,
         String instructions,
-        AssignmentStatus assignmentStatus,
+        String assignmentStatus,
         int maxAttempts,
         boolean webcamRequired,
         Instant assignedAt,

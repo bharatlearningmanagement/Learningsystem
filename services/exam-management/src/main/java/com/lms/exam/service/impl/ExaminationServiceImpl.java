@@ -9,12 +9,9 @@ import com.lms.exam.entity.ExamExaminerDelegation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lms.exam.entity.ExamCategory;
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.ExamStatusHistory;
 import com.lms.exam.entity.ExamSettings;
 import com.lms.exam.entity.ExamAuditLog;
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.GradingStatus;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.entity.OutboxEvent;
 import com.lms.exam.repository.ExamCategoryRepository;
@@ -109,7 +106,7 @@ public class ExaminationServiceImpl implements ExaminationService {
             UUID organisationId, UUID examId, UUID actorId, boolean administrator,
             long expectedVersion, UpdateExamCommand command) {
         Examination exam = get(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(exam.getStatus())) {
             throw ApiException.conflict("Only draft examinations can be edited");
         }
         if (exam.getVersion() != expectedVersion) {
@@ -148,8 +145,8 @@ public class ExaminationServiceImpl implements ExaminationService {
     @Transactional(readOnly = true)
     public Page<Examination> search(
             UUID organisationId, UUID actorId, boolean administrator,
-            ExamStatus status, UUID categoryId, com.lms.exam.domain.ExamType type,
-            com.lms.exam.domain.ExamMode mode, String query, Pageable pageable) {
+            String status, UUID categoryId, String type,
+            String mode, String query, Pageable pageable) {
         Specification<Examination> specification = (root, criteria, builder) ->
                 builder.equal(root.get("organisationId"), organisationId);
         var tenantCtx = TenantContextHolder.get().orElse(null);
@@ -200,7 +197,7 @@ public class ExaminationServiceImpl implements ExaminationService {
         Examination exam = examinations.findLockedByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
         accessPolicy.requireAccess(exam, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(exam.getStatus())) {
             throw ApiException.conflict("Only draft examinations can be deleted");
         }
         exam.deleteDraft();
@@ -219,15 +216,15 @@ public class ExaminationServiceImpl implements ExaminationService {
         Examination exam = examinations.findLockedByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
         accessPolicy.requireAccess(exam, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.CLOSED) {
+        if (!"CLOSED".equals(exam.getStatus())) {
             throw ApiException.conflict("Results can only be published after the examination is closed");
         }
         if (exam.getResultsPublishedAt() != null) {
             throw ApiException.conflict("Examination results have already been published");
         }
         long pendingGrades = attempts.countByExamIdAndStatusAndGradingStatus(
-                examId, AttemptStatus.SUBMITTED, GradingStatus.PENDING);
-        long activeAttempts = attempts.countByExamIdAndStatus(examId, AttemptStatus.IN_PROGRESS);
+                examId, "SUBMITTED", "PENDING");
+        long activeAttempts = attempts.countByExamIdAndStatus(examId, "IN_PROGRESS");
         if (pendingGrades > 0 || activeAttempts > 0) {
             throw ApiException.conflict(
                     "Results cannot be published while attempts are active or submitted attempts are still being graded");
@@ -243,64 +240,64 @@ public class ExaminationServiceImpl implements ExaminationService {
     @Override
     public Examination transition(
             UUID organisationId, UUID examId, UUID actorId, UUID correlationId,
-            boolean administrator, ExamStatus target, String reason) {
+            boolean administrator, String target, String reason) {
         Examination exam = examinations.findByIdAndOrganisationId(examId, organisationId)
                 .orElseThrow(() -> ApiException.notFound("Examination"));
         accessPolicy.requireAccess(exam, actorId, administrator);
-        if (target == ExamStatus.PUBLISHED) {
+        if ("PUBLISHED".equals(target)) {
             throw ApiException.badRequest("Publishing requires the dedicated publication workflow");
         }
-        if (exam.getStatus() == ExamStatus.APPROVED && target == ExamStatus.DRAFT && !administrator) {
+        if ("APPROVED".equals(exam.getStatus()) && "DRAFT".equals(target) && !administrator) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN,
                     "Only an administrator can withdraw an approved examination");
         }
         lifecycle.validate(exam.getStatus(), target);
-        ExamStatus previous = exam.getStatus();
+        String previous = exam.getStatus();
         exam.transition(target, actorId, reason);
         history.save(ExamStatusHistory.create(exam.getId(), previous, target, actorId, reason));
-        ObjectNode afterValues = objectMapper.createObjectNode().put("status", target.name());
+        ObjectNode afterValues = objectMapper.createObjectNode().put("status", target);
         if (reason != null && !reason.isBlank()) {
             afterValues.put("reason", reason.trim());
         }
         auditLogs.save(ExamAuditLog.create(examId, "EXAM_STATUS_CHANGED", actorId,
-                objectMapper.createObjectNode().put("status", previous.name()),
+                objectMapper.createObjectNode().put("status", previous),
                 afterValues, correlationId));
-        if (target == ExamStatus.CLOSED || target == ExamStatus.CANCELLED) {
+        if ("CLOSED".equals(target) || "CANCELLED".equals(target)) {
             UUID eventId = UUID.randomUUID();
-            String eventType = target == ExamStatus.CLOSED ? "exam.closed.v1" : "exam.cancelled.v1";
+            String eventType = "CLOSED".equals(target) ? "exam.closed.v1" : "exam.cancelled.v1";
             ObjectNode event = objectMapper.createObjectNode()
                     .put("eventId", eventId.toString())
-                    .put("eventType", target == ExamStatus.CLOSED ? "EXAM_CLOSED" : "EXAM_CANCELLED")
+                    .put("eventType", "CLOSED".equals(target) ? "EXAM_CLOSED" : "EXAM_CANCELLED")
                     .put("version", 1)
                     .put("aggregateId", examId.toString())
                     .put("occurredAt", java.time.Instant.now().toString())
                     .put("correlationId", correlationId.toString());
             event.set("payload", objectMapper.createObjectNode()
-                    .put("examId", examId.toString()).put("status", target.name()));
+                    .put("examId", examId.toString()).put("status", target));
             outbox.save(OutboxEvent.create(eventId, examId, eventType, event.toString(), correlationId));
         }
         String eventNote = (reason == null || reason.isBlank()) ? "" : " Comments: " + reason.trim();
         switch (target) {
-            case READY_FOR_REVIEW -> notifications.notifyEvent(
+            case "READY_FOR_REVIEW" -> notifications.notifyEvent(
                     organisationId, exam.getUniversityId(), null, "EXAM_CONTROLLER",
                     "SUBMITTED", "EXAMINATION", exam.getId(), exam.getName(),
                     "Examination submitted for review: " + exam.getName(),
                     "Examination " + exam.getCode() + " is ready for review and approval." + eventNote,
                     exam.getCreatedBy(), actorId, actorId);
-            case APPROVED -> notifications.notifyEvent(
+            case "APPROVED" -> notifications.notifyEvent(
                     organisationId, exam.getUniversityId(), exam.getCreatedBy(), null,
                     "APPROVED", "EXAMINATION", exam.getId(), exam.getName(),
                     "Examination approved: " + exam.getName(),
                     "Examination " + exam.getCode() + " has been approved." + eventNote,
                     exam.getCreatedBy(), exam.getSubmittedBy(), actorId);
-            case DRAFT -> notifications.notifyEvent(
+            case "DRAFT" -> notifications.notifyEvent(
                     organisationId, exam.getUniversityId(),
                     exam.getSubmittedBy() != null ? exam.getSubmittedBy() : exam.getCreatedBy(), null,
                     "RETURNED", "EXAMINATION", exam.getId(), exam.getName(),
                     "Examination returned to draft: " + exam.getName(),
                     "Examination " + exam.getCode() + " was returned for correction." + eventNote,
                     exam.getCreatedBy(), exam.getSubmittedBy(), actorId);
-            case CANCELLED -> notifications.notifyEvent(
+            case "CANCELLED" -> notifications.notifyEvent(
                     organisationId, exam.getUniversityId(), exam.getCreatedBy(), null,
                     "CANCELLED", "EXAMINATION", exam.getId(), exam.getName(),
                     "Examination cancelled: " + exam.getName(),

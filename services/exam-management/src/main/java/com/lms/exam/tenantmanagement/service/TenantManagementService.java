@@ -1,12 +1,10 @@
 package com.lms.exam.tenantmanagement.service;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.academic.UniversityType;
-import com.lms.exam.tenantmanagement.domain.RoleScopeLevel;
-import com.lms.exam.tenantmanagement.domain.SubscriptionPlanCode;
-import com.lms.exam.tenantmanagement.domain.TenantStatus;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.AssignSubscriptionRequest;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.CreateUserAssignmentRequest;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.PlatformOverviewResponse;
@@ -60,12 +58,12 @@ public class TenantManagementService {
         UUID universityId = UUID.randomUUID();
         String tenantKey = buildTenantKey(request.tenantKey(), code, universityId);
         String timezone = request.timezone() == null || request.timezone().isBlank() ? "UTC" : request.timezone().trim();
-        TenantStatus initialStatus = request.activateImmediately() ? TenantStatus.ACTIVE : TenantStatus.PENDING;
+        String initialStatus = request.activateImmediately() ? "ACTIVE" : "PENDING";
 
         boolean hasDefault = Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM universities WHERE organisation_id = ? AND is_default = TRUE)",
                 Boolean.class, defaultOrganisationId));
-        boolean makeDefault = !hasDefault && initialStatus == TenantStatus.ACTIVE;
+        boolean makeDefault = !hasDefault && "ACTIVE".equals(initialStatus);
 
         try {
             jdbc.update("""
@@ -77,9 +75,9 @@ public class TenantManagementService {
                     """,
                     universityId, defaultOrganisationId, tenantKey, code, name,
                     trimOrNull(request.shortName()), trimOrNull(request.legalName()),
-                    request.universityType().name(), trimOrNull(request.email()), trimOrNull(request.phone()),
-                    timezone, makeDefault, initialStatus.name(),
-                    initialStatus == TenantStatus.ACTIVE ? Timestamp.from(Instant.now()) : null,
+                    request.universityType(), trimOrNull(request.email()), trimOrNull(request.phone()),
+                    timezone, makeDefault, initialStatus,
+                    "ACTIVE".equals(initialStatus) ? Timestamp.from(Instant.now()) : null,
                     actorId, actorId);
         } catch (DuplicateKeyException exception) {
             throw ApiException.conflict("A university tenant with this code or tenant key already exists");
@@ -96,10 +94,10 @@ public class TenantManagementService {
                 DEFAULT_ACCENT_COLOR, name, trimOrNull(request.email()), trimOrNull(request.phone()), actorId);
 
         // Assign initial subscription plan
-        SubscriptionPlanCode plan = request.planCode() == null ? SubscriptionPlanCode.FREE_TRIAL : request.planCode();
+        String plan = request.planCode() == null ? "FREE_TRIAL" : request.planCode();
         subscriptionService.assignSubscription(
                 universityId, defaultOrganisationId, actorId,
-                new AssignSubscriptionRequest(plan, plan == SubscriptionPlanCode.FREE_TRIAL ? "TRIAL" : "ACTIVE", null, Map.of()));
+                new AssignSubscriptionRequest(plan, "FREE_TRIAL".equals(plan) ? "TRIAL" : "ACTIVE", null, Map.of()));
 
         // Optionally assign initial University Admin
         if (request.initialAdminUserId() != null) {
@@ -110,19 +108,19 @@ public class TenantManagementService {
                     actorId,
                     new CreateUserAssignmentRequest(
                             request.initialAdminUserId(), universityId, true,
-                            uniAdminRoleId, RoleScopeLevel.UNIVERSITY, universityId,
+                            uniAdminRoleId, "UNIVERSITY", universityId,
                             "Initial university admin on tenant registration"),
                     true);
         }
 
         writeUniversityAudit(defaultOrganisationId, universityId, actorId, "TENANT_REGISTERED",
-                correlationId, Map.of("tenantKey", tenantKey, "status", initialStatus.name(), "plan", plan.name()));
+                correlationId, Map.of("tenantKey", tenantKey, "status", initialStatus, "plan", plan));
 
         return getTenant(universityId);
     }
 
     @Transactional(readOnly = true)
-    public List<TenantSummaryResponse> listTenants(TenantStatus status, String query) {
+    public List<TenantSummaryResponse> listTenants(String status, String query) {
         StringBuilder sql = new StringBuilder("""
                 SELECT u.id, u.organisation_id, u.tenant_key, u.code, u.name, u.short_name,
                        u.university_type, u.timezone, u.status, u.is_default,
@@ -139,7 +137,7 @@ public class TenantManagementService {
         List<Object> params = new java.util.ArrayList<>();
         if (status != null) {
             sql.append(" AND u.status = ?");
-            params.add(status.name());
+            params.add(status);
         }
         if (query != null && !query.isBlank()) {
             sql.append(" AND (lower(u.name) LIKE ? OR lower(u.code) LIKE ? OR lower(u.tenant_key) LIKE ?)");
@@ -179,14 +177,15 @@ public class TenantManagementService {
         if (current.version() != request.version()) {
             throw ApiException.conflict("University tenant was modified by another request. Please refresh.");
         }
-        TenantStatus target = request.status();
+        String target = request.status();
         Timestamp now = Timestamp.from(Instant.now());
         String auditAction = switch (target) {
-            case ACTIVE -> "ACTIVATED";
-            case SUSPENDED -> "SUSPENDED";
-            case DISABLED -> "DISABLED";
-            case INACTIVE -> "DEACTIVATED";
-            case PENDING -> "UPDATED";
+            case "ACTIVE" -> "ACTIVATED";
+            case "SUSPENDED" -> "SUSPENDED";
+            case "DISABLED" -> "DISABLED";
+            case "INACTIVE" -> "DEACTIVATED";
+            case "PENDING" -> "UPDATED";
+            default -> throw ApiException.badRequest("Invalid tenant status: " + target);
         };
 
         int updated = jdbc.update("""
@@ -200,17 +199,17 @@ public class TenantManagementService {
                     version = version + 1
                 WHERE id = ? AND version = ?
                 """,
-                target.name(), target.name(), now,
-                target.name(), now,
-                target.name(), trimOrNull(request.reason()),
-                target.name(), actorId, universityId, request.version());
+                target, target, now,
+                target, now,
+                target, trimOrNull(request.reason()),
+                target, actorId, universityId, request.version());
 
         if (updated == 0) {
             throw ApiException.conflict("Concurrent modification detected while updating tenant status");
         }
 
         writeUniversityAudit(current.organisationId(), universityId, actorId, auditAction,
-                correlationId, Map.of("previousStatus", current.status().name(), "newStatus", target.name(),
+                correlationId, Map.of("previousStatus", current.status(), "newStatus", target,
                         "reason", request.reason() == null ? "" : request.reason()));
 
         return getTenant(universityId);
@@ -299,9 +298,9 @@ public class TenantManagementService {
                 rs.getString("code"),
                 rs.getString("name"),
                 rs.getString("short_name"),
-                UniversityType.valueOf(rs.getString("university_type")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.UNIVERSITY_TYPE, rs.getString("university_type")),
                 rs.getString("timezone"),
-                TenantStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.TENANT_STATUS, rs.getString("status")),
                 rs.getBoolean("is_default"),
                 rs.getString("plan_code"),
                 rs.getString("subscription_status"),

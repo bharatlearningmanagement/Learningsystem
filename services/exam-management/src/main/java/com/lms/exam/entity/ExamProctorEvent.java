@@ -1,10 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.ProctorEventType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -24,9 +21,8 @@ public class ExamProctorEvent {
     private UUID id;
     @Column(name = "attempt_id", nullable = false, updatable = false)
     private UUID attemptId;
-    @Enumerated(EnumType.STRING)
     @Column(name = "event_type", nullable = false, updatable = false)
-    private ProctorEventType eventType;
+    private String eventType;
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
     @Column(name = "received_at", nullable = false, updatable = false)
@@ -43,7 +39,7 @@ public class ExamProctorEvent {
     }
 
     public static ExamProctorEvent create(
-            UUID attemptId, ProctorEventType eventType, Instant occurredAt, JsonNode metadata) {
+            UUID attemptId, String eventType, Instant occurredAt, JsonNode metadata) {
         ExamProctorEvent event = new ExamProctorEvent();
         event.id = UUID.randomUUID();
         event.attemptId = attemptId;
@@ -60,7 +56,7 @@ public class ExamProctorEvent {
 
     public UUID getId() { return id; }
     public UUID getAttemptId() { return attemptId; }
-    public ProctorEventType getEventType() { return eventType; }
+    public String getEventType() { return eventType; }
     public Instant getOccurredAt() { return occurredAt; }
     public Instant getReceivedAt() { return receivedAt; }
     public Map<String, String> getMetadata() { return Map.copyOf(metadata); }

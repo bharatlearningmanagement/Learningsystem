@@ -1,6 +1,5 @@
 package com.lms.exam.service.proctoring.configuration;
 
-import com.lms.exam.service.proctoring.common.PreExamStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -34,7 +33,7 @@ public interface ExamEntryValidationService {
             UUID id,
             UUID examId,
             UUID candidateId,
-            PreExamStatus status,
+            String status,
             boolean webcamAvailable,
             boolean microphoneAvailable,
             boolean networkConnected,
@@ -57,7 +56,7 @@ public interface ExamEntryValidationService {
             List<String> failureReasons) {}
 
     record PreExamReadinessResult(
-            PreExamStatus status,
+            String status,
             boolean ready,
             boolean admitCardSatisfied,
             boolean roomInspectionSatisfied,

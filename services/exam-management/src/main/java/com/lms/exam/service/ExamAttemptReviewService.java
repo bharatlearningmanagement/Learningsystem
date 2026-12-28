@@ -3,7 +3,6 @@ package com.lms.exam.service;
 import com.lms.exam.bean.response.AdminAttemptResponse;
 import com.lms.exam.bean.response.AdminAttemptReviewResponse;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.AttemptStatus;
 import com.lms.exam.entity.ExamAttempt;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.repository.ExamAttemptRepository;
@@ -37,14 +36,14 @@ public class ExamAttemptReviewService {
 
     public Page<AdminAttemptResponse> list(UUID organisationId, UUID examId, Pageable pageable) {
         Examination exam = exam(organisationId, examId);
-        return attempts.findByExamIdAndStatus(examId, AttemptStatus.SUBMITTED, pageable)
+        return attempts.findByExamIdAndStatus(examId, "SUBMITTED", pageable)
                 .map(attempt -> summary(attempt, exam));
     }
 
     public AdminAttemptReviewResponse review(
             UUID organisationId, UUID examId, UUID attemptId, String accessToken) {
         Examination exam = exam(organisationId, examId);
-        ExamAttempt attempt = attempts.findByIdAndExamIdAndStatus(attemptId, examId, AttemptStatus.SUBMITTED)
+        ExamAttempt attempt = attempts.findByIdAndExamIdAndStatus(attemptId, examId, "SUBMITTED")
                 .orElseThrow(() -> ApiException.notFound("Submitted attempt"));
         var itemsBySection = items.findBySnapshotIdOrderBySectionIdAscQuestionSequenceAsc(attempt.getPaperSnapshotId())
                 .stream().collect(java.util.stream.Collectors.groupingBy(item -> item.getSectionId()));

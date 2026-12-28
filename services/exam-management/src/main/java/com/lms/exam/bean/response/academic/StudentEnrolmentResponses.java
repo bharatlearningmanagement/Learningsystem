@@ -1,7 +1,5 @@
 package com.lms.exam.bean.response.academic;
 
-import com.lms.exam.domain.academic.StudentEnrolmentStatus;
-
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -40,7 +38,7 @@ public final class StudentEnrolmentResponses {
             String currentPhaseName,
             LocalDate expectedCompletionDate,
             int backlogCount,
-            StudentEnrolmentStatus enrolmentStatus,
+            String enrolmentStatus,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -68,6 +66,6 @@ public final class StudentEnrolmentResponses {
             boolean eligible,
             String reason,
             String enrolmentCode,
-            StudentEnrolmentStatus enrolmentStatus,
+            String enrolmentStatus,
             int backlogCount) {}
 }

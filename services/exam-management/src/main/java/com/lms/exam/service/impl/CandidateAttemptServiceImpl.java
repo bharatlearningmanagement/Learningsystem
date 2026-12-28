@@ -3,13 +3,6 @@ package com.lms.exam.service.impl;
 import com.lms.exam.bean.response.CandidateAttemptResponse;
 import com.lms.exam.bean.response.ProctorEventResponse;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.AssignmentStatus;
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.ExamStatus;
-import com.lms.exam.domain.GradingStatus;
-import com.lms.exam.domain.ProctorEventType;
-import com.lms.exam.domain.ResultVisibility;
-import com.lms.exam.domain.ScheduleStatus;
 import com.lms.exam.entity.ExamAssignment;
 import com.lms.exam.entity.ExamAttempt;
 import com.lms.exam.entity.ExamPaperItem;
@@ -131,16 +124,16 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     @Override
     public CandidateAttemptResponse start(UUID candidateId, UUID examId, String accessToken) {
         ExamAssignment assignment = assignments.findLockedActiveAssignment(
-                        examId, candidateId, AssignmentStatus.ASSIGNED)
+                        examId, candidateId, "ASSIGNED")
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Assigned examination not found"));
         Examination exam = examinations.findLockedById(examId)
-                .filter(value -> value.getStatus() == ExamStatus.PUBLISHED)
+                .filter(value -> "PUBLISHED".equals(value.getStatus()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Assigned examination not found"));
         ExamSettings examSettings = getSettings(examId);
         int attemptLimit = Math.min(assignment.getMaxAttempts(), examSettings.getMaxAttempts());
 
         ExamAttempt activeAttempt = attempts.findFirstByAssignmentIdAndStatusOrderByAttemptNumberDesc(
-                assignment.getId(), AttemptStatus.IN_PROGRESS).orElse(null);
+                assignment.getId(), "IN_PROGRESS").orElse(null);
         Instant now = Instant.now();
         if (activeAttempt != null && !now.isBefore(activeAttempt.getDeadlineAt())) {
             finalizeExpiredAttempt(activeAttempt, examSettings);
@@ -150,8 +143,8 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
         if (activeAttempt != null) {
             ExamSchedule schedule = activeSchedule(examId);
             return switch (examSettings.getSessionRecoveryPolicy()) {
-                case RESUME -> response(activeAttempt, examSettings, exam);
-                case RESTART -> {
+                case "RESUME" -> response(activeAttempt, examSettings, exam);
+                case "RESTART" -> {
                     if (attempts.countByAssignmentId(assignment.getId()) >= attemptLimit) {
                         throw ApiException.conflict("The maximum number of examination attempts has been reached");
                     }
@@ -160,7 +153,8 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
                     attempts.flush();
                     yield createAttempt(assignment, exam, examSettings, schedule, now);
                 }
-                case DENY -> throw ApiException.conflict("An examination attempt is already in progress");
+                case "DENY" -> throw ApiException.conflict("An examination attempt is already in progress");
+                default -> throw ApiException.conflict("Invalid session recovery policy: " + examSettings.getSessionRecoveryPolicy());
             };
         }
         long previousAttempts = attempts.countByAssignmentId(assignment.getId());
@@ -168,7 +162,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
             ExamAttempt latest = attempts.findFirstByAssignmentIdOrderByAttemptNumberDesc(assignment.getId())
                     .orElseThrow(() -> ApiException.conflict(
                             "The maximum number of examination attempts has been reached"));
-            if (latest.getStatus() == AttemptStatus.SUBMITTED) {
+            if ("SUBMITTED".equals(latest.getStatus())) {
                 return response(latest, examSettings, exam);
             }
             throw ApiException.conflict("The maximum number of examination attempts has been reached");
@@ -211,7 +205,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     public CandidateAttemptResponse saveAnswer(
             UUID candidateId, UUID attemptId, UUID questionVersionId, String answer) {
         ExamAttempt attempt = findLockedAttempt(candidateId, attemptId);
-        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
+        if (!"IN_PROGRESS".equals(attempt.getStatus())) {
             throw ApiException.conflict("Answers can only be saved to an in-progress attempt");
         }
         if (!Instant.now().isBefore(attempt.getDeadlineAt())) {
@@ -289,7 +283,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     }
 
     private void ensureActive(ExamAttempt attempt) {
-        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS || !Instant.now().isBefore(attempt.getDeadlineAt())) {
+        if (!"IN_PROGRESS".equals(attempt.getStatus()) || !Instant.now().isBefore(attempt.getDeadlineAt())) {
             throw ApiException.conflict("The examination attempt is no longer active");
         }
     }
@@ -304,7 +298,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     public boolean finalizeExpired(UUID attemptId) {
         ExamAttempt attempt = attempts.findLockedById(attemptId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Examination attempt not found"));
-        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS
+        if (!"IN_PROGRESS".equals(attempt.getStatus())
                 || Instant.now().isBefore(attempt.getDeadlineAt())) {
             return false;
         }
@@ -316,8 +310,8 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     public boolean gradePending(UUID attemptId, String serviceToken) {
         ExamAttempt attempt = attempts.findLockedById(attemptId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Examination attempt not found"));
-        if (attempt.getStatus() != AttemptStatus.SUBMITTED
-                || attempt.getGradingStatus() != GradingStatus.PENDING) {
+        if (!"SUBMITTED".equals(attempt.getStatus())
+                || !"PENDING".equals(attempt.getGradingStatus())) {
             return false;
         }
         gradeAttempt(attempt, attempt.getCandidateId(), serviceToken);
@@ -326,7 +320,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
 
     private CandidateAttemptResponse submitAttempt(
             ExamAttempt attempt, UUID candidateId, String accessToken) {
-        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS) {
+        if (!"IN_PROGRESS".equals(attempt.getStatus())) {
             throw ApiException.conflict("Only an in-progress attempt can be submitted");
         }
         Instant submittedAt = Instant.now();
@@ -415,7 +409,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     public CandidateAttemptResponse get(UUID candidateId, UUID attemptId) {
         ExamAttempt attempt = attempts.findByIdAndCandidateId(attemptId, candidateId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Examination attempt not found"));
-        if (attempt.getStatus() == AttemptStatus.IN_PROGRESS
+        if ("IN_PROGRESS".equals(attempt.getStatus())
                 && !Instant.now().isBefore(attempt.getDeadlineAt())) {
             finalizeExpiredAttempt(attempt, getSettings(attempt.getExamId()));
         }
@@ -432,10 +426,10 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
 
     @Override
     public ProctorEventResponse recordProctorEvent(
-            UUID candidateId, UUID attemptId, ProctorEventType eventType, Instant occurredAt, JsonNode metadata) {
+            UUID candidateId, UUID attemptId, String eventType, Instant occurredAt, JsonNode metadata) {
         ExamAttempt attempt = findLockedAttempt(candidateId, attemptId);
         Instant now = Instant.now();
-        if (attempt.getStatus() != AttemptStatus.IN_PROGRESS
+        if (!"IN_PROGRESS".equals(attempt.getStatus())
                 || now.isAfter(attempt.getDeadlineAt())
                 || occurredAt.isBefore(attempt.getStartedAt().minusSeconds(60))
                 || occurredAt.isAfter(now.plusSeconds(120))) {
@@ -443,9 +437,10 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
         }
         ExamSettings examSettings = getSettings(attempt.getExamId());
         boolean enabled = switch (eventType) {
-            case TAB_CHANGED, FOCUS_LOST -> examSettings.isTabChangeMonitoring();
-            case WEBCAM_UNAVAILABLE -> examSettings.isWebcamRequired();
-            case SCREEN_SHARE_STOPPED -> examSettings.isScreenSharingRequired();
+            case "TAB_CHANGED", "FOCUS_LOST" -> examSettings.isTabChangeMonitoring();
+            case "WEBCAM_UNAVAILABLE" -> examSettings.isWebcamRequired();
+            case "SCREEN_SHARE_STOPPED" -> examSettings.isScreenSharingRequired();
+            default -> false;
         };
         if (!enabled) throw ApiException.conflict("This proctoring event is not enabled for the examination");
         validateMetadata(metadata);
@@ -470,7 +465,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
             ExamSchedule schedule, Instant now) {
         ExamPaperSnapshot snapshot = snapshots.findByIdAndExamIdAndStatus(
                         exam.getPublishedPaperSnapshotId(), exam.getId(),
-                        com.lms.exam.domain.PaperSnapshotStatus.PUBLISHED)
+                        "PUBLISHED")
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Published question paper not found"));
         BigDecimal maximumScore = paperItems.totalMarks(snapshot.getId());
         Instant deadline = now.plus(Duration.ofMinutes(exam.getDurationMinutes()));
@@ -510,7 +505,7 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     private ExamSchedule activeSchedule(UUID examId) {
         Instant now = Instant.now();
         return schedules.findByExamIdOrderByStartTimeAsc(examId).stream()
-                .filter(schedule -> schedule.getStatus() == ScheduleStatus.SCHEDULED
+                .filter(schedule -> "SCHEDULED".equals(schedule.getStatus())
                         && !now.isBefore(schedule.getStartTime()) && now.isBefore(schedule.getEndTime()))
                 .findFirst()
                 .orElseThrow(() -> ApiException.conflict("The examination is not currently scheduled"));
@@ -527,10 +522,10 @@ public class CandidateAttemptServiceImpl implements CandidateAttemptService {
     }
 
     private CandidateAttemptResponse response(ExamAttempt attempt, ExamSettings examSettings, Examination exam) {
-        boolean visible = attempt.getGradingStatus() == GradingStatus.COMPLETE
-                && (examSettings.getResultVisibility() == ResultVisibility.AFTER_SUBMISSION
-                    || examSettings.getResultVisibility() == ResultVisibility.AFTER_PUBLICATION
-                        && exam.getResultsPublishedAt() != null);
+        boolean visible = "COMPLETE".equals(attempt.getGradingStatus())
+                && ("AFTER_SUBMISSION".equals(examSettings.getResultVisibility())
+                    || ("AFTER_PUBLICATION".equals(examSettings.getResultVisibility())
+                        && exam.getResultsPublishedAt() != null));
         return new CandidateAttemptResponse(
                 attempt.getId(), attempt.getExamId(), exam.getName(), attempt.getAttemptNumber(), attempt.getStatus(),
                 attempt.getGradingStatus(), attempt.getAnswers(), attempt.getCurrentQuestionVersionId(),

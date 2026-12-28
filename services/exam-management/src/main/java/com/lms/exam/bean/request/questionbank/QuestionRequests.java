@@ -1,6 +1,5 @@
 package com.lms.exam.bean.request.questionbank;
 
-import com.lms.exam.domain.QuestionDifficulty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,7 +12,7 @@ public final class QuestionRequests {
 
     public record OptionRequest(@NotBlank @Size(max = 4000) String text, boolean correct) {}
     public record QuestionRequest(UUID subjectId, @Size(max = 150) String subjectName,
-            @NotNull QuestionDifficulty difficulty,
+            @NotNull String difficulty,
             @NotBlank String questionType, @NotBlank @Size(max = 20000) String text,
             @NotNull @Size(min = 2, max = 20) List<@NotNull @Valid OptionRequest> options) {}
 }

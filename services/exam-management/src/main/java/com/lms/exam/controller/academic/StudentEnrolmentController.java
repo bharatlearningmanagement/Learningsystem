@@ -8,7 +8,6 @@ import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.UpdateBacklog
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.EligibilityResponse;
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.ProgressionEntryResponse;
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.StudentEnrolmentResponse;
-import com.lms.exam.domain.academic.StudentEnrolmentStatus;
 import com.lms.exam.service.academic.StudentEnrolmentService;
 import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
 import com.lms.exam.tenantmanagement.context.TenantContextHolder;
@@ -58,7 +57,7 @@ public class StudentEnrolmentController {
             @RequestParam(required = false) UUID universityId,
             @RequestParam(required = false) UUID programmeOfferingId,
             @RequestParam(required = false) UUID semesterId,
-            @RequestParam(required = false) StudentEnrolmentStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {

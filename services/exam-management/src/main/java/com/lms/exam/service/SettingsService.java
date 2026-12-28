@@ -1,10 +1,6 @@
 package com.lms.exam.service;
 
 import com.lms.exam.entity.ExamSettings;
-import com.lms.exam.domain.LateEntryPolicy;
-import com.lms.exam.domain.ResultVisibility;
-import com.lms.exam.domain.SessionRecoveryPolicy;
-
 import java.util.UUID;
 
 public interface SettingsService {
@@ -27,9 +23,9 @@ public interface SettingsService {
             boolean webcamRequired,
             boolean screenSharingRequired,
             boolean tabChangeMonitoring,
-            ResultVisibility resultVisibility,
-            LateEntryPolicy lateEntryPolicy,
+            String resultVisibility,
+            String lateEntryPolicy,
             int lateEntryGraceMinutes,
-            SessionRecoveryPolicy sessionRecoveryPolicy) {
+            String sessionRecoveryPolicy) {
     }
 }

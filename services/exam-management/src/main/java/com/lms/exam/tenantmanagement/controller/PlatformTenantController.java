@@ -2,7 +2,6 @@ package com.lms.exam.tenantmanagement.controller;
 
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.application.ActorContext;
-import com.lms.exam.tenantmanagement.domain.TenantStatus;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.AssignSubscriptionRequest;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.PlatformOverviewResponse;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.RegisterTenantRequest;
@@ -59,7 +58,7 @@ public class PlatformTenantController {
     @GetMapping("/tenants")
     @Operation(summary = "List all registered university tenants")
     public List<TenantSummaryResponse> listTenants(
-            @RequestParam(required = false) TenantStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q) {
         return tenantService.listTenants(status, q);
     }

@@ -1,5 +1,7 @@
 package com.lms.exam.service.academic;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.CreateEnrolmentRequest;
 import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.EnrolmentStatusRequest;
@@ -8,7 +10,6 @@ import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.UpdateBacklog
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.EligibilityResponse;
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.ProgressionEntryResponse;
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.StudentEnrolmentResponse;
-import com.lms.exam.domain.academic.StudentEnrolmentStatus;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -174,7 +175,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
     @Override
     @Transactional(readOnly = true)
     public Page<StudentEnrolmentResponse> list(UUID orgId, UUID universityId, UUID programmeOfferingId,
-                                                 UUID semesterId, StudentEnrolmentStatus status,
+                                                 UUID semesterId, String status,
                                                  int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE se.organisation_id = ?");
@@ -182,7 +183,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
         if (universityId != null) { where.append(" AND se.university_id = ?"); params.add(universityId); }
         if (programmeOfferingId != null) { where.append(" AND se.programme_offering_id = ?"); params.add(programmeOfferingId); }
         if (semesterId != null) { where.append(" AND se.current_semester_id = ?"); params.add(semesterId); }
-        if (status != null) { where.append(" AND se.enrolment_status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND se.enrolment_status = ?"); params.add(status); }
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM student_enrolments se" + where,
                 Long.class, params.toArray());
         params.add(size); params.add(offset);
@@ -195,7 +196,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
     @Override
     public StudentEnrolmentResponse promote(UUID orgId, UUID id, UUID actorId, PromoteRequest req) {
         StudentEnrolmentResponse current = lock(orgId, id, req.version());
-        if (current.enrolmentStatus() != StudentEnrolmentStatus.ACTIVE) {
+        if (!"ACTIVE".equals(current.enrolmentStatus())) {
             throw ApiException.conflict("Only active enrolments can be promoted");
         }
         var targetSem = jdbc.query("""
@@ -251,19 +252,20 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
     @Override
     public StudentEnrolmentResponse changeStatus(UUID orgId, UUID id, UUID actorId, EnrolmentStatusRequest req) {
         StudentEnrolmentResponse current = lock(orgId, id, req.version());
-        if (current.enrolmentStatus() == req.status()) return current;
+        if (current.enrolmentStatus().equals(req.status())) return current;
         String action = switch (req.status()) {
-            case COMPLETED -> "COMPLETED";
-            case SUSPENDED -> "SUSPENDED";
-            case WITHDRAWN -> "WITHDRAWN";
-            case ACTIVE -> "REINSTATED";
-            case ON_HOLD -> "SUSPENDED";
+            case "COMPLETED" -> "COMPLETED";
+            case "SUSPENDED" -> "SUSPENDED";
+            case "WITHDRAWN" -> "WITHDRAWN";
+            case "ACTIVE" -> "REINSTATED";
+            case "ON_HOLD" -> "SUSPENDED";
+            default -> throw ApiException.badRequest("Invalid student enrolment status: " + req.status());
         };
         try {
             jdbc.update("""
                     UPDATE student_enrolments SET enrolment_status = ?, updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, req.status().name(), actorId, orgId, id);
+                    """, req.status(), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("Student already has another active enrolment for this programme offering");
         }
@@ -314,7 +316,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
                     "Student is not enrolled in this programme structure", null, null, 0);
         }
         StudentEnrolmentResponse enr = rows.getFirst();
-        if (enr.enrolmentStatus() != StudentEnrolmentStatus.ACTIVE) {
+        if (!"ACTIVE".equals(enr.enrolmentStatus())) {
             return new EligibilityResponse(studentId, programmeStructureId, semesterId, false,
                     "Enrolment status is " + enr.enrolmentStatus(), enr.enrolmentCode(),
                     enr.enrolmentStatus(), enr.backlogCount());
@@ -395,7 +397,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
                 rs.getString("current_phase_name"),
                 toLocalDate(rs, "expected_completion_date"),
                 rs.getInt("backlog_count"),
-                StudentEnrolmentStatus.valueOf(rs.getString("enrolment_status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.STUDENT_ENROLMENT_STATUS, rs.getString("enrolment_status")),
                 toInstant(rs, "created_at"),
                 toInstant(rs, "updated_at"),
                 rs.getLong("version"));

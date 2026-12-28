@@ -1,5 +1,7 @@
 package com.lms.exam.service.academic;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,8 +14,6 @@ import com.lms.exam.bean.response.academic.UniversityResponses.ActiveBrandingRes
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityAuditResponse;
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityBrandingResponse;
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityResponse;
-import com.lms.exam.domain.academic.UniversityStatus;
-import com.lms.exam.domain.academic.UniversityType;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -86,7 +86,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                     """,
                     id, organisationId, tenantKey, code, name,
                     trimOrNull(request.shortName()), trimOrNull(request.legalName()),
-                    request.universityType().name(), request.establishedYear(),
+                    request.universityType(), request.establishedYear(),
                     trimOrNull(request.accreditationBody()), trimOrNull(request.accreditationGrade()),
                     trimOrNull(request.registrationNumber()), websiteUrl,
                     trimOrNull(request.email()), trimOrNull(request.phone()),
@@ -132,7 +132,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                     WHERE id = ? AND organisation_id = ?
                     """,
                     code, name, trimOrNull(request.shortName()), trimOrNull(request.legalName()),
-                    request.universityType().name(), request.establishedYear(),
+                    request.universityType(), request.establishedYear(),
                     trimOrNull(request.accreditationBody()), trimOrNull(request.accreditationGrade()),
                     trimOrNull(request.registrationNumber()), websiteUrl,
                     trimOrNull(request.email()), trimOrNull(request.phone()),
@@ -162,7 +162,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<UniversityResponse> list(UUID organisationId, UniversityStatus status, String query,
+    public Page<UniversityResponse> list(UUID organisationId, String status, String query,
                                          int page, int size) {
         long offset = validatePagination(page, size);
         StringBuilder where = new StringBuilder(" WHERE organisation_id = ?");
@@ -170,7 +170,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
         params.add(organisationId);
         if (status != null) {
             where.append(" AND status = ?");
-            params.add(status.name());
+            params.add(status);
         }
         String trimmedQuery = trimOrNull(query);
         if (trimmedQuery != null) {
@@ -196,7 +196,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
     public UniversityResponse setDefault(UUID organisationId, UUID universityId, UUID actorId,
                                          UUID correlationId, long version) {
         UniversityResponse current = lockUniversity(organisationId, universityId, version);
-        if (current.status() != UniversityStatus.ACTIVE) {
+        if (!"ACTIVE".equals(current.status())) {
             throw ApiException.conflict("Only an active university can be set as default");
         }
         if (current.isDefault()) {
@@ -218,21 +218,21 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
 
     @Override
     public UniversityResponse changeStatus(UUID organisationId, UUID universityId, UUID actorId,
-                                           UUID correlationId, long version, UniversityStatus status) {
+                                           UUID correlationId, long version, String status) {
         UniversityResponse current = lockUniversity(organisationId, universityId, version);
         if (current.status() == status) {
             return current;
         }
-        if (status == UniversityStatus.INACTIVE && current.isDefault()) {
+        if ("INACTIVE".equals(status) && current.isDefault()) {
             throw ApiException.conflict(
                     "Cannot deactivate the default university. Set another active university as default first.");
         }
         jdbc.update("""
                 UPDATE universities SET status = ?, updated_by = ?, version = version + 1
                 WHERE organisation_id = ? AND id = ?
-                """, status.name(), actorId, organisationId, universityId);
+                """, status, actorId, organisationId, universityId);
         UniversityResponse updated = get(organisationId, universityId);
-        String action = status == UniversityStatus.ACTIVE ? "ACTIVATED" : "DEACTIVATED";
+        String action = "ACTIVE".equals(status) ? "ACTIVATED" : "DEACTIVATED";
         writeAudit(organisationId, universityId, actorId, action,
                 universityAuditNode(current), universityAuditNode(updated), correlationId);
         return updated;
@@ -376,10 +376,10 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
         ObjectNode node = objectMapper.createObjectNode();
         node.put("code", u.code());
         node.put("name", u.name());
-        node.put("universityType", u.universityType().name());
+        node.put("universityType", u.universityType());
         node.put("timezone", u.timezone());
         node.put("isDefault", u.isDefault());
-        node.put("status", u.status().name());
+        node.put("status", u.status());
         if (u.shortName() != null) node.put("shortName", u.shortName());
         if (u.legalName() != null) node.put("legalName", u.legalName());
         if (u.establishedYear() != null) node.put("establishedYear", u.establishedYear());
@@ -423,7 +423,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                 rs.getString("name"),
                 rs.getString("short_name"),
                 rs.getString("legal_name"),
-                UniversityType.valueOf(rs.getString("university_type")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.UNIVERSITY_TYPE, rs.getString("university_type")),
                 establishedYear,
                 rs.getString("accreditation_body"),
                 rs.getString("accreditation_grade"),
@@ -439,7 +439,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                 rs.getString("country"),
                 rs.getString("timezone"),
                 rs.getBoolean("is_default"),
-                UniversityStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.UNIVERSITY_STATUS, rs.getString("status")),
                 rs.getObject("created_by", UUID.class),
                 rs.getObject("updated_by", UUID.class),
                 toInstant(rs, "created_at"),

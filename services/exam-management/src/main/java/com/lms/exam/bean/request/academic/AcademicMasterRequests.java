@@ -1,7 +1,5 @@
 package com.lms.exam.bean.request.academic;
 
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.DegreeLevel;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,7 +11,7 @@ import java.util.UUID;
 public final class AcademicMasterRequests {
     private AcademicMasterRequests() {}
 
-    public record StatusRequest(@NotNull @Min(0) Long version, @NotNull AcademicStatus status) {}
+    public record StatusRequest(@NotNull @Min(0) Long version, @NotNull String status) {}
 
     public record CreateDepartmentRequest(
             @NotNull UUID universityId,
@@ -45,14 +43,14 @@ public final class AcademicMasterRequests {
     public record CreateDegreeRequest(
             @NotBlank @Size(max = 50) String code,
             @NotBlank @Size(max = 200) String name,
-            @NotNull DegreeLevel degreeLevel,
+            @NotNull String degreeLevel,
             @Size(max = 2000) String description) {}
 
     public record UpdateDegreeRequest(
             @NotNull @Min(0) Long version,
             @NotBlank @Size(max = 50) String code,
             @NotBlank @Size(max = 200) String name,
-            @NotNull DegreeLevel degreeLevel,
+            @NotNull String degreeLevel,
             @Size(max = 2000) String description) {}
 
     public record CreateProgrammeRequest(

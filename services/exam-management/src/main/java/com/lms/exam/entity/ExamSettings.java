@@ -1,12 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.LateEntryPolicy;
-import com.lms.exam.domain.ResultVisibility;
-import com.lms.exam.domain.SessionRecoveryPolicy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -42,17 +37,14 @@ public class ExamSettings {
     private boolean screenSharingRequired;
     @Column(name = "tab_change_monitoring", nullable = false)
     private boolean tabChangeMonitoring;
-    @Enumerated(EnumType.STRING)
     @Column(name = "result_visibility", nullable = false)
-    private ResultVisibility resultVisibility = ResultVisibility.AFTER_PUBLICATION;
-    @Enumerated(EnumType.STRING)
+    private String resultVisibility = "AFTER_PUBLICATION";
     @Column(name = "late_entry_policy", nullable = false)
-    private LateEntryPolicy lateEntryPolicy = LateEntryPolicy.DENY;
+    private String lateEntryPolicy = "DENY";
     @Column(name = "late_entry_grace_minutes", nullable = false)
     private int lateEntryGraceMinutes;
-    @Enumerated(EnumType.STRING)
     @Column(name = "session_recovery_policy", nullable = false)
-    private SessionRecoveryPolicy sessionRecoveryPolicy = SessionRecoveryPolicy.RESUME;
+    private String sessionRecoveryPolicy = "RESUME";
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -72,9 +64,9 @@ public class ExamSettings {
             boolean shuffleQuestions, boolean shuffleOptions, boolean negativeMarking,
             boolean allowBackNavigation, boolean allowMarkForReview, boolean autoSubmit,
             int maxAttempts, boolean webcamRequired, boolean screenSharingRequired,
-            boolean tabChangeMonitoring, ResultVisibility resultVisibility,
-            LateEntryPolicy lateEntryPolicy, int lateEntryGraceMinutes,
-            SessionRecoveryPolicy sessionRecoveryPolicy) {
+            boolean tabChangeMonitoring, String resultVisibility,
+            String lateEntryPolicy, int lateEntryGraceMinutes,
+            String sessionRecoveryPolicy) {
         this.shuffleQuestions = shuffleQuestions;
         this.shuffleOptions = shuffleOptions;
         this.negativeMarking = negativeMarking;
@@ -113,8 +105,8 @@ public class ExamSettings {
     public boolean isWebcamRequired() { return webcamRequired; }
     public boolean isScreenSharingRequired() { return screenSharingRequired; }
     public boolean isTabChangeMonitoring() { return tabChangeMonitoring; }
-    public ResultVisibility getResultVisibility() { return resultVisibility; }
-    public LateEntryPolicy getLateEntryPolicy() { return lateEntryPolicy; }
+    public String getResultVisibility() { return resultVisibility; }
+    public String getLateEntryPolicy() { return lateEntryPolicy; }
     public int getLateEntryGraceMinutes() { return lateEntryGraceMinutes; }
-    public SessionRecoveryPolicy getSessionRecoveryPolicy() { return sessionRecoveryPolicy; }
+    public String getSessionRecoveryPolicy() { return sessionRecoveryPolicy; }
 }

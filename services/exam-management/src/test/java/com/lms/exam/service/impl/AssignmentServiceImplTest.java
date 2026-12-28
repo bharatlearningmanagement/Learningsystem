@@ -1,7 +1,5 @@
 package com.lms.exam.service.impl;
 
-import com.lms.exam.domain.AssignmentStatus;
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.ExamAssignment;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.repository.ExamAssignmentHistoryRepository;
@@ -73,7 +71,7 @@ class AssignmentServiceImplTest {
     @BeforeEach
     void setUp() {
         Examination exam = mock(Examination.class);
-        when(exam.getStatus()).thenReturn(ExamStatus.APPROVED);
+        when(exam.getStatus()).thenReturn("APPROVED");
         when(exam.getCreatedBy()).thenReturn(actorId);
         when(examinations.findByIdAndOrganisationId(examId, organisationId))
                 .thenReturn(Optional.of(exam));
@@ -92,9 +90,9 @@ class AssignmentServiceImplTest {
         when(candidateVerifier.isEligible(alreadyAssignedId, "token")).thenReturn(true);
         when(candidateVerifier.isEligible(ineligibleId, "token")).thenReturn(false);
         when(assignments.existsByExamIdAndCandidateIdAndStatus(
-                eq(examId), any(UUID.class), eq(AssignmentStatus.ASSIGNED))).thenReturn(false);
+                eq(examId), any(UUID.class), eq("ASSIGNED"))).thenReturn(false);
         when(assignments.existsByExamIdAndCandidateIdAndStatus(
-                examId, alreadyAssignedId, AssignmentStatus.ASSIGNED)).thenReturn(true);
+                examId, alreadyAssignedId, "ASSIGNED")).thenReturn(true);
         when(assignments.saveAll(org.mockito.ArgumentMatchers.<Iterable<com.lms.exam.entity.ExamAssignment>>any()))
                 .thenAnswer(invocation -> {
                     Iterable<com.lms.exam.entity.ExamAssignment> input = invocation.getArgument(0);
@@ -139,7 +137,7 @@ class AssignmentServiceImplTest {
         UUID candidateId = UUID.randomUUID();
         when(candidateGroupMemberProvider.members(groupId, "token")).thenReturn(List.of(candidateId));
         when(assignments.existsByExamIdAndCandidateIdAndStatus(
-                examId, candidateId, AssignmentStatus.ASSIGNED)).thenReturn(false);
+                examId, candidateId, "ASSIGNED")).thenReturn(false);
         when(assignments.saveAll(org.mockito.ArgumentMatchers.<Iterable<com.lms.exam.entity.ExamAssignment>>any()))
                 .thenAnswer(invocation -> {
                     List<com.lms.exam.entity.ExamAssignment> saved = new ArrayList<>();
@@ -180,7 +178,7 @@ class AssignmentServiceImplTest {
         ExamAssignment cancelled = service.cancel(organisationId, examId, assignmentId, actorId,
                 false, correlationId, "Candidate request");
 
-        assertThat(cancelled.getStatus()).isEqualTo(AssignmentStatus.CANCELLED);
+        assertThat(cancelled.getStatus()).isEqualTo("CANCELLED");
         verify(history).save(any());
         verify(auditLogs).save(any());
         assertThatThrownBy(() -> service.cancel(organisationId, examId, assignmentId, actorId,

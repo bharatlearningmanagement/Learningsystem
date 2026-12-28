@@ -1,6 +1,5 @@
 package com.lms.exam.bean.request.academic;
 
-import com.lms.exam.domain.academic.StudentEnrolmentStatus;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -35,6 +34,6 @@ public final class StudentEnrolmentRequests {
 
     public record EnrolmentStatusRequest(
             @NotNull @Min(0) Long version,
-            @NotNull StudentEnrolmentStatus status,
+            @NotNull String status,
             @Size(max = 1000) String remarks) {}
 }

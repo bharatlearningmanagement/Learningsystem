@@ -1,8 +1,9 @@
 package com.lms.exam.tenantmanagement.service;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.tenantmanagement.context.TenantContext;
-import com.lms.exam.tenantmanagement.domain.RoleScopeLevel;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.AssignRoleRequest;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.CreateCustomRoleRequest;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.PermissionResponse;
@@ -42,7 +43,7 @@ public class TenantRbacService {
                 rs.getString("code"),
                 rs.getString("name"),
                 rs.getString("category"),
-                RoleScopeLevel.valueOf(rs.getString("scope_level")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ROLE_SCOPE_LEVEL, rs.getString("scope_level")),
                 rs.getString("description"),
                 rs.getBoolean("is_sensitive")
         ));
@@ -66,8 +67,8 @@ public class TenantRbacService {
         boolean isPlatform = actor.platformAdmin();
 
         // Privilege escalation guard: non-platform admins cannot create platform/multi-university roles
-        if (!isPlatform && (request.scopeLevel() == RoleScopeLevel.PLATFORM
-                || request.scopeLevel() == RoleScopeLevel.MULTI_UNIVERSITY)) {
+        if (!isPlatform && ("PLATFORM".equals(request.scopeLevel())
+                || "MULTI_UNIVERSITY".equals(request.scopeLevel()))) {
             throw ApiException.forbidden("University administrators cannot create PLATFORM or MULTI_UNIVERSITY roles");
         }
 
@@ -88,9 +89,9 @@ public class TenantRbacService {
         }
         for (Map<String, Object> perm : perms) {
             String permCode = (String) perm.get("code");
-            RoleScopeLevel permScope = RoleScopeLevel.valueOf((String) perm.get("scope_level"));
+            String permScope = DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ROLE_SCOPE_LEVEL, (String) perm.get("scope_level"));
             if (!isPlatform) {
-                if (permScope == RoleScopeLevel.PLATFORM) {
+                if ("PLATFORM".equals(permScope)) {
                     throw ApiException.forbidden("Cannot grant platform permission: " + permCode);
                 }
                 if (!actor.hasPermission(permCode)) {
@@ -107,7 +108,7 @@ public class TenantRbacService {
                         id, code, name, description, scope_level, university_id, is_system_role, status, created_by
                     ) VALUES (?, ?, ?, ?, ?, ?, FALSE, 'ACTIVE', ?)
                     """, roleId, code, request.name().trim(), request.description(),
-                    request.scopeLevel().name(), targetUniversityId, actor.userId());
+                    request.scopeLevel(), targetUniversityId, actor.userId());
         } catch (DuplicateKeyException exception) {
             throw ApiException.conflict("A role with this code already exists in this scope");
         }
@@ -125,7 +126,7 @@ public class TenantRbacService {
                     INSERT INTO user_university_role_history (
                         user_id, university_id, role_id, action, scope_type, actor_id, notes
                     ) VALUES (?, ?, ?, 'ROLE_CREATED', ?, ?, ?)
-                    """, actor.userId(), targetUniversityId, roleId, request.scopeLevel().name(),
+                    """, actor.userId(), targetUniversityId, roleId, request.scopeLevel(),
                     actor.userId(), "Created custom role " + code);
         }
 
@@ -153,7 +154,7 @@ public class TenantRbacService {
             if (!universityId.equals(actor.universityId())) {
                 throw ApiException.forbidden("Cross-tenant role assignment is denied");
             }
-            if (role.scopeLevel() == RoleScopeLevel.PLATFORM || role.scopeLevel() == RoleScopeLevel.MULTI_UNIVERSITY) {
+            if ("PLATFORM".equals(role.scopeLevel()) || "MULTI_UNIVERSITY".equals(role.scopeLevel())) {
                 throw ApiException.forbidden("Only platform admins may assign PLATFORM or MULTI_UNIVERSITY roles");
             }
             if (role.universityId() != null && !role.universityId().equals(universityId)) {
@@ -161,7 +162,7 @@ public class TenantRbacService {
             }
         }
 
-        RoleScopeLevel scopeType = request.scopeType() == null ? role.scopeLevel() : request.scopeType();
+        String scopeType = request.scopeType() == null ? role.scopeLevel() : request.scopeType();
         try {
             jdbc.update("""
                     INSERT INTO user_university_role_assignments (
@@ -169,7 +170,7 @@ public class TenantRbacService {
                         role_id, scope_type, scope_ref_id, status, assigned_by
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
                     """, request.assignmentId(), userId, universityId, orgId,
-                    request.roleId(), scopeType.name(), request.scopeRefId(), actor.userId());
+                    request.roleId(), scopeType, request.scopeRefId(), actor.userId());
         } catch (DuplicateKeyException exception) {
             throw ApiException.conflict("This role is already actively assigned in the same scope");
         }
@@ -178,7 +179,7 @@ public class TenantRbacService {
                 INSERT INTO user_university_role_history (
                     user_id, university_id, role_id, action, scope_type, scope_ref_id, actor_id
                 ) VALUES (?, ?, ?, 'ROLE_ASSIGNED', ?, ?, ?)
-                """, userId, universityId, request.roleId(), scopeType.name(), request.scopeRefId(), actor.userId());
+                """, userId, universityId, request.roleId(), scopeType, request.scopeRefId(), actor.userId());
     }
 
     public void revokeRoleAssignment(TenantContext actor, UUID assignmentRoleId) {
@@ -194,13 +195,13 @@ public class TenantRbacService {
         }
         Map<String, Object> row = rows.getFirst();
         UUID universityId = (UUID) row.get("university_id");
-        RoleScopeLevel roleScope = RoleScopeLevel.valueOf((String) row.get("scope_level"));
+        String roleScope = DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ROLE_SCOPE_LEVEL, (String) row.get("scope_level"));
 
         if (!actor.platformAdmin()) {
             if (!universityId.equals(actor.universityId())) {
                 throw ApiException.forbidden("Cross-tenant role revocation is denied");
             }
-            if (roleScope == RoleScopeLevel.PLATFORM || roleScope == RoleScopeLevel.MULTI_UNIVERSITY) {
+            if ("PLATFORM".equals(roleScope) || "MULTI_UNIVERSITY".equals(roleScope)) {
                 throw ApiException.forbidden("Only platform admins may revoke PLATFORM or MULTI_UNIVERSITY roles");
             }
         }
@@ -245,7 +246,7 @@ public class TenantRbacService {
                 rs.getString("code"),
                 rs.getString("name"),
                 rs.getString("description"),
-                RoleScopeLevel.valueOf(rs.getString("scope_level")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ROLE_SCOPE_LEVEL, rs.getString("scope_level")),
                 rs.getObject("university_id", UUID.class),
                 rs.getBoolean("is_system_role"),
                 rs.getString("status"),

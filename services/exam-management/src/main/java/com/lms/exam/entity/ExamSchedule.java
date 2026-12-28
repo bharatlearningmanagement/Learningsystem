@@ -1,10 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.ScheduleStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -28,9 +25,8 @@ public class ExamSchedule {
     private String timeZone;
     @Column(name = "late_entry_allowed", nullable = false)
     private boolean lateEntryAllowed;
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private ScheduleStatus status = ScheduleStatus.SCHEDULED;
+    private String status = "SCHEDULED";
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -55,7 +51,7 @@ public class ExamSchedule {
         this.lateEntryAllowed = lateEntryAllowed;
     }
 
-    public void cancel() { this.status = ScheduleStatus.CANCELLED; }
+    public void cancel() { this.status = "CANCELLED"; }
 
     @PrePersist
     void onCreate() {
@@ -73,5 +69,5 @@ public class ExamSchedule {
     public Instant getEndTime() { return endTime; }
     public String getTimeZone() { return timeZone; }
     public boolean isLateEntryAllowed() { return lateEntryAllowed; }
-    public ScheduleStatus getStatus() { return status; }
+    public String getStatus() { return status; }
 }

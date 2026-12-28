@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lms.exam.bean.request.SectionRuleRequest;
 import com.lms.exam.bean.response.SectionRuleResponse;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.ExamStatus;
-import com.lms.exam.domain.SectionSelectionMode;
 import com.lms.exam.entity.ExamAuditLog;
 import com.lms.exam.entity.ExamSection;
 import com.lms.exam.entity.ExamSectionRule;
@@ -60,7 +58,7 @@ public class SectionRuleServiceImpl implements SectionRuleService {
         return rules.findBySectionId(sectionId)
                 .map(this::response)
                 .orElseGet(() -> new SectionRuleResponse(
-                        null, sectionId, SectionSelectionMode.MANUAL, 0, Map.of(), null));
+                        null, sectionId, "MANUAL", 0, Map.of(), null));
     }
 
     @Override
@@ -68,7 +66,7 @@ public class SectionRuleServiceImpl implements SectionRuleService {
             UUID organisationId, UUID examId, UUID sectionId, UUID actorId,
             boolean administrator, SectionRuleRequest request) {
         Examination exam = findExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(exam.getStatus())) {
             throw ApiException.conflict("Section rules cannot be changed after examination approval");
         }
         findSection(organisationId, examId, sectionId, actorId, administrator);
@@ -99,7 +97,7 @@ public class SectionRuleServiceImpl implements SectionRuleService {
         if (!ALLOWED_FILTERS.containsAll(request.filterCriteria().keySet())) {
             throw ApiException.badRequest("filterCriteria supports only difficulty, categoryId and questionType");
         }
-        if (request.selectionMode() == SectionSelectionMode.MANUAL) {
+        if ("MANUAL".equals(request.selectionMode())) {
             if (request.targetQuestionCount() != 0 || !request.filterCriteria().isEmpty()) {
                 throw ApiException.badRequest("Manual selection rules must have zero target questions and no filters");
             }
@@ -142,7 +140,7 @@ public class SectionRuleServiceImpl implements SectionRuleService {
 
     private ObjectNode toJson(ExamSectionRule rule) {
         ObjectNode values = objectMapper.createObjectNode()
-                .put("selectionMode", rule.getSelectionMode().name())
+                .put("selectionMode", rule.getSelectionMode())
                 .put("targetQuestionCount", rule.getTargetQuestionCount());
         values.set("filterCriteria", objectMapper.valueToTree(rule.getFilterCriteria()));
         return values;

@@ -7,7 +7,6 @@ import com.lms.exam.bean.response.academic.UniversityResponses.ActiveBrandingRes
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityAuditResponse;
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityBrandingResponse;
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityResponse;
-import com.lms.exam.domain.academic.UniversityStatus;
 import org.springframework.data.domain.Page;
 
 import java.util.Optional;
@@ -21,12 +20,12 @@ public interface UniversityMasterService {
 
     UniversityResponse get(UUID organisationId, UUID universityId);
 
-    Page<UniversityResponse> list(UUID organisationId, UniversityStatus status, String query, int page, int size);
+    Page<UniversityResponse> list(UUID organisationId, String status, String query, int page, int size);
 
     UniversityResponse setDefault(UUID organisationId, UUID universityId, UUID actorId, UUID correlationId, long version);
 
     UniversityResponse changeStatus(UUID organisationId, UUID universityId, UUID actorId, UUID correlationId,
-                                    long version, UniversityStatus status);
+                                    long version, String status);
 
     UniversityBrandingResponse getBranding(UUID organisationId, UUID universityId);
 

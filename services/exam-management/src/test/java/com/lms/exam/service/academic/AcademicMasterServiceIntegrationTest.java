@@ -9,9 +9,6 @@ import com.lms.exam.bean.request.academic.AcademicMasterRequests.CreateProgramme
 import com.lms.exam.bean.request.academic.AcademicMasterRequests.CreateProgrammeTypeRequest;
 import com.lms.exam.bean.request.academic.AcademicMasterRequests.CreateSpecialisationRequest;
 import com.lms.exam.bean.request.academic.UniversityRequests.CreateUniversityRequest;
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.DegreeLevel;
-import com.lms.exam.domain.academic.UniversityType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,10 +70,10 @@ class AcademicMasterServiceIntegrationTest {
         UUID corr = UUID.randomUUID();
 
         var uniA = tx.execute(s -> universityService.create(orgId, actor, corr, new CreateUniversityRequest(
-                "UNI-A", "Alpha University", "AU", null, UniversityType.PUBLIC, 1980,
+                "UNI-A", "Alpha University", "AU", null, "PUBLIC", 1980,
                 null, null, null, null, null, null, null, null, null, null, null, null, "Asia/Kolkata", true)));
         var uniB = tx.execute(s -> universityService.create(orgId, actor, corr, new CreateUniversityRequest(
-                "UNI-B", "Beta University", "BU", null, UniversityType.PRIVATE, 2005,
+                "UNI-B", "Beta University", "BU", null, "PRIVATE", 2005,
                 null, null, null, null, null, null, null, null, null, null, null, null, "UTC", false)));
 
         var deptSci = tx.execute(s -> academicService.createDepartment(orgId, actor, corr,
@@ -90,9 +87,9 @@ class AcademicMasterServiceIntegrationTest {
                 new CreateProgrammeTypeRequest("INTEGRATED", "Integrated Dual Degree", null, true)));
 
         var bsc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("BSC", "Bachelor of Science", DegreeLevel.UNDERGRADUATE, null)));
+                new CreateDegreeRequest("BSC", "Bachelor of Science", "UNDERGRADUATE", null)));
         var bscMsc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("BSC-MSC", "Integrated B.Sc. + M.Sc.", DegreeLevel.INTEGRATED, null)));
+                new CreateDegreeRequest("BSC-MSC", "Integrated B.Sc. + M.Sc.", "INTEGRATED", null)));
 
         var progBsc = tx.execute(s -> academicService.createProgramme(orgId, actor, corr,
                 new CreateProgrammeRequest(bsc.id(), regType.id(), "BSC-GEN", "B.Sc.", null)));
@@ -135,7 +132,7 @@ class AcademicMasterServiceIntegrationTest {
 
         // Dynamic cascade filter works
         var filtered = academicService.listOfferings(orgId, uniA.id(), deptSci.id(), bscMsc.id(), null, math.id(),
-                AcademicStatus.ACTIVE, 0, 20);
+                "ACTIVE", 0, 20);
         assertThat(filtered.getTotalElements()).isEqualTo(1);
         assertThat(filtered.getContent().getFirst().id()).isEqualTo(offering2.id());
 

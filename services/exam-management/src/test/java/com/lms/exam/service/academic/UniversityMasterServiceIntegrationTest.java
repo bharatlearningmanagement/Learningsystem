@@ -5,8 +5,6 @@ import com.lms.exam.application.ApiException;
 import com.lms.exam.bean.request.academic.UniversityRequests.CreateUniversityRequest;
 import com.lms.exam.bean.request.academic.UniversityRequests.UpdateBrandingRequest;
 import com.lms.exam.bean.request.academic.UniversityRequests.UpdateUniversityRequest;
-import com.lms.exam.domain.academic.UniversityStatus;
-import com.lms.exam.domain.academic.UniversityType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,18 +66,18 @@ class UniversityMasterServiceIntegrationTest {
 
         var first = tx.execute(s -> service.create(orgA, actor, correlationId, new CreateUniversityRequest(
                 "uni-001", "National Tech University", "NTU", "National Tech University Trust",
-                UniversityType.PUBLIC, 1965, "NAAC", "A++", "REG-100", "https://ntu.edu.example",
+                "PUBLIC", 1965, "NAAC", "A++", "REG-100", "https://ntu.edu.example",
                 "registrar@ntu.edu.example", "+91-11-12345678", "Sector 1", null, "New Delhi", "Delhi",
                 "110001", "India", "Asia/Kolkata", false)));
 
         assertThat(first).isNotNull();
         assertThat(first.code()).isEqualTo("UNI-001");
         assertThat(first.isDefault()).isTrue();
-        assertThat(first.status()).isEqualTo(UniversityStatus.ACTIVE);
+        assertThat(first.status()).isEqualTo("ACTIVE");
 
         // Case-insensitive duplicate code rejected inside same org
         assertThatThrownBy(() -> tx.execute(s -> service.create(orgA, actor, correlationId,
-                new CreateUniversityRequest("UNI-001", "Duplicate", null, null, UniversityType.PRIVATE,
+                new CreateUniversityRequest("UNI-001", "Duplicate", null, null, "PRIVATE",
                         null, null, null, null, null, null, null, null, null, null, null, null, null,
                         "UTC", false))))
                 .isInstanceOf(ApiException.class)
@@ -88,7 +86,7 @@ class UniversityMasterServiceIntegrationTest {
         // Same code allowed in another organisation
         var orgBUni = tx.execute(s -> service.create(orgB, actor, correlationId,
                 new CreateUniversityRequest("uni-001", "Other Org University", "OOU", null,
-                        UniversityType.STATE, 1990, null, null, null, null, null, null, null, null,
+                        "STATE", 1990, null, null, null, null, null, null, null, null,
                         null, null, null, null, "UTC", false)));
         assertThat(orgBUni).isNotNull();
         assertThatThrownBy(() -> service.get(orgA, orgBUni.id()))
@@ -98,20 +96,20 @@ class UniversityMasterServiceIntegrationTest {
         // Update with stale version rejected
         assertThatThrownBy(() -> tx.execute(s -> service.update(orgA, first.id(), actor, correlationId,
                 new UpdateUniversityRequest(99L, "UNI-001", "Stale", null, null,
-                        UniversityType.PUBLIC, 1965, null, null, null, null, null, null, null, null,
+                        "PUBLIC", 1965, null, null, null, null, null, null, null, null,
                         null, null, null, null, "Asia/Kolkata"))))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("changed");
 
         // Cannot deactivate default university
         assertThatThrownBy(() -> tx.execute(s -> service.changeStatus(
-                orgA, first.id(), actor, correlationId, first.version(), UniversityStatus.INACTIVE)))
+                orgA, first.id(), actor, correlationId, first.version(), "INACTIVE")))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("default");
 
         // Create second university as default -> swaps atomically
         var second = tx.execute(s -> service.create(orgA, actor, correlationId, new CreateUniversityRequest(
-                "uni-002", "City Science University", "CSU", null, UniversityType.AUTONOMOUS,
+                "uni-002", "City Science University", "CSU", null, "AUTONOMOUS",
                 2010, "NAAC", "A", null, "https://csu.edu.example", "info@csu.edu.example",
                 null, null, null, "Bengaluru", "Karnataka", "560001", "India", "Asia/Kolkata", true)));
         assertThat(second).isNotNull();
@@ -121,8 +119,8 @@ class UniversityMasterServiceIntegrationTest {
         // Can now deactivate first university
         var deactivated = tx.execute(s -> service.changeStatus(
                 orgA, first.id(), actor, correlationId, service.get(orgA, first.id()).version(),
-                UniversityStatus.INACTIVE));
-        assertThat(deactivated.status()).isEqualTo(UniversityStatus.INACTIVE);
+                "INACTIVE"));
+        assertThat(deactivated.status()).isEqualTo("INACTIVE");
 
         // Reject unsafe URL in branding
         var initialBranding = service.getBranding(orgA, second.id());

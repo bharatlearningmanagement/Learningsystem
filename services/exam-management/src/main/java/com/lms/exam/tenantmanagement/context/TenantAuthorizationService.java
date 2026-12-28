@@ -1,6 +1,5 @@
 package com.lms.exam.tenantmanagement.context;
 
-import com.lms.exam.tenantmanagement.domain.RoleScopeLevel;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
@@ -33,10 +32,10 @@ public class TenantAuthorizationService {
                 .orElse(false);
     }
 
-    public boolean canDelegateScope(RoleScopeLevel targetScope) {
+    public boolean canDelegateScope(String targetScope) {
         return TenantContextHolder.get().map(ctx -> {
             if (ctx.platformAdmin()) return true;
-            if (targetScope == RoleScopeLevel.PLATFORM || targetScope == RoleScopeLevel.MULTI_UNIVERSITY) {
+            if ("PLATFORM".equals(targetScope) || "MULTI_UNIVERSITY".equals(targetScope)) {
                 return false;
             }
             return ctx.hasPermission("ROLE_ASSIGN") || ctx.hasPermission("ROLE_CREATE");

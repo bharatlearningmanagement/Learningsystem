@@ -1,7 +1,5 @@
 package com.lms.exam.bean.request.academic;
 
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.SubjectType;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -20,7 +18,7 @@ public final class SubjectRequests {
             @NotBlank @Size(max = 50) String subjectCode,
             @NotBlank @Size(max = 200) String subjectName,
             @Size(max = 2000) String description,
-            @NotNull SubjectType subjectType,
+            @NotNull String subjectType,
             @NotNull @DecimalMin("0.00") BigDecimal defaultCredits) {}
 
     public record UpdateSubjectRequest(
@@ -28,7 +26,7 @@ public final class SubjectRequests {
             @NotBlank @Size(max = 50) String subjectCode,
             @NotBlank @Size(max = 200) String subjectName,
             @Size(max = 2000) String description,
-            @NotNull SubjectType subjectType,
+            @NotNull String subjectType,
             @NotNull @DecimalMin("0.00") BigDecimal defaultCredits) {}
 
     public record CreateMappingRequest(
@@ -49,5 +47,5 @@ public final class SubjectRequests {
             LocalDate effectiveFrom,
             LocalDate effectiveTo) {}
 
-    public record StatusRequest(@NotNull @Min(0) Long version, @NotNull AcademicStatus status) {}
+    public record StatusRequest(@NotNull @Min(0) Long version, @NotNull String status) {}
 }

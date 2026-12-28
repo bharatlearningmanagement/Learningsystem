@@ -3,6 +3,7 @@ package com.lms.exam.service.proctoring.evidence;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.documentverification.DocumentMalwareScanner;
 import java.io.ByteArrayInputStream;
+import com.lms.exam.config.DomainConfigurationProperties;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Locale;
@@ -62,7 +63,7 @@ public class EvidenceUploadServiceImpl implements EvidenceUploadService {
         String hash = integrity.sha256Hex(request.content());
         UUID evidenceId = UUID.randomUUID();
         String storageKey = "%s/%04d/%02d/%s.%s".formatted(
-                request.evidenceType().name().toLowerCase(Locale.ROOT),
+                request.evidenceType().toLowerCase(Locale.ROOT),
                 Instant.now().atZone(ZoneOffset.UTC).getYear(),
                 Instant.now().atZone(ZoneOffset.UTC).getMonthValue(),
                 evidenceId, extension);
@@ -74,7 +75,7 @@ public class EvidenceUploadServiceImpl implements EvidenceUploadService {
                         candidate_id, uploaded_by, storage_key, content_type, original_filename, size_bytes,
                         sha256_hash, status, retention_expires_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
-                    """, evidenceId, request.organisationId(), request.evidenceType().name(), request.examId(),
+                    """, evidenceId, request.organisationId(), request.evidenceType(), request.examId(),
                     request.examAttemptId(), request.candidateId(), request.uploadedBy(), storageKey, contentType,
                     request.originalFilename(), (long) request.content().length, hash,
                     request.retentionExpiresAt());
@@ -83,7 +84,7 @@ public class EvidenceUploadServiceImpl implements EvidenceUploadService {
             throw exception;
         }
         audit.record(request.organisationId(), evidenceId, request.uploadedBy(), "UPLOADED",
-                Map.of("evidenceType", request.evidenceType().name(), "sizeBytes", request.content().length));
+                Map.of("evidenceType", request.evidenceType(), "sizeBytes", request.content().length));
         return find(evidenceId);
     }
 
@@ -92,7 +93,7 @@ public class EvidenceUploadServiceImpl implements EvidenceUploadService {
                 (rs, row) -> new EvidenceRecord(
                         rs.getObject("id", UUID.class),
                         rs.getObject("organisation_id", UUID.class),
-                        EvidenceType.valueOf(rs.getString("evidence_type")),
+                        DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.EVIDENCE_TYPE, rs.getString("evidence_type")),
                         rs.getObject("exam_id", UUID.class),
                         rs.getObject("exam_attempt_id", UUID.class),
                         rs.getObject("candidate_id", UUID.class),

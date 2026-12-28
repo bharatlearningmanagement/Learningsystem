@@ -1,5 +1,7 @@
 package com.lms.exam.service.academic;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.exam.application.ApiException;
@@ -12,8 +14,6 @@ import com.lms.exam.bean.response.academic.AcademicStructureResponses.PhaseRespo
 import com.lms.exam.bean.response.academic.AcademicStructureResponses.SemesterResponse;
 import com.lms.exam.bean.response.academic.AcademicStructureResponses.SessionResponse;
 import com.lms.exam.bean.response.academic.AcademicStructureResponses.StructureResponse;
-import com.lms.exam.domain.academic.AcademicPattern;
-import com.lms.exam.domain.academic.AcademicStatus;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -94,7 +94,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                     effective_from, effective_to, status, created_by, updated_by
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                 """, id, orgId, req.programmeOfferingId(), nextVersion == null ? 1 : nextVersion,
-                req.totalDurationYears(), req.totalSemesters(), req.academicPattern().name(),
+                req.totalDurationYears(), req.totalSemesters(), req.academicPattern(),
                 toSqlDate(req.effectiveFrom()), toSqlDate(req.effectiveTo()), actorId, actorId);
 
         if (req.autoGenerateTerms()) {
@@ -117,25 +117,25 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
 
     @Override
     public StructureResponse setStructureStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                                long version, AcademicStatus status) {
+                                                long version, String status) {
         StructureResponse current = lockStructure(orgId, id, version);
         if (current.status() == status) return current;
         jdbc.update("UPDATE programme_structures SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                status.name(), actorId, orgId, id);
+                status, actorId, orgId, id);
         StructureResponse updated = getStructure(orgId, id);
-        audit(orgId, "PROGRAMME_STRUCTURE", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "PROGRAMME_STRUCTURE", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<StructureResponse> listStructures(UUID orgId, UUID programmeOfferingId, AcademicStatus status,
+    public Page<StructureResponse> listStructures(UUID orgId, UUID programmeOfferingId, String status,
                                                   int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE ps.organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
         if (programmeOfferingId != null) { where.append(" AND ps.programme_offering_id = ?"); params.add(programmeOfferingId); }
-        if (status != null) { where.append(" AND ps.status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND ps.status = ?"); params.add(status); }
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM programme_structures ps" + where, Long.class, params.toArray());
         params.add(size); params.add(offset);
         List<StructureResponse> rows = jdbc.query(
@@ -225,7 +225,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 rs.getInt("start_semester"),
                 rs.getInt("end_semester"),
                 rs.getBoolean("exit_qualification_allowed"),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 rs.getLong("version")), orgId, structureId);
     }
 
@@ -236,7 +236,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 structure.totalSemesters(), structure.academicPattern());
         // Apply existing phases to newly generated years/semesters
         for (PhaseResponse phase : listPhases(orgId, structureId)) {
-            if (phase.status() == AcademicStatus.ACTIVE) {
+            if ("ACTIVE".equals(phase.status())) {
                 jdbc.update("""
                         UPDATE academic_years SET phase_id = ?
                         WHERE organisation_id = ? AND structure_id = ? AND year_number BETWEEN ? AND ?
@@ -267,7 +267,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 rs.getString("year_name"),
                 rs.getObject("phase_id", UUID.class),
                 rs.getString("phase_name"),
-                AcademicStatus.valueOf(rs.getString("status"))), orgId, structureId);
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status"))), orgId, structureId);
     }
 
     @Override
@@ -293,7 +293,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 rs.getString("semester_name"),
                 rs.getObject("phase_id", UUID.class),
                 rs.getString("phase_name"),
-                AcademicStatus.valueOf(rs.getString("status"))), params.toArray());
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status"))), params.toArray());
     }
 
     @Override
@@ -365,7 +365,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
     @Override
     public SessionResponse setCurrentSession(UUID orgId, UUID sessionId, UUID actorId, UUID corrId, long version) {
         SessionResponse current = lockSession(orgId, sessionId, version);
-        if (current.status() != AcademicStatus.ACTIVE) {
+        if (!"ACTIVE".equals(current.status())) {
             throw ApiException.conflict("Only an active session can be set as current");
         }
         if (current.isCurrent()) return current;
@@ -384,12 +384,12 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<SessionResponse> listSessions(UUID orgId, UUID universityId, AcademicStatus status, int page, int size) {
+    public Page<SessionResponse> listSessions(UUID orgId, UUID universityId, String status, int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE s.organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
         if (universityId != null) { where.append(" AND s.university_id = ?"); params.add(universityId); }
-        if (status != null) { where.append(" AND s.status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND s.status = ?"); params.add(status); }
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM academic_sessions s" + where, Long.class, params.toArray());
         params.add(size); params.add(offset);
         List<SessionResponse> rows = jdbc.query("""
@@ -399,7 +399,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
         return new PageImpl<>(rows, PageRequest.of(page, size), total == null ? 0 : total);
     }
 
-    private void generateTermsInternal(UUID orgId, UUID structureId, int totalYears, int totalSemesters, AcademicPattern pattern) {
+    private void generateTermsInternal(UUID orgId, UUID structureId, int totalYears, int totalSemesters, String pattern) {
         List<UUID> yearIds = new ArrayList<>();
         for (int year = 1; year <= totalYears; year++) {
             UUID existingYearId = jdbc.query("""
@@ -417,9 +417,10 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
         }
 
         String termLabel = switch (pattern) {
-            case ANNUAL -> "Year";
-            case TRIMESTER -> "Trimester";
-            case SEMESTER, CUSTOM -> "Semester";
+            case "ANNUAL" -> "Year";
+            case "TRIMESTER" -> "Trimester";
+            case "SEMESTER", "CUSTOM" -> "Semester";
+            default -> "Semester";
         };
         int basePerYear = totalSemesters / totalYears;
         int remainder = totalSemesters % totalYears;
@@ -513,9 +514,9 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 rs.getObject("programme_id", UUID.class), rs.getString("programme_name"),
                 rs.getObject("specialisation_id", UUID.class), rs.getString("specialisation_name"),
                 rs.getInt("structure_version"), rs.getInt("total_duration_years"), rs.getInt("total_semesters"),
-                AcademicPattern.valueOf(rs.getString("academic_pattern")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_PATTERN, rs.getString("academic_pattern")),
                 toLocalDate(rs, "effective_from"), toLocalDate(rs, "effective_to"),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
@@ -525,7 +526,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 rs.getObject("university_id", UUID.class), rs.getString("university_name"),
                 rs.getString("session_code"), rs.getString("session_name"),
                 toLocalDate(rs, "start_date"), toLocalDate(rs, "end_date"),
-                rs.getBoolean("is_current"), AcademicStatus.valueOf(rs.getString("status")),
+                rs.getBoolean("is_current"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 

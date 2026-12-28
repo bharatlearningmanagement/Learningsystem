@@ -1,12 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.ExamMode;
-import com.lms.exam.domain.ExamStatus;
-import com.lms.exam.domain.ExamType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -47,13 +42,11 @@ public class Examination {
     @JoinColumn(name = "category_id", nullable = false)
     private ExamCategory category;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "exam_type", nullable = false, length = 30)
-    private ExamType type;
+    private String type;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "exam_mode", nullable = false, length = 30)
-    private ExamMode mode;
+    private String mode;
 
     @Column(name = "duration_minutes", nullable = false)
     private int durationMinutes;
@@ -66,9 +59,8 @@ public class Examination {
 
     private String instructions;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    private ExamStatus status = ExamStatus.DRAFT;
+    private String status = "DRAFT";
 
     @Column(name = "created_by", nullable = false, updatable = false)
     private UUID createdBy;
@@ -124,7 +116,7 @@ public class Examination {
 
     public static Examination create(
             UUID organisationId, UUID createdBy, String code, String name, String description,
-            ExamCategory category, ExamType type, ExamMode mode, int durationMinutes,
+            ExamCategory category, String type, String mode, int durationMinutes,
             BigDecimal passingMarks, BigDecimal passingPercentage, String instructions) {
         Examination exam = new Examination();
         exam.id = UUID.randomUUID();
@@ -143,8 +135,8 @@ public class Examination {
         return exam;
     }
 
-    public void update(String code, String name, String description, ExamCategory category, ExamType type,
-                       ExamMode mode, int durationMinutes, BigDecimal passingMarks,
+    public void update(String code, String name, String description, ExamCategory category, String type,
+                       String mode, int durationMinutes, BigDecimal passingMarks,
                        BigDecimal passingPercentage, String instructions) {
         this.code = code;
         this.name = name;
@@ -158,44 +150,44 @@ public class Examination {
         this.instructions = instructions;
     }
 
-    public void transition(ExamStatus status, UUID actor) {
+    public void transition(String status, UUID actor) {
         transition(status, actor, null);
     }
 
-    public void transition(ExamStatus status, UUID actor, String reason) {
+    public void transition(String status, UUID actor, String reason) {
         Instant now = Instant.now();
         String trimmed = (reason == null || reason.isBlank()) ? null : reason.trim();
         this.status = status;
-        if (status == ExamStatus.READY_FOR_REVIEW) {
+        if ("READY_FOR_REVIEW".equals(status)) {
             this.submittedBy = actor;
             this.submittedAt = now;
         }
-        if (status == ExamStatus.APPROVED) {
+        if ("APPROVED".equals(status)) {
             this.reviewedBy = actor;
             this.reviewedAt = now;
             this.approvedBy = actor;
             this.approvalComment = trimmed;
             this.returnReason = null;
         }
-        if (status == ExamStatus.DRAFT) {
+        if ("DRAFT".equals(status)) {
             this.reviewedBy = actor;
             this.reviewedAt = now;
             this.approvedBy = null;
             this.returnReason = trimmed;
         }
-        if (status == ExamStatus.PUBLISHED) {
+        if ("PUBLISHED".equals(status)) {
             this.publishedBy = actor;
             this.publishedAt = now;
         }
     }
 
     public void publish(UUID actor, UUID snapshotId) {
-        transition(ExamStatus.PUBLISHED, actor);
+        transition("PUBLISHED", actor);
         this.publishedPaperSnapshotId = snapshotId;
     }
 
     public void publishPaperRevision(UUID snapshotId) {
-        if (status != ExamStatus.PUBLISHED) {
+        if (!"PUBLISHED".equals(status)) {
             throw new IllegalStateException("Only a published examination can have a paper revision");
         }
         this.publishedPaperSnapshotId = snapshotId;
@@ -221,13 +213,13 @@ public class Examination {
     public String getName() { return name; }
     public String getDescription() { return description; }
     public ExamCategory getCategory() { return category; }
-    public ExamType getType() { return type; }
-    public ExamMode getMode() { return mode; }
+    public String getType() { return type; }
+    public String getMode() { return mode; }
     public int getDurationMinutes() { return durationMinutes; }
     public BigDecimal getPassingMarks() { return passingMarks; }
     public BigDecimal getPassingPercentage() { return passingPercentage; }
     public String getInstructions() { return instructions; }
-    public ExamStatus getStatus() { return status; }
+    public String getStatus() { return status; }
     public UUID getCreatedBy() { return createdBy; }
     public UUID getSubmittedBy() { return submittedBy; }
     public Instant getSubmittedAt() { return submittedAt; }
@@ -249,7 +241,7 @@ public class Examination {
     }
 
     public void deleteDraft() {
-        if (status != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(status)) {
             throw new IllegalStateException("Only draft examinations can be deleted");
         }
         deletedAt = Instant.now();

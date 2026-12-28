@@ -2,11 +2,6 @@ package com.lms.exam.service.impl;
 
 import com.lms.exam.bean.response.CandidateExamResponse;
 import com.lms.exam.bean.response.CandidatePaperResponse;
-import com.lms.exam.domain.AssignmentStatus;
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.ExamStatus;
-import com.lms.exam.domain.PaperSnapshotStatus;
-import com.lms.exam.domain.ScheduleStatus;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.entity.ExamAssignment;
 import com.lms.exam.entity.ExamAttempt;
@@ -79,10 +74,10 @@ public class CandidateExamServiceImpl implements CandidateExamService {
     @Override
     public List<CandidateExamResponse> listAssignedExams(UUID candidateId) {
         return assignments.findByCandidateIdAndStatusOrderByAssignedAtDesc(
-                        candidateId, AssignmentStatus.ASSIGNED)
+                        candidateId, "ASSIGNED")
                 .stream()
                 .flatMap(assignment -> examinations.findById(assignment.getExamId())
-                        .filter(exam -> exam.getStatus() == ExamStatus.PUBLISHED)
+                        .filter(exam -> "PUBLISHED".equals(exam.getStatus()))
                         .map(exam -> toResponse(assignment, exam))
                         .stream())
                 .toList();
@@ -91,21 +86,21 @@ public class CandidateExamServiceImpl implements CandidateExamService {
     @Override
     public CandidatePaperResponse getAssignedPaper(UUID candidateId, UUID examId, String accessToken) {
         ExamAssignment assignment = assignments.findByExamIdAndCandidateIdAndStatus(
-                        examId, candidateId, AssignmentStatus.ASSIGNED)
+                        examId, candidateId, "ASSIGNED")
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Assigned examination not found"));
         Examination exam = examinations.findById(examId)
-                .filter(item -> item.getStatus() == ExamStatus.PUBLISHED)
+                .filter(item -> "PUBLISHED".equals(item.getStatus()))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Assigned examination not found"));
 
         Instant now = Instant.now();
         boolean scheduledNow = schedules.findByExamIdOrderByStartTimeAsc(examId).stream()
-                .anyMatch(schedule -> schedule.getStatus() == ScheduleStatus.SCHEDULED
+                .anyMatch(schedule -> "SCHEDULED".equals(schedule.getStatus())
                         && !now.isBefore(schedule.getStartTime()) && now.isBefore(schedule.getEndTime()));
         if (!scheduledNow) {
             throw ApiException.conflict("The question paper is available only during a scheduled examination");
         }
         ExamAttempt attempt = attempts.findFirstByAssignmentIdAndStatusOrderByAttemptNumberDesc(
-                        assignment.getId(), AttemptStatus.IN_PROGRESS)
+                        assignment.getId(), "IN_PROGRESS")
                 .filter(value -> now.isBefore(value.getDeadlineAt()))
                 .orElseThrow(() -> ApiException.conflict("An active examination attempt is required"));
         ExamSettings examSettings = settings.findByExamId(examId)
@@ -115,8 +110,8 @@ public class CandidateExamServiceImpl implements CandidateExamService {
         ExamPaperSnapshot snapshot = snapshotId == null
                 ? null
                 : snapshots.findByIdAndExamId(snapshotId, examId)
-                        .filter(value -> value.getStatus() == PaperSnapshotStatus.PUBLISHED
-                                || value.getStatus() == PaperSnapshotStatus.RETIRED)
+                        .filter(value -> "PUBLISHED".equals(value.getStatus())
+                                || "RETIRED".equals(value.getStatus()))
                         .orElse(null);
         if (snapshot == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Published question paper not found");
@@ -178,7 +173,7 @@ public class CandidateExamServiceImpl implements CandidateExamService {
             ExamAssignment assignment, Examination exam) {
         List<CandidateExamResponse.Schedule> examSchedules =
                 schedules.findByExamIdOrderByStartTimeAsc(exam.getId()).stream()
-                        .filter(schedule -> schedule.getStatus() == ScheduleStatus.SCHEDULED)
+                        .filter(schedule -> "SCHEDULED".equals(schedule.getStatus()))
                         .map(schedule -> new CandidateExamResponse.Schedule(
                                 schedule.getStartTime(), schedule.getEndTime(), schedule.getTimeZone(),
                                 schedule.isLateEntryAllowed()))

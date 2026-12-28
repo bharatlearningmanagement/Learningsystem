@@ -2,7 +2,6 @@ package com.lms.exam.service.proctoring.roominspection;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.proctoring.evidence.EvidenceRecord;
-import com.lms.exam.service.proctoring.evidence.EvidenceType;
 import com.lms.exam.service.proctoring.evidence.EvidenceUploadService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -100,7 +99,7 @@ public class RoomInspectionServiceImpl
         }
 
         EvidenceRecord evidence = evidenceUpload.upload(new EvidenceUploadService.UploadRequest(
-                organisationId, EvidenceType.ROOM_INSPECTION_VIDEO, examId, null, candidateId, candidateId,
+                organisationId, "ROOM_INSPECTION_VIDEO", examId, null, candidateId, candidateId,
                 originalFilename, content, ALLOWED_VIDEO_EXTENSIONS, maxVideoBytes, null));
 
         String stepsJson = toJson(completedSteps);

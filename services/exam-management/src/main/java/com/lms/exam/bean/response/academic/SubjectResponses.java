@@ -1,8 +1,5 @@
 package com.lms.exam.bean.response.academic;
 
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.SubjectType;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,9 +15,9 @@ public final class SubjectResponses {
             String subjectCode,
             String subjectName,
             String description,
-            SubjectType subjectType,
+            String subjectType,
             BigDecimal defaultCredits,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -42,13 +39,13 @@ public final class SubjectResponses {
             String subjectCodeOverride,
             String effectiveSubjectCode,
             String subjectName,
-            SubjectType subjectType,
+            String subjectType,
             BigDecimal credits,
             boolean isMandatory,
             int mappingVersion,
             LocalDate effectiveFrom,
             LocalDate effectiveTo,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}

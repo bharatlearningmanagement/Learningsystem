@@ -13,7 +13,6 @@ import com.lms.exam.bean.response.academic.AcademicStructureResponses.PhaseRespo
 import com.lms.exam.bean.response.academic.AcademicStructureResponses.SemesterResponse;
 import com.lms.exam.bean.response.academic.AcademicStructureResponses.SessionResponse;
 import com.lms.exam.bean.response.academic.AcademicStructureResponses.StructureResponse;
-import com.lms.exam.domain.academic.AcademicStatus;
 import com.lms.exam.service.academic.AcademicStructureService;
 import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
 import com.lms.exam.tenantmanagement.context.TenantContextHolder;
@@ -55,7 +54,7 @@ public class AcademicStructureController {
     @GetMapping("/structures")
     public Page<StructureResponse> listStructures(
             @RequestParam(required = false) UUID programmeOfferingId,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {
@@ -122,7 +121,7 @@ public class AcademicStructureController {
     @GetMapping("/sessions")
     public Page<SessionResponse> listSessions(
             @RequestParam(required = false) UUID universityId,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {

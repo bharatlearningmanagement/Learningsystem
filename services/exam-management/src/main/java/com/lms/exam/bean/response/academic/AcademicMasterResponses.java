@@ -1,8 +1,5 @@
 package com.lms.exam.bean.response.academic;
 
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.DegreeLevel;
-
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -18,7 +15,7 @@ public final class AcademicMasterResponses {
             String name,
             String description,
             UUID externalDepartmentId,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -29,7 +26,7 @@ public final class AcademicMasterResponses {
             String name,
             String description,
             boolean isIntegrated,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -38,9 +35,9 @@ public final class AcademicMasterResponses {
             UUID id,
             String code,
             String name,
-            DegreeLevel degreeLevel,
+            String degreeLevel,
             String description,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -50,7 +47,7 @@ public final class AcademicMasterResponses {
             UUID degreeId,
             String degreeCode,
             String degreeName,
-            DegreeLevel degreeLevel,
+            String degreeLevel,
             UUID programmeTypeId,
             String programmeTypeCode,
             String programmeTypeName,
@@ -58,7 +55,7 @@ public final class AcademicMasterResponses {
             String code,
             String name,
             String description,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -68,7 +65,7 @@ public final class AcademicMasterResponses {
             String code,
             String name,
             String description,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -95,7 +92,7 @@ public final class AcademicMasterResponses {
             String specialisationName,
             LocalDate effectiveFrom,
             LocalDate effectiveTo,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}

@@ -9,9 +9,6 @@ import com.lms.exam.bean.response.ExamResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.service.ExaminationService;
-import com.lms.exam.domain.ExamStatus;
-import com.lms.exam.domain.ExamType;
-import com.lms.exam.domain.ExamMode;
 import com.lms.exam.entity.Examination;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -74,10 +71,10 @@ public class ExaminationController {
     @GetMapping
     @Operation(summary = "Search examinations in the authenticated organisation")
     public Page<ExamResponse> search(
-            @RequestParam(required = false) ExamStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID categoryId,
-            @RequestParam(required = false) ExamType type,
-            @RequestParam(required = false) ExamMode mode,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String mode,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -131,7 +128,7 @@ public class ExaminationController {
     public ExamResponse submitReview(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
-        return transition(examId, ExamStatus.READY_FOR_REVIEW, request, authentication, servletRequest, false);
+        return transition(examId, "READY_FOR_REVIEW", request, authentication, servletRequest, false);
     }
 
     @PostMapping("/{examId}/approve")
@@ -140,7 +137,7 @@ public class ExaminationController {
     public ExamResponse approve(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
-        return transition(examId, ExamStatus.APPROVED, request, authentication, servletRequest, true);
+        return transition(examId, "APPROVED", request, authentication, servletRequest, true);
     }
 
     @PostMapping("/{examId}/close")
@@ -149,7 +146,7 @@ public class ExaminationController {
     public ExamResponse close(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
-        return transition(examId, ExamStatus.CLOSED, request, authentication, servletRequest, true);
+        return transition(examId, "CLOSED", request, authentication, servletRequest, true);
     }
 
     @PostMapping("/{examId}/cancel")
@@ -158,7 +155,7 @@ public class ExaminationController {
     public ExamResponse cancel(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
-        return transition(examId, ExamStatus.CANCELLED, request, authentication, servletRequest, true);
+        return transition(examId, "CANCELLED", request, authentication, servletRequest, true);
     }
 
     @PostMapping("/{examId}/return-to-draft")
@@ -167,7 +164,7 @@ public class ExaminationController {
     public ExamResponse returnToDraft(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
-        return transition(examId, ExamStatus.DRAFT, request, authentication, servletRequest, false);
+        return transition(examId, "DRAFT", request, authentication, servletRequest, false);
     }
 
     @PostMapping("/{examId}/archive")
@@ -176,7 +173,7 @@ public class ExaminationController {
     public ExamResponse archive(
             @PathVariable UUID examId, @Valid @RequestBody(required = false) TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
-        return transition(examId, ExamStatus.ARCHIVED, request, authentication, servletRequest, true);
+        return transition(examId, "ARCHIVED", request, authentication, servletRequest, true);
     }
 
     @PostMapping("/{examId}/results/publish")
@@ -192,7 +189,7 @@ public class ExaminationController {
     }
 
     private ExamResponse transition(
-            UUID examId, ExamStatus target, TransitionRequest request,
+            UUID examId, String target, TransitionRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest,
             boolean administratorRequired) {
         Object value = servletRequest.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);

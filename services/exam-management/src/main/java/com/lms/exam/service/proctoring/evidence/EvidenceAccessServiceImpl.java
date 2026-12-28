@@ -2,6 +2,7 @@ package com.lms.exam.service.proctoring.evidence;
 
 import com.lms.exam.application.ApiException;
 import java.io.IOException;
+import com.lms.exam.config.DomainConfigurationProperties;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -62,7 +63,7 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
         return new EvidenceRecord(
                 rs.getObject("id", UUID.class),
                 rs.getObject("organisation_id", UUID.class),
-                EvidenceType.valueOf(rs.getString("evidence_type")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.EVIDENCE_TYPE, rs.getString("evidence_type")),
                 rs.getObject("exam_id", UUID.class),
                 rs.getObject("exam_attempt_id", UUID.class),
                 rs.getObject("candidate_id", UUID.class),

@@ -1,8 +1,9 @@
 package com.lms.exam.config;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import tools.jackson.databind.JsonNode;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.QuestionDifficulty;
 import com.lms.exam.service.CandidateQuestionContentProvider;
 import com.lms.exam.service.CandidateQuestionContentSanitizer;
 import com.lms.exam.service.CandidateEligibilityVerifier;
@@ -184,8 +185,8 @@ public class UserServiceConfiguration {
                                 "Question Bank search returned a question without a version ID");
                     }
                     try {
-                        QuestionDifficulty difficulty = question.hasNonNull("difficulty")
-                                ? QuestionDifficulty.valueOf(question.get("difficulty").asText()) : null;
+                        String difficulty = question.hasNonNull("difficulty")
+                                ? DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.QUESTION_DIFFICULTY, question.get("difficulty").asText()) : null;
                         String type = question.hasNonNull("questionType")
                                 ? question.get("questionType").asText() : null;
                         JsonNode textNode = question.get("text");

@@ -12,11 +12,6 @@ import com.lms.exam.bean.request.academic.AcademicStructureRequests.CreateStruct
 import com.lms.exam.bean.request.academic.SubjectRequests.CreateMappingRequest;
 import com.lms.exam.bean.request.academic.SubjectRequests.CreateSubjectRequest;
 import com.lms.exam.bean.request.academic.UniversityRequests.CreateUniversityRequest;
-import com.lms.exam.domain.academic.AcademicPattern;
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.DegreeLevel;
-import com.lms.exam.domain.academic.SubjectType;
-import com.lms.exam.domain.academic.UniversityType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,16 +77,16 @@ class SubjectMasterServiceIntegrationTest {
         UUID corr = UUID.randomUUID();
 
         var uni = tx.execute(s -> universityService.create(orgId, actor, corr, new CreateUniversityRequest(
-                "SUB-UNI", "Subject University", "SU", null, UniversityType.PUBLIC, 1995,
+                "SUB-UNI", "Subject University", "SU", null, "PUBLIC", 1995,
                 null, null, null, null, null, null, null, null, null, null, null, null, "UTC", true)));
         var dept = tx.execute(s -> academicService.createDepartment(orgId, actor, corr,
                 new CreateDepartmentRequest(uni.id(), "MATH", "Mathematics", null, null)));
         var pType = tx.execute(s -> academicService.createProgrammeType(orgId, actor, corr,
                 new CreateProgrammeTypeRequest("INT", "Integrated", null, true)));
         var bsc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("BSC", "B.Sc.", DegreeLevel.UNDERGRADUATE, null)));
+                new CreateDegreeRequest("BSC", "B.Sc.", "UNDERGRADUATE", null)));
         var msc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("MSC", "M.Sc.", DegreeLevel.POSTGRADUATE, null)));
+                new CreateDegreeRequest("MSC", "M.Sc.", "POSTGRADUATE", null)));
         var prog1 = tx.execute(s -> academicService.createProgramme(orgId, actor, corr,
                 new CreateProgrammeRequest(bsc.id(), pType.id(), "BSC-MSC", "Integrated B.Sc. + M.Sc.", null)));
         var prog2 = tx.execute(s -> academicService.createProgramme(orgId, actor, corr,
@@ -103,9 +98,9 @@ class SubjectMasterServiceIntegrationTest {
                 new CreateOfferingRequest(uni.id(), dept.id(), prog2.id(), null, LocalDate.of(2026, 7, 1), null)));
 
         var st1 = tx.execute(s -> structureService.createStructure(orgId, actor, corr,
-                new CreateStructureRequest(off1.id(), 5, 10, AcademicPattern.SEMESTER, null, null, true)));
+                new CreateStructureRequest(off1.id(), 5, 10, "SEMESTER", null, null, true)));
         var st2 = tx.execute(s -> structureService.createStructure(orgId, actor, corr,
-                new CreateStructureRequest(off2.id(), 3, 6, AcademicPattern.SEMESTER, null, null, true)));
+                new CreateStructureRequest(off2.id(), 3, 6, "SEMESTER", null, null, true)));
 
         var phase1 = tx.execute(s -> structureService.addPhase(orgId, st1.id(), actor, corr,
                 new CreatePhaseRequest(1, "B.Sc.", bsc.id(), 1, 3, 1, 6, true)));
@@ -113,9 +108,9 @@ class SubjectMasterServiceIntegrationTest {
                 new CreatePhaseRequest(2, "M.Sc.", msc.id(), 4, 5, 7, 10, false)));
 
         var calc = tx.execute(s -> subjectService.createSubject(orgId, actor, corr,
-                new CreateSubjectRequest(uni.id(), "math-101", "Calculus I", null, SubjectType.THEORY, new BigDecimal("4.00"))));
+                new CreateSubjectRequest(uni.id(), "math-101", "Calculus I", null, "THEORY", new BigDecimal("4.00"))));
         var topology = tx.execute(s -> subjectService.createSubject(orgId, actor, corr,
-                new CreateSubjectRequest(uni.id(), "math-701", "Algebraic Topology", null, SubjectType.THEORY, new BigDecimal("5.00"))));
+                new CreateSubjectRequest(uni.id(), "math-701", "Algebraic Topology", null, "THEORY", new BigDecimal("5.00"))));
 
         var st1Sem1 = structureService.listSemesters(orgId, st1.id(), 1, null).getFirst();
         var st1Sem7 = structureService.listSemesters(orgId, st1.id(), 4, null).getFirst();
@@ -146,15 +141,15 @@ class SubjectMasterServiceIntegrationTest {
                 .hasMessageContaining("already actively mapped");
 
         // Phase filtering
-        assertThat(subjectService.listMappings(orgId, st1.id(), null, phase1.id(), null, null, AcademicStatus.ACTIVE, 0, 20)
+        assertThat(subjectService.listMappings(orgId, st1.id(), null, phase1.id(), null, null, "ACTIVE", 0, 20)
                 .getContent()).extracting(m -> m.subjectCode()).containsExactly("MATH-101");
-        assertThat(subjectService.listMappings(orgId, st1.id(), null, phase2.id(), null, null, AcademicStatus.ACTIVE, 0, 20)
+        assertThat(subjectService.listMappings(orgId, st1.id(), null, phase2.id(), null, null, "ACTIVE", 0, 20)
                 .getContent()).extracting(m -> m.subjectCode()).containsExactly("MATH-701");
 
         // Deactivate preserves historical mapping
         var deactivated = tx.execute(s -> subjectService.setMappingStatus(
-                orgId, m1.id(), actor, corr, m1.version(), AcademicStatus.INACTIVE));
-        assertThat(deactivated.status()).isEqualTo(AcademicStatus.INACTIVE);
+                orgId, m1.id(), actor, corr, m1.version(), "INACTIVE"));
+        assertThat(deactivated.status()).isEqualTo("INACTIVE");
         assertThat(subjectService.getMapping(orgId, m1.id()).effectiveSubjectCode()).isEqualTo("INT-M101");
     }
 }

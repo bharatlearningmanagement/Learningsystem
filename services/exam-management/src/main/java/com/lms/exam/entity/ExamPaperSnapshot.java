@@ -1,10 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.PaperSnapshotStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -28,9 +25,8 @@ public class ExamPaperSnapshot {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "selection_criteria", nullable = false, columnDefinition = "jsonb")
     private String selectionCriteria = "{}";
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private PaperSnapshotStatus status = PaperSnapshotStatus.DRAFT;
+    private String status = "DRAFT";
     @Column(name = "created_by", nullable = false, updatable = false)
     private UUID createdBy;
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -53,12 +49,12 @@ public class ExamPaperSnapshot {
 
     public void publish(String contentHash) {
         this.contentHash = contentHash;
-        this.status = PaperSnapshotStatus.PUBLISHED;
+        this.status = "PUBLISHED";
         this.publishedAt = Instant.now();
     }
 
     public void setSelectionCriteria(String selectionCriteria) {
-        if (status != PaperSnapshotStatus.DRAFT) {
+        if (!"DRAFT".equals(status)) {
             throw new IllegalStateException("Published paper snapshot criteria are immutable");
         }
         this.selectionCriteria = selectionCriteria;
@@ -72,7 +68,7 @@ public class ExamPaperSnapshot {
     public int getVersionNo() { return versionNo; }
     public String getContentHash() { return contentHash; }
     public String getSelectionCriteria() { return selectionCriteria; }
-    public PaperSnapshotStatus getStatus() { return status; }
+    public String getStatus() { return status; }
     public UUID getCreatedBy() { return createdBy; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getPublishedAt() { return publishedAt; }

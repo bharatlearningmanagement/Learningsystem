@@ -1,9 +1,5 @@
 package com.lms.exam.bean.response;
 
-import com.lms.exam.domain.ExamMode;
-import com.lms.exam.domain.ExamStatus;
-import com.lms.exam.domain.ExamType;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,13 +11,13 @@ public record ExamResponse(
         String name,
         String description,
         UUID categoryId,
-        ExamType type,
-        ExamMode mode,
+        String type,
+        String mode,
         int durationMinutes,
         BigDecimal passingMarks,
         BigDecimal passingPercentage,
         String instructions,
-        ExamStatus status,
+        String status,
         UUID createdBy,
         UUID submittedBy,
         Instant submittedAt,

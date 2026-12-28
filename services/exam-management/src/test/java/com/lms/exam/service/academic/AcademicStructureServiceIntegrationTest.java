@@ -11,9 +11,6 @@ import com.lms.exam.bean.request.academic.AcademicStructureRequests.CreatePhaseR
 import com.lms.exam.bean.request.academic.AcademicStructureRequests.CreateStructureRequest;
 import com.lms.exam.bean.request.academic.AcademicStructureRequests.GenerateSessionsRequest;
 import com.lms.exam.bean.request.academic.UniversityRequests.CreateUniversityRequest;
-import com.lms.exam.domain.academic.AcademicPattern;
-import com.lms.exam.domain.academic.DegreeLevel;
-import com.lms.exam.domain.academic.UniversityType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,16 +74,16 @@ class AcademicStructureServiceIntegrationTest {
         UUID corr = UUID.randomUUID();
 
         var uni = tx.execute(s -> universityService.create(orgId, actor, corr, new CreateUniversityRequest(
-                "STR-UNI", "Structure University", "SU", null, UniversityType.CENTRAL, 1970,
+                "STR-UNI", "Structure University", "SU", null, "CENTRAL", 1970,
                 null, null, null, null, null, null, null, null, null, null, null, null, "Asia/Kolkata", true)));
         var dept = tx.execute(s -> academicService.createDepartment(orgId, actor, corr,
                 new CreateDepartmentRequest(uni.id(), "MATH", "Department of Mathematics", null, null)));
         var intType = tx.execute(s -> academicService.createProgrammeType(orgId, actor, corr,
                 new CreateProgrammeTypeRequest("INT", "Integrated", null, true)));
         var bsc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("BSC", "Bachelor of Science", DegreeLevel.UNDERGRADUATE, null)));
+                new CreateDegreeRequest("BSC", "Bachelor of Science", "UNDERGRADUATE", null)));
         var msc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("MSC", "Master of Science", DegreeLevel.POSTGRADUATE, null)));
+                new CreateDegreeRequest("MSC", "Master of Science", "POSTGRADUATE", null)));
         var bscMsc = tx.execute(s -> academicService.createProgramme(orgId, actor, corr,
                 new CreateProgrammeRequest(bsc.id(), intType.id(), "BSC-MSC", "Integrated B.Sc. + M.Sc.", null)));
         var offering = tx.execute(s -> academicService.createOffering(orgId, actor, corr,
@@ -94,7 +91,7 @@ class AcademicStructureServiceIntegrationTest {
 
         // Create 5-year, 10-semester structure with auto-generated terms
         var structure = tx.execute(s -> structureService.createStructure(orgId, actor, corr,
-                new CreateStructureRequest(offering.id(), 5, 10, AcademicPattern.SEMESTER,
+                new CreateStructureRequest(offering.id(), 5, 10, "SEMESTER",
                         LocalDate.of(2026, 7, 1), null, true)));
         assertThat(structure.structureVersion()).isEqualTo(1);
 

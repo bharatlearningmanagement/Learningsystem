@@ -7,9 +7,7 @@ import com.lms.exam.service.ScheduleService;
 import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.entity.ExamSchedule;
 import com.lms.exam.entity.ExamAuditLog;
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
-import com.lms.exam.domain.ScheduleStatus;
 import com.lms.exam.repository.ExamScheduleRepository;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExaminationRepository;
@@ -80,7 +78,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         editableExam(organisationId, examId, actorId, administrator);
         ExamSchedule schedule = schedules.findByIdAndExamId(scheduleId, examId)
                 .orElseThrow(() -> ApiException.notFound("Examination schedule"));
-        if (schedule.getStatus() != ScheduleStatus.SCHEDULED) {
+        if (!"SCHEDULED".equals(schedule.getStatus())) {
             throw ApiException.conflict("Only active schedules can be modified");
         }
         if (!schedule.getStartTime().isAfter(Instant.now())) {
@@ -106,7 +104,7 @@ public class ScheduleServiceImpl implements ScheduleService {
         editableExam(organisationId, examId, actorId, administrator);
         ExamSchedule schedule = schedules.findByIdAndExamId(scheduleId, examId)
                 .orElseThrow(() -> ApiException.notFound("Examination schedule"));
-        if (schedule.getStatus() != ScheduleStatus.SCHEDULED) {
+        if (!"SCHEDULED".equals(schedule.getStatus())) {
             throw ApiException.conflict("Only active schedules can be cancelled");
         }
         if (!schedule.getStartTime().isAfter(Instant.now())) {
@@ -136,7 +134,7 @@ public class ScheduleServiceImpl implements ScheduleService {
 
     private Examination editableExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = findExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT && exam.getStatus() != ExamStatus.APPROVED) {
+        if (!"DRAFT".equals(exam.getStatus()) && !"APPROVED".equals(exam.getStatus())) {
             throw ApiException.conflict("Schedules may only be changed for draft or approved examinations");
         }
         return exam;
@@ -156,6 +154,6 @@ public class ScheduleServiceImpl implements ScheduleService {
                 .put("endTime", schedule.getEndTime().toString())
                 .put("timeZone", schedule.getTimeZone())
                 .put("lateEntryAllowed", schedule.isLateEntryAllowed())
-                .put("status", schedule.getStatus().name());
+                .put("status", schedule.getStatus());
     }
 }

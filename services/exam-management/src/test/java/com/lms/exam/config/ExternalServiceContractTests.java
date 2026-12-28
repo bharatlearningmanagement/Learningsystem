@@ -7,7 +7,6 @@ import com.lms.exam.service.CandidateQuestionContentProvider;
 import com.lms.exam.service.QuestionPublicationVerifier;
 import com.lms.exam.service.QuestionBankQuestionProvider;
 import com.lms.exam.service.QuestionGrader;
-import com.lms.exam.domain.QuestionDifficulty;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -152,9 +151,9 @@ class ExternalServiceContractTests {
                 """.formatted(questionId));
 
         assertThat(provider.search(UUID.randomUUID(), new QuestionBankQuestionProvider.Filter(
-                QuestionDifficulty.HARD, UUID.randomUUID(), "CODING", 25), "manager-token"))
+                "HARD", UUID.randomUUID(), "CODING", 25), "manager-token"))
                 .containsExactly(new QuestionBankQuestionProvider.Question(
-                        questionId, QuestionDifficulty.HARD, "CODING", "Write a function"));
+                        questionId, "HARD", "CODING", "Write a function"));
         assertThat(path.get()).isEqualTo("/api/v1/question-versions/search");
         assertThat(query.get()).contains("difficulty=HARD", "categoryId=", "questionType=CODING", "size=25");
         assertThat(authorization.get()).startsWith("Bearer ").endsWith("-token");
@@ -165,7 +164,7 @@ class ExternalServiceContractTests {
         assertThat(provider.search(UUID.randomUUID(),
                 new QuestionBankQuestionProvider.Filter(null, null, null, 10), "manager-token"))
                 .containsExactly(new QuestionBankQuestionProvider.Question(
-                        questionId, QuestionDifficulty.HARD, "CODING", null));
+                        questionId, "HARD", "CODING", null));
 
         response.set("{\"content\":[{\"id\":\"not-a-uuid\"}]}");
         assertThatThrownBy(() -> provider.search(UUID.randomUUID(),

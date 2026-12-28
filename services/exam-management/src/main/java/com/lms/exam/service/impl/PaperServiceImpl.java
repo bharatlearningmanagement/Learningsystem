@@ -16,16 +16,12 @@ import com.lms.exam.entity.ExamPaperSnapshot;
 import com.lms.exam.entity.ExamPaperRevision;
 import com.lms.exam.entity.ExamSettings;
 import com.lms.exam.bean.response.PaperValidationResponse;
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.ExamStatusHistory;
 import com.lms.exam.entity.ExamSection;
 import com.lms.exam.entity.ExamSectionRule;
-import com.lms.exam.domain.SectionSelectionMode;
 import com.lms.exam.entity.ExamSchedule;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.entity.OutboxEvent;
-import com.lms.exam.domain.PaperSnapshotStatus;
-import com.lms.exam.domain.ScheduleStatus;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExamPaperItemRepository;
 import com.lms.exam.repository.ExamPaperSnapshotRepository;
@@ -111,7 +107,7 @@ public class PaperServiceImpl implements PaperService {
     @Override
     public ExamPaperSnapshot createDraft(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = findExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(exam.getStatus())) {
             throw ApiException.conflict("Paper snapshots can only be created for draft examinations");
         }
         int nextVersion = snapshots.findByExamIdOrderByVersionNoDesc(examId).stream()
@@ -123,14 +119,14 @@ public class PaperServiceImpl implements PaperService {
     public ExamPaperSnapshot createRevision(UUID organisationId, UUID examId, UUID actorId,
                                             boolean administrator, UUID correlationId) {
         Examination exam = lockedExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.PUBLISHED) {
+        if (!"PUBLISHED".equals(exam.getStatus())) {
             throw ApiException.conflict("Only a published examination can have a paper revision");
         }
         if (revisions.existsDraftByExamId(examId)) {
             throw ApiException.conflict("A draft paper revision already exists");
         }
         ExamPaperSnapshot current = snapshots.findByIdAndExamIdAndStatus(
-                        exam.getPublishedPaperSnapshotId(), examId, PaperSnapshotStatus.PUBLISHED)
+                        exam.getPublishedPaperSnapshotId(), examId, "PUBLISHED")
                 .orElseThrow(() -> ApiException.conflict("Published question paper not found"));
         int nextVersion = snapshots.findByExamIdOrderByVersionNoDesc(examId).stream()
                 .mapToInt(ExamPaperSnapshot::getVersionNo).max().orElse(0) + 1;
@@ -153,12 +149,12 @@ public class PaperServiceImpl implements PaperService {
     public ExamPaperSnapshot publishRevision(UUID organisationId, UUID examId, UUID snapshotId,
                                              UUID actorId, UUID correlationId) {
         Examination exam = lockedExam(organisationId, examId, actorId, true);
-        if (exam.getStatus() != ExamStatus.PUBLISHED) {
+        if (!"PUBLISHED".equals(exam.getStatus())) {
             throw ApiException.conflict("Only a published examination can have a paper revision");
         }
         ExamPaperSnapshot revision = snapshots.findLockedByIdAndExamId(snapshotId, examId)
                 .orElseThrow(() -> ApiException.notFound("Question paper snapshot"));
-        if (revision.getStatus() != PaperSnapshotStatus.DRAFT) {
+        if (!"DRAFT".equals(revision.getStatus())) {
             throw ApiException.conflict("Only a draft paper revision can be published");
         }
         ExamPaperRevision revisionRecord = revisions.findBySnapshotIdAndExamId(snapshotId, examId)
@@ -198,12 +194,12 @@ public class PaperServiceImpl implements PaperService {
     public void discardRevision(UUID organisationId, UUID examId, UUID snapshotId, UUID actorId,
                                 boolean administrator, UUID correlationId) {
         Examination exam = lockedExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.PUBLISHED) {
+        if (!"PUBLISHED".equals(exam.getStatus())) {
             throw ApiException.conflict("Only a published examination can have a paper revision");
         }
         ExamPaperSnapshot snapshot = snapshots.findLockedByIdAndExamId(snapshotId, examId)
                 .orElseThrow(() -> ApiException.notFound("Question paper snapshot"));
-        if (snapshot.getStatus() != PaperSnapshotStatus.DRAFT) {
+        if (!"DRAFT".equals(snapshot.getStatus())) {
             throw ApiException.conflict("Only draft paper revisions can be discarded");
         }
         ExamPaperRevision revision = revisions.findBySnapshotIdAndExamId(snapshotId, examId)
@@ -313,7 +309,7 @@ public class PaperServiceImpl implements PaperService {
             UUID organisationId, UUID examId, UUID snapshotId, UUID actorId, boolean administrator,
             AutoPaperSelectionCommand command, String accessToken) {
         Examination exam = editableDraft(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(exam.getStatus())) {
             throw ApiException.conflict("Automatic selection is unavailable for published paper revisions");
         }
         findDraftSnapshot(examId, snapshotId);
@@ -356,15 +352,15 @@ public class PaperServiceImpl implements PaperService {
         try {
             List<ExamPaperItem> saved = items.saveAllAndFlush(additions);
             Map<String, String> filters = new java.util.HashMap<>();
-            if (command.difficulty() != null) filters.put("difficulty", command.difficulty().name());
+            if (command.difficulty() != null) filters.put("difficulty", command.difficulty());
             if (command.categoryId() != null) filters.put("categoryId", command.categoryId().toString());
             if (command.questionType() != null) filters.put("questionType", command.questionType());
             ExamSectionRule rule = sectionRules.findBySectionId(command.sectionId()).orElse(null);
             if (rule == null) {
-                rule = ExamSectionRule.create(command.sectionId(), SectionSelectionMode.AUTOMATIC,
+                rule = ExamSectionRule.create(command.sectionId(), "AUTOMATIC",
                         command.questionCount(), filters);
             } else {
-                rule.update(SectionSelectionMode.AUTOMATIC, command.questionCount(), filters);
+                rule.update("AUTOMATIC", command.questionCount(), filters);
             }
             sectionRules.saveAndFlush(rule);
             recordSelectionCriteria(snapshots.findByIdAndExamId(snapshotId, examId)
@@ -373,7 +369,7 @@ public class PaperServiceImpl implements PaperService {
                     objectMapper.createObjectNode().put("snapshotId", snapshotId.toString())
                             .put("sectionId", command.sectionId().toString())
                             .put("questionCount", saved.size())
-                            .put("difficulty", command.difficulty() == null ? "ANY" : command.difficulty().name())
+                            .put("difficulty", command.difficulty() == null ? "ANY" : command.difficulty())
                             .put("questionType", command.questionType() == null ? "ANY" : command.questionType()), null));
             return saved;
         } catch (DataIntegrityViolationException exception) {
@@ -393,7 +389,7 @@ public class PaperServiceImpl implements PaperService {
                     .put("sectionId", command.sectionId().toString())
                     .put("questionCount", command.questionCount())
                     .put("marks", command.marks().toPlainString());
-            if (command.difficulty() != null) selection.put("difficulty", command.difficulty().name());
+            if (command.difficulty() != null) selection.put("difficulty", command.difficulty());
             if (command.categoryId() != null) selection.put("categoryId", command.categoryId().toString());
             if (command.questionType() != null) selection.put("questionType", command.questionType());
             if (command.negativeMarks() != null) {
@@ -410,21 +406,21 @@ public class PaperServiceImpl implements PaperService {
     @Override
     public ExamPaperSnapshot publish(UUID organisationId, UUID examId, UUID actorId, UUID correlationId) {
         Examination exam = lockedExam(organisationId, examId, actorId, true);
-        lifecycle.validate(exam.getStatus(), ExamStatus.PUBLISHED);
+        lifecycle.validate(exam.getStatus(), "PUBLISHED");
         ExamSettings examSettings = settings.findByExamId(examId)
                 .orElseThrow(() -> ApiException.conflict("Examination settings are missing"));
         settingsService.validate(examSettings);
         List<ExamSection> examSections = sections.findByExamIdOrderBySequenceAsc(examId);
         if (examSections.isEmpty()) throw ApiException.conflict("At least one examination section is required");
         if (!schedules.existsByExamIdAndStatusAndEndTimeAfter(
-                examId, ScheduleStatus.SCHEDULED, java.time.Instant.now())) {
+                examId, "SCHEDULED", java.time.Instant.now())) {
             throw ApiException.conflict("At least one upcoming or in-progress schedule is required before publication");
         }
         ExamPaperSnapshot snapshot = snapshots.findFirstByExamIdAndStatusOrderByVersionNoDesc(
-                        examId, PaperSnapshotStatus.DRAFT)
+                        examId, "DRAFT")
                 .orElseThrow(() -> ApiException.conflict("A draft question paper is required"));
         snapshot = snapshots.findLockedByIdAndExamId(snapshot.getId(), examId)
-                .filter(value -> value.getStatus() == PaperSnapshotStatus.DRAFT)
+                .filter(value -> "DRAFT".equals(value.getStatus()))
                 .orElseThrow(() -> ApiException.conflict("A draft question paper is required"));
         List<String> paperErrors = paperValidationErrors(exam, snapshot);
         if (!paperErrors.isEmpty()) throw ApiException.conflict(paperErrors.getFirst());
@@ -433,7 +429,7 @@ public class PaperServiceImpl implements PaperService {
         snapshot.publish(contentHash);
         exam.publish(actorId, snapshot.getId());
         statusHistory.save(ExamStatusHistory.create(
-                examId, ExamStatus.APPROVED, ExamStatus.PUBLISHED, actorId, "Examination published"));
+                examId, "APPROVED", "PUBLISHED", actorId, "Examination published"));
         auditLogs.save(ExamAuditLog.create(examId, "EXAM_PUBLISHED", actorId, null,
                 objectMapper.createObjectNode().put("paperSnapshotId", snapshot.getId().toString())
                         .put("paperContentHash", contentHash), correlationId));
@@ -448,7 +444,7 @@ public class PaperServiceImpl implements PaperService {
         event.set("payload", objectMapper.createObjectNode()
                 .put("examId", examId.toString())
                 .put("paperSnapshotId", snapshot.getId().toString())
-                .put("status", ExamStatus.PUBLISHED.name()));
+                .put("status", "PUBLISHED"));
         outbox.save(OutboxEvent.create(eventId, examId, "exam.published.v1",
                 event.toString(), correlationId));
         return snapshot;
@@ -481,7 +477,7 @@ public class PaperServiceImpl implements PaperService {
 
     private Examination editableDraft(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = findExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT && exam.getStatus() != ExamStatus.PUBLISHED) {
+        if (!"DRAFT".equals(exam.getStatus()) && !"PUBLISHED".equals(exam.getStatus())) {
             throw ApiException.conflict("Question papers can only be modified for draft or published examinations");
         }
         return exam;
@@ -490,7 +486,7 @@ public class PaperServiceImpl implements PaperService {
     private ExamPaperSnapshot findDraftSnapshot(UUID examId, UUID snapshotId) {
         ExamPaperSnapshot snapshot = snapshots.findByIdAndExamId(snapshotId, examId)
                 .orElseThrow(() -> ApiException.notFound("Question paper snapshot"));
-        if (snapshot.getStatus() != PaperSnapshotStatus.DRAFT) {
+        if (!"DRAFT".equals(snapshot.getStatus())) {
             throw ApiException.conflict("Published question paper snapshots are immutable");
         }
 
@@ -498,7 +494,7 @@ public class PaperServiceImpl implements PaperService {
     }
 
     private void requireRevisionForPublishedExam(Examination exam, UUID snapshotId) {
-        if (exam.getStatus() == ExamStatus.PUBLISHED
+        if ("PUBLISHED".equals(exam.getStatus())
                 && revisions.findBySnapshotIdAndExamId(snapshotId, exam.getId()).isEmpty()) {
             throw ApiException.conflict("Snapshot is not a controlled paper revision");
         }
@@ -524,7 +520,7 @@ public class PaperServiceImpl implements PaperService {
                 .map(item -> item.getSectionId() + ":" + item.getQuestionSequence() + ":"
                         + item.getQuestionVersionId() + ":" + item.getMarks().toPlainString() + ":"
                         + item.getNegativeMarks().toPlainString() + ":"
-                        + (item.getDifficulty() == null ? "" : item.getDifficulty().name()) + ":"
+                        + (item.getDifficulty() == null ? "" : item.getDifficulty()) + ":"
                         + (item.getQuestionType() == null ? "" : item.getQuestionType()))
                 .reduce((first, second) -> first + "\n" + second)
                 .orElseThrow();

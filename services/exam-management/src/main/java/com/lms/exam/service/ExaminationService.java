@@ -1,9 +1,6 @@
 package com.lms.exam.service;
 
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
-import com.lms.exam.domain.ExamType;
-import com.lms.exam.domain.ExamMode;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -19,7 +16,7 @@ public interface ExaminationService {
     Examination get(UUID organisationId, UUID examId, UUID actorId, boolean administrator);
 
     Page<Examination> search(UUID organisationId, UUID actorId, boolean administrator,
-                             ExamStatus status, UUID categoryId, ExamType type, ExamMode mode,
+                             String status, UUID categoryId, String type, String mode,
                              String query, Pageable pageable);
 
     void delete(UUID organisationId, UUID examId, UUID actorId, boolean administrator);
@@ -28,15 +25,15 @@ public interface ExaminationService {
 
     Examination transition(
             UUID organisationId, UUID examId, UUID actorId, UUID correlationId,
-            boolean administrator, ExamStatus target, String reason);
+            boolean administrator, String target, String reason);
 
     record CreateExamCommand(
             String code,
             String name,
             String description,
             UUID categoryId,
-            ExamType type,
-            ExamMode mode,
+            String type,
+            String mode,
             int durationMinutes,
             BigDecimal passingMarks,
             BigDecimal passingPercentage,
@@ -48,8 +45,8 @@ public interface ExaminationService {
             String name,
             String description,
             UUID categoryId,
-            ExamType type,
-            ExamMode mode,
+            String type,
+            String mode,
             int durationMinutes,
             BigDecimal passingMarks,
             BigDecimal passingPercentage,

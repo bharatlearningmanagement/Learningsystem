@@ -1,7 +1,6 @@
 package com.lms.exam.repository;
 
 import com.lms.exam.entity.ExamPaperSnapshot;
-import com.lms.exam.domain.PaperSnapshotStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -19,7 +18,7 @@ public interface ExamPaperSnapshotRepository extends JpaRepository<ExamPaperSnap
     @Query("select s from ExamPaperSnapshot s where s.id = :id and s.examId = :examId")
     Optional<ExamPaperSnapshot> findLockedByIdAndExamId(@Param("id") UUID id, @Param("examId") UUID examId);
     Optional<ExamPaperSnapshot> findByIdAndExamIdAndStatus(
-            UUID id, UUID examId, PaperSnapshotStatus status);
+            UUID id, UUID examId, String status);
     Optional<ExamPaperSnapshot> findFirstByExamIdAndStatusOrderByVersionNoDesc(
-            UUID examId, PaperSnapshotStatus status);
+            UUID examId, String status);
 }

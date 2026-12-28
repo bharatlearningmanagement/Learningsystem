@@ -1,10 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.SectionSelectionMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -23,9 +20,8 @@ public class ExamSectionRule {
     private UUID id;
     @Column(name = "section_id", nullable = false, updatable = false, unique = true)
     private UUID sectionId;
-    @Enumerated(EnumType.STRING)
     @Column(name = "selection_mode", nullable = false)
-    private SectionSelectionMode selectionMode;
+    private String selectionMode;
     @Column(name = "target_question_count", nullable = false)
     private int targetQuestionCount;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -40,7 +36,7 @@ public class ExamSectionRule {
     }
 
     public static ExamSectionRule create(
-            UUID sectionId, SectionSelectionMode selectionMode,
+            UUID sectionId, String selectionMode,
             int targetQuestionCount, Map<String, String> filterCriteria) {
         ExamSectionRule rule = new ExamSectionRule();
         rule.id = UUID.randomUUID();
@@ -50,7 +46,7 @@ public class ExamSectionRule {
     }
 
     public void update(
-            SectionSelectionMode selectionMode, int targetQuestionCount, Map<String, String> filterCriteria) {
+            String selectionMode, int targetQuestionCount, Map<String, String> filterCriteria) {
         this.selectionMode = selectionMode;
         this.targetQuestionCount = targetQuestionCount;
         this.filterCriteria = Map.copyOf(filterCriteria);
@@ -68,7 +64,7 @@ public class ExamSectionRule {
 
     public UUID getId() { return id; }
     public UUID getSectionId() { return sectionId; }
-    public SectionSelectionMode getSelectionMode() { return selectionMode; }
+    public String getSelectionMode() { return selectionMode; }
     public int getTargetQuestionCount() { return targetQuestionCount; }
     public Map<String, String> getFilterCriteria() { return filterCriteria; }
     public Instant getCreatedAt() { return createdAt; }

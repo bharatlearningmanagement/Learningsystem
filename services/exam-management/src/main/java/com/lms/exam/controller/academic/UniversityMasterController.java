@@ -11,7 +11,6 @@ import com.lms.exam.bean.response.academic.UniversityResponses.ActiveBrandingRes
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityAuditResponse;
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityBrandingResponse;
 import com.lms.exam.bean.response.academic.UniversityResponses.UniversityResponse;
-import com.lms.exam.domain.academic.UniversityStatus;
 import com.lms.exam.service.academic.UniversityMasterService;
 import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,7 +52,7 @@ public class UniversityMasterController {
     @GetMapping
     @Operation(summary = "List universities for the authenticated organisation")
     public Page<UniversityResponse> list(
-            @RequestParam(required = false) UniversityStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,

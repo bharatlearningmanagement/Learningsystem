@@ -53,6 +53,9 @@ app:
 user-service:
   base-url: ${USER_SERVICE_BASE_URL:http://localhost:8081}
 
+role-management:
+  base-url: ${ROLE_MANAGEMENT_BASE_URL:http://localhost:8083}
+
 question-bank:
   base-url: ${QUESTION_BANK_BASE_URL:}
   grading-path: ${QUESTION_BANK_GRADING_PATH:/api/v1/question-attempts/grade}

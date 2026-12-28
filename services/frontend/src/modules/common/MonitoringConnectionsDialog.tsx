@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Alert, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useUserDirectory } from "../../shared/useUserDirectory";
 import PaginationBar, { paginate } from "./PaginationBar";
 
 type Session = {
@@ -16,6 +17,7 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
   examId: string; examName: string; onClose: () => void;
 }) {
   const [sessions, setSessions] = useState<Session[]>([]);
+  const { resolveActor } = useUserDirectory();
   const [selected, setSelected] = useState<Session | null>(null);
   const [interruptions, setInterruptions] = useState<Interruption[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
@@ -69,9 +71,6 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
     action: "warn" | "lock" | "unlock" | "terminate"
   ) => {
     const reason = actionNote.trim() || `Proctor ${action} action`;
-    if (action === "terminate" && !window.confirm("Terminate this examination attempt? Saved answers will be preserved.")) {
-      return;
-    }
     setBusy(true);
     setError("");
     setNotice("");
@@ -102,10 +101,9 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
   };
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="md" aria-labelledby="connections-title">
-      <DialogTitle id="connections-title">Live Monitoring & Proctor Controls — {examName}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
+    <Paper variant="outlined" sx={{ p: 3, my: 2 }} aria-labelledby="connections-title">
+      <Typography id="connections-title" variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Live Monitoring & Proctor Controls — {examName}</Typography>
+      <Stack spacing={2}>
           <Alert severity="info">
             Shows live browser heartbeat sessions and lets authorised proctors issue warnings, lock/unlock attempts, or terminate sessions with full audit history.
           </Alert>
@@ -137,8 +135,15 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
                       Last heartbeat: {new Date(session.lastHeartbeatAt).toLocaleString()}
                     </Typography>
                   </Stack>
-                  <Typography variant="body2">Candidate: <code>{session.candidateId}</code></Typography>
-                  <Typography variant="body2">Attempt: <code>{session.attemptId}</code></Typography>
+                  {(() => {
+                    const candidate = resolveActor(session.candidateId);
+                    return (
+                      <Typography variant="body2">
+                        Candidate: <strong>{candidate?.name ?? session.candidateId.slice(0, 8)}</strong>
+                        {candidate?.email ? ` (${candidate.email})` : ""}
+                      </Typography>
+                    );
+                  })()}
                 </Box>
                 <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
                   <Button size="small" variant="outlined" onClick={() => { setSelected(session); setHistoryPage(0); setInterruptions([]); }}>
@@ -219,7 +224,6 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
 
           <Button onClick={onClose}>Close</Button>
         </Stack>
-      </DialogContent>
-    </Dialog>
+    </Paper>
   );
 }

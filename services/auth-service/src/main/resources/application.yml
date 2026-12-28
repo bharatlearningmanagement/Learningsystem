@@ -43,6 +43,9 @@ app:
   session:
     idle-timeout-seconds: ${SESSION_IDLE_SECONDS:1200}
 
+role-management:
+  base-url: ${ROLE_MANAGEMENT_BASE_URL:http://localhost:8083}
+
 
 springdoc:
   api-docs:

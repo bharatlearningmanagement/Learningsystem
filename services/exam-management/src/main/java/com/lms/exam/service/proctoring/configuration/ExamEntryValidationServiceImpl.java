@@ -82,7 +82,7 @@ public class ExamEntryValidationServiceImpl implements ExamEntryValidationServic
 
         var assignmentRows = jdbc.query("""
                 SELECT id, max_attempts FROM exam_assignments
-                WHERE exam_id = ? AND candidate_id = ? AND status = 'ASSIGNED'
+                WHERE exam_id = ? AND candidate_id = ? AND assignment_status = 'ASSIGNED'
                 """, (rs, row) -> new AssignmentRow(rs.getObject("id", UUID.class), rs.getInt("max_attempts")),
                 examId, candidateId);
         boolean assigned = !assignmentRows.isEmpty();

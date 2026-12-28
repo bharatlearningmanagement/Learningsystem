@@ -1,6 +1,6 @@
-import { createElement, lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
-const HomeTab = () => createElement("div", null, "Home");
+const HomeTab = lazy(() => import("./features/StudentHomeTab"));
 const EnrolmentTab = lazy(() => import("./features/EnrolmentTab"));
 const ExaminationManagementTab = lazy(() => import("./features/ExaminationManagementTab"));
 const StudentSubjectsTab = lazy(() => import("./features/StudentSubjectsTab"));
@@ -17,7 +17,7 @@ export type StudentTab = {
 
 export const STUDENT_TABS: StudentTab[] = [
   { id: "home", label: "Home", path: "home", order: 10, enabled: true,
-    component: lazy(() => Promise.resolve({ default: HomeTab })) },
+    component: HomeTab },
   { id: "enrolment", label: "Enrolment", path: "enrolment", order: 20, enabled: true,
     component: EnrolmentTab },
   { id: "subjects", label: "My Subjects", path: "subjects", order: 25, enabled: true,

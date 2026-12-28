@@ -4,11 +4,8 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
+  Paper,
   Stack,
   Radio,
   Checkbox,
@@ -123,7 +120,19 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
   const [cameraError, setCameraError] = useState("");
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
+  const [readinessLoading, setReadinessLoading] = useState(false);
+  const [readiness, setReadiness] = useState<{
+    overallStatus: string;
+    canStart: boolean;
+    canResume: boolean;
+    checks: { code: string; name: string; status: string; mandatory: boolean; message?: string; requiredAction?: string }[];
+    blockingReasons: string[];
+  } | null>(null);
   const [started, setStarted] = useState(false);
+  const [clockMs, setClockMs] = useState(() => Date.now());
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [sectionElapsedMs, setSectionElapsedMs] = useState<Record<string, number>>({});
+  const sectionTickRef = useRef<number | null>(null);
   const [issueDescription, setIssueDescription] = useState("");
   const [issueSubmitting, setIssueSubmitting] = useState(false);
   const [issueMessage, setIssueMessage] = useState("");
@@ -161,6 +170,82 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
   }, [cameraReady]);
 
   const heartbeatAttemptId = attempt?.status === "IN_PROGRESS" ? attempt.attemptId : null;
+  const firstSectionId = paper?.sections[0]?.sectionId ?? null;
+  useEffect(() => {
+    if (!firstSectionId) return;
+    setActiveSectionId((current) =>
+      current && paper?.sections.some((s) => s.sectionId === current) ? current : firstSectionId
+    );
+  }, [firstSectionId, paper]);
+
+  useEffect(() => {
+    if (!heartbeatAttemptId) return;
+    try {
+      const saved = window.sessionStorage.getItem(`exam-section-timers:${heartbeatAttemptId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, number>;
+        if (parsed && typeof parsed === "object") setSectionElapsedMs(parsed);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [heartbeatAttemptId]);
+
+  useEffect(() => {
+    if (!open || !heartbeatAttemptId) return;
+    setClockMs(Date.now());
+    sectionTickRef.current = Date.now();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const delta = sectionTickRef.current === null ? 1000 : Math.max(0, now - sectionTickRef.current);
+      sectionTickRef.current = now;
+      setClockMs(now);
+      if (activeSectionId) {
+        setSectionElapsedMs((prev) => {
+          const next = { ...prev, [activeSectionId]: (prev[activeSectionId] ?? 0) + delta };
+          try {
+            window.sessionStorage.setItem(`exam-section-timers:${heartbeatAttemptId}`, JSON.stringify(next));
+          } catch {
+            // Ignore storage errors
+          }
+          return next;
+        });
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, heartbeatAttemptId, activeSectionId]);
+
+  const remainingMs =
+    attempt?.status === "IN_PROGRESS" && attempt.deadlineAt
+      ? Math.max(0, new Date(attempt.deadlineAt).getTime() - clockMs)
+      : null;
+  const timerUrgency =
+    remainingMs === null
+      ? "normal"
+      : remainingMs <= 2 * 60 * 1000
+        ? "danger"
+        : remainingMs <= 10 * 60 * 1000
+          ? "warning"
+          : "normal";
+  const formatCountdown = (ms: number) => {
+    const totalSeconds = Math.floor(ms / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    return [hours, minutes, seconds].map((n) => String(n).padStart(2, "0")).join(":");
+  };
+  const getSectionRemainingMs = (section: CandidatePaper["sections"][number]): number | null => {
+    if (attempt?.status !== "IN_PROGRESS" || !section.durationMinutes || section.durationMinutes <= 0) {
+      return null;
+    }
+    const raw = Math.max(0, section.durationMinutes * 60_000 - (sectionElapsedMs[section.sectionId] ?? 0));
+    return remainingMs === null ? raw : Math.min(raw, remainingMs);
+  };
+  const getSectionUrgency = (ms: number | null) =>
+    ms === null ? "normal" : ms <= 60_000 ? "danger" : ms <= 5 * 60_000 ? "warning" : "normal";
+  const activeSection = paper?.sections.find((s) => s.sectionId === activeSectionId) ?? paper?.sections[0] ?? null;
+  const activeSectionRemainingMs = activeSection ? getSectionRemainingMs(activeSection) : null;
+
   useEffect(() => {
     if (!open || !heartbeatAttemptId) return;
     let active = true;
@@ -183,6 +268,31 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
     const timer = window.setInterval(() => void sendHeartbeat(), 25_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [open, heartbeatAttemptId]);
+
+  const loadReadiness = async () => {
+    setReadinessLoading(true);
+    try {
+      const { data } = await api.get<{
+        overallStatus: string;
+        canStart: boolean;
+        canResume: boolean;
+        checks: { code: string; name: string; status: string; mandatory: boolean; message?: string; requiredAction?: string }[];
+        blockingReasons: string[];
+      }>(`/v1/student/examinations/${examId}/readiness`);
+      if (mounted.current) setReadiness(data);
+    } catch {
+      if (mounted.current) setReadiness(null);
+    } finally {
+      if (mounted.current) setReadinessLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open && examId && !started) {
+      void loadReadiness();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, examId, started]);
 
   async function enableCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -218,10 +328,12 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
     } catch (reason) {
       const failure = reason as { name?: string; message?: string };
       setCameraError(failure.name === "NotAllowedError"
-        ? "Camera permission was denied. Allow camera access in your browser and try again."
+        ? "Camera permission was denied. Allow camera access in your browser settings and click Retry camera."
         : failure.name === "NotFoundError"
-          ? "No camera was found. Connect a camera and try again."
-          : failure.message || "Camera could not be enabled. Check your browser permissions and device.");
+          ? "No camera was found on this device. Connect a camera and click Retry camera."
+          : failure.name === "NotReadableError"
+            ? "Camera is already in use by another app or tab. Close it and click Retry camera."
+            : failure.message || "Camera could not be enabled. Check your browser permissions and device.");
     } finally {
       if (mounted.current) setCameraLoading(false);
     }
@@ -357,19 +469,59 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
     return JSON.stringify(option) ?? String(option);
   }
 
+  if (!open) return null;
+
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" className="candidate-exam-dialog"
+    <Paper variant="outlined" className="candidate-exam-dialog" sx={{ my: 2, p: 0, overflow: "hidden" }}
       aria-labelledby="candidate-exam-title">
-      <DialogTitle className="candidate-exam-header">
-        <Typography component="span" className="candidate-exam-eyebrow">Examination workspace</Typography>
-        <Typography id="candidate-exam-title" component="h2" className="candidate-exam-title">
-          {examName}
-        </Typography>
-        <Typography component="span" className="candidate-exam-header-caption">
-          {started ? "Your question paper" : "Get ready for your examination"}
-        </Typography>
-      </DialogTitle>
-      <DialogContent className="candidate-exam-content">
+      <Box className="candidate-exam-header" sx={{ p: 2.5 }}>
+        <Box className="candidate-exam-header-row">
+          <Box sx={{ minWidth: 0 }}>
+            <Typography component="span" className="candidate-exam-eyebrow">Examination workspace</Typography>
+            <Typography id="candidate-exam-title" component="h2" className="candidate-exam-title">
+              {examName}
+            </Typography>
+            <Typography component="span" className="candidate-exam-header-caption">
+              {started ? "Your question paper" : "Get ready for your examination"}
+            </Typography>
+          </Box>
+          {(activeSectionRemainingMs !== null || remainingMs !== null) && (
+            <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: "wrap" }}>
+              {activeSection && activeSectionRemainingMs !== null && (
+                <Box
+                  className={`candidate-exam-timer is-${getSectionUrgency(activeSectionRemainingMs)}`}
+                  role="timer"
+                  aria-live="off"
+                  aria-label={`Section ${activeSection.sequence} time remaining`}
+                >
+                  <Typography component="span" className="candidate-exam-timer-label">
+                    Section {activeSection.sequence} timer
+                  </Typography>
+                  <Typography component="span" className="candidate-exam-timer-value">
+                    {activeSectionRemainingMs === 0 ? "00:00:00 · Time up" : formatCountdown(activeSectionRemainingMs)}
+                  </Typography>
+                </Box>
+              )}
+              {remainingMs !== null && (
+                <Box
+                  className={`candidate-exam-timer is-${timerUrgency}`}
+                  role="timer"
+                  aria-live="off"
+                  aria-label="Time remaining"
+                >
+                  <Typography component="span" className="candidate-exam-timer-label">
+                    Exam time remaining
+                  </Typography>
+                  <Typography component="span" className="candidate-exam-timer-value">
+                    {remainingMs === 0 ? "00:00:00 · Time up" : formatCountdown(remainingMs)}
+                  </Typography>
+                </Box>
+              )}
+            </Stack>
+          )}
+        </Box>
+      </Box>
+      <Box className="candidate-exam-content" sx={{ p: 2.5 }}>
         <Stack spacing={2} className="candidate-exam-content-inner">
           {!started && (
             <Box className="candidate-exam-welcome">
@@ -429,8 +581,8 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
                   <Typography className="candidate-camera-step">2. Check your preview</Typography>
                   <Typography variant="body2">Make sure your camera is working before you continue.</Typography>
                   <Button variant={cameraReady ? "outlined" : "contained"} onClick={() => void enableCamera()}
-                    disabled={cameraLoading || cameraReady}>
-                    {cameraLoading ? "Enabling camera…" : cameraReady ? "Camera enabled" : "Enable camera"}
+                    disabled={cameraLoading}>
+                    {cameraLoading ? "Enabling camera…" : cameraReady ? "Re-check camera" : cameraError ? "Retry camera" : "Enable camera"}
                   </Button>
                 </Box>
               </Box>
@@ -438,6 +590,47 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
                 Your preview stays on this device. This check does not record or transmit video.
               </Typography>
             </Box>
+          )}
+          {!started && (
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <Stack spacing={1.25}>
+                <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    Pre-Examination Readiness Gate
+                  </Typography>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                    {readiness && (
+                      <Chip
+                        size="small"
+                        label={readiness.overallStatus}
+                        color={readiness.canStart ? "success" : "warning"}
+                      />
+                    )}
+                    <Button size="small" variant="outlined" onClick={() => void loadReadiness()} disabled={readinessLoading}>
+                      {readinessLoading ? "Checking…" : "Re-check"}
+                    </Button>
+                  </Stack>
+                </Stack>
+                {readiness?.checks?.map((chk) => (
+                  <Stack key={chk.code} direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <Typography variant="body2">
+                      <strong>{chk.name}</strong>{chk.message ? ` — ${chk.message}` : ""}
+                    </Typography>
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={chk.status}
+                      color={chk.status === "PASSED" ? "success" : chk.status === "FAILED" ? "error" : chk.status === "PENDING" ? "warning" : "default"}
+                    />
+                  </Stack>
+                ))}
+                {readiness && readiness.blockingReasons.length > 0 && (
+                  <Alert severity="warning">
+                    <strong>Action required:</strong> {readiness.blockingReasons.join(" · ")}
+                  </Alert>
+                )}
+              </Stack>
+            </Paper>
           )}
           {loading && (
             <Box role="status" sx={{ py: 4, display: "flex", justifyContent: "center" }}>
@@ -498,21 +691,58 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
               {attempt && (
                 <Alert severity={attempt.status === "IN_PROGRESS" ? "info" : "success"}>
                   {attempt.status === "IN_PROGRESS"
-                    ? `Attempt ${attempt.attemptId.slice(0, 8)} · deadline ${new Date(attempt.deadlineAt).toLocaleString()}`
-                    : `Attempt ${attempt.status.toLowerCase().replace("_", " ")}${attempt.score === null ? "" : ` · score ${attempt.score}/${attempt.maximumScore}${attempt.outcome ? ` · ${attempt.outcome}` : ""}`}`}
+                    ? `${examName} · In progress · deadline ${new Date(attempt.deadlineAt).toLocaleString()}`
+                    : `${examName} · ${attempt.status.toLowerCase().replace("_", " ")}${attempt.score === null ? "" : ` · score ${attempt.score}/${attempt.maximumScore}${attempt.outcome ? ` · ${attempt.outcome}` : ""}`}`}
                 </Alert>
               )}
-              {paper.sections.map((section) => (
+              {paper.sections.length > 1 && (
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }} className="candidate-section-tabs" role="tablist" aria-label="Examination sections">
+                  {paper.sections.map((section) => {
+                    const secRemaining = getSectionRemainingMs(section);
+                    const isActive = activeSection?.sectionId === section.sectionId;
+                    return (
+                      <Button
+                        key={section.sectionId}
+                        role="tab"
+                        aria-selected={isActive}
+                        variant={isActive ? "contained" : "outlined"}
+                        size="small"
+                        onClick={() => setActiveSectionId(section.sectionId)}
+                        sx={{ textTransform: "none", fontWeight: 600 }}
+                      >
+                        {`Section ${section.sequence}: ${section.name}`}
+                        {secRemaining !== null ? ` · ${formatCountdown(secRemaining)}` : ""}
+                      </Button>
+                    );
+                  })}
+                </Stack>
+              )}
+              {(paper.sections.length > 1 ? paper.sections.filter((s) => s.sectionId === activeSection?.sectionId) : paper.sections).map((section) => {
+                const secRemaining = getSectionRemainingMs(section);
+                const secUrgency = getSectionUrgency(secRemaining);
+                return (
                 <Box key={section.sectionId} className="candidate-paper-section">
                   <Box className="candidate-section-heading">
                     <Box>
                       <Typography className="candidate-section-label">Section {section.sequence}</Typography>
                       <Typography variant="h6" component="h3" className="candidate-section-title">{section.name}</Typography>
                     </Box>
-                    <Typography className="candidate-section-meta">
-                      {section.questions.length} {section.questions.length === 1 ? "question" : "questions"}
-                      {section.durationMinutes ? ` · ${section.durationMinutes} min` : ""}
-                    </Typography>
+                    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                      <Typography className="candidate-section-meta">
+                        {section.questions.length} {section.questions.length === 1 ? "question" : "questions"}
+                      </Typography>
+                      {secRemaining !== null ? (
+                        <Chip
+                          size="small"
+                          label={secRemaining === 0 ? "Section time up" : `Section timer · ${formatCountdown(secRemaining)}`}
+                          color={secUrgency === "danger" ? "error" : secUrgency === "warning" ? "warning" : "primary"}
+                          variant={secUrgency === "normal" ? "outlined" : "filled"}
+                          sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
+                        />
+                      ) : section.durationMinutes ? (
+                        <Typography className="candidate-section-meta">{section.durationMinutes} min</Typography>
+                      ) : null}
+                    </Stack>
                   </Box>
                   {section.description && (
                     <Typography color="text.secondary">{section.description}</Typography>
@@ -603,14 +833,21 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
                   </Stack>
                   <Divider sx={{ mt: 2 }} />
                 </Box>
-              ))}
+                );
+              })}
             </>
           )}
         </Stack>
-      </DialogContent>
-      <DialogActions className="candidate-exam-actions">
-        <Typography className="candidate-exam-actions-note">
-          {attempt?.status === "IN_PROGRESS" ? "Your exam timer continues if you close this window." : ""}
+      </Box>
+      <Box className="candidate-exam-actions" sx={{ p: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1.5, borderTop: 1, borderColor: "divider", flexWrap: "wrap" }}>
+        <Typography className="candidate-exam-actions-note" color={webcamRequired && !cameraReady && !started ? "warning.dark" : "text.secondary"}>
+          {!started && typeof webcamRequired === "boolean" && webcamRequired && !cameraReady
+            ? "Enable your camera above to unlock Start Examination."
+            : !started && readiness && !readiness.canStart && readiness.blockingReasons.length > 0
+              ? `Blocked: ${readiness.blockingReasons[0]}`
+              : attempt?.status === "IN_PROGRESS"
+                ? "Your exam timer continues if you close this window."
+                : ""}
         </Typography>
         <Button onClick={onClose} variant="outlined">Close</Button>
         {!started && (
@@ -625,10 +862,10 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
             onClick={() => void submitAttempt()}
             disabled={loading || submitting}
           >
-            {submitting ? "Submitting…" : "Submit examination"}
+            {submitting ? "Completing…" : "Complete examination"}
           </Button>
         )}
-      </DialogActions>
-    </Dialog>
+      </Box>
+    </Paper>
   );
 }

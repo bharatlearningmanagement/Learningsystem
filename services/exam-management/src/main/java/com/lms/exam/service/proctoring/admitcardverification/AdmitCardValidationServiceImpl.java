@@ -31,7 +31,7 @@ public class AdmitCardValidationServiceImpl implements AdmitCardValidationServic
                     SELECT 1 FROM exam_assignments a
                     JOIN examinations e ON e.id = a.exam_id
                     WHERE e.organisation_id = ? AND a.exam_id = ?
-                      AND a.candidate_id = ? AND a.status = 'ASSIGNED'
+                      AND a.candidate_id = ? AND a.assignment_status = 'ASSIGNED'
                 )
                 """, Boolean.class, organisationId, examId, candidateId);
         boolean registrationVerified = Boolean.TRUE.equals(assigned);

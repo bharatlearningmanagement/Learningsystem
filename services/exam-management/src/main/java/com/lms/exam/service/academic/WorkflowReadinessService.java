@@ -36,11 +36,11 @@ public class WorkflowReadinessService {
         List<String> done = new ArrayList<>();
         List<String> missing = new ArrayList<>();
 
-        long depts = count("SELECT COUNT(*) FROM academic_departments WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, universityId);
-        long sessions = count("SELECT COUNT(*) FROM academic_sessions WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, universityId);
-        long subjects = count("SELECT COUNT(*) FROM subjects WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, universityId);
+        long depts = count("SELECT COUNT(*) FROM academic_departments WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, universityId, universityId);
+        long sessions = count("SELECT COUNT(*) FROM academic_sessions WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, universityId, universityId);
+        long subjects = count("SELECT COUNT(*) FROM subjects WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, universityId, universityId);
         long structures = count("SELECT COUNT(*) FROM programme_structures WHERE organisation_id = ? AND status = 'ACTIVE'", orgId);
-        long blueprints = count("SELECT COUNT(*) FROM question_paper_blueprints WHERE organisation_id = ? AND status = 'APPROVED' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, universityId);
+        long blueprints = count("SELECT COUNT(*) FROM question_paper_blueprints WHERE organisation_id = ? AND status = 'APPROVED' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, universityId, universityId);
 
         if (depts > 0) done.add("Active departments configured (" + depts + ")");
         else missing.add("Configure at least one active department");

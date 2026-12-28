@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Dialog, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, MenuItem, Paper, Stack, TextField, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useUserDirectory } from "../../shared/useUserDirectory";
 
 type Incident = {
   id: string; candidateId: string; attemptId: string; description: string;
@@ -16,6 +17,7 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
   examId: string; examName: string; onClose: () => void;
 }) {
   const [items, setItems] = useState<Incident[]>([]);
+  const { resolveActor } = useUserDirectory();
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Incident | null>(null);
   const [history, setHistory] = useState<History[]>([]);
@@ -65,19 +67,24 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
     ? ["UNDER_REVIEW"] : selected?.status === "UNDER_REVIEW"
       ? ["NEEDS_MORE_INFORMATION", "DISMISSED", "RESOLVED"] : [];
 
-  return <Dialog open onClose={onClose} fullWidth maxWidth="md" aria-labelledby="incident-dialog-title">
-    <DialogTitle id="incident-dialog-title">Technical issue reports — {examName}</DialogTitle>
-    <DialogContent>
-      <Stack spacing={2} sx={{ mt: 1 }}>
-        <Alert severity="info">Candidate-reported technical issues are not evidence of misconduct. Only administrators can review these reports.</Alert>
+  const formatCandidate = (id: string) => {
+    const actor = resolveActor(id);
+    if (!actor) return id.slice(0, 8);
+    return actor.email ? `${actor.name} (${actor.email})` : actor.name;
+  };
+
+  return <Paper variant="outlined" sx={{ p: 3, my: 2 }} aria-labelledby="incident-dialog-title">
+    <Typography id="incident-dialog-title" variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Technical issue reports — {examName}</Typography>
+    <Stack spacing={2}>
+        <Alert severity="info">Candidate-reported technical issues are not evidence of misconduct. Authorised proctors and administrators can review these reports.</Alert>
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {items.length === 0 && <Typography>No reports on this page.</Typography>}
         {items.map((item) => <Box key={item.id} sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 2 }}>
-          <Typography>{item.description}</Typography>
+          <Typography sx={{ fontWeight: 600, mb: 0.5 }}>{item.description}</Typography>
           <Typography variant="body2" color="text.secondary">
-            Candidate {item.candidateId} · Attempt {item.attemptId} · {item.status.replaceAll("_", " ")} · {new Date(item.createdAt).toLocaleString()}
+            Reported by: <strong>{formatCandidate(item.candidateId)}</strong> · Status: {item.status.replaceAll("_", " ")} · {new Date(item.createdAt).toLocaleString()}
           </Typography>
-          <Button onClick={() => select(item)}>Review report</Button>
+          <Button size="small" sx={{ mt: 1 }} onClick={() => select(item)}>Review report</Button>
         </Box>)}
         <Stack direction="row" spacing={1}>
           <Button disabled={page === 0} onClick={() => setPage((value) => value - 1)}>Previous</Button>
@@ -85,12 +92,13 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
           <Button disabled={items.length < 50} onClick={() => setPage((value) => value + 1)}>Next</Button>
           <Button onClick={() => setRefresh((value) => value + 1)}>Refresh</Button>
         </Stack>
-        {selected && <Box component="section" aria-label="Review selected report">
-          <Typography variant="h6">Review report {selected.id}</Typography>
-          <Typography>Status: {selected.status.replaceAll("_", " ")}</Typography>
-          <Typography variant="subtitle2" sx={{ mt: 1 }}>Review history (first 100 entries)</Typography>
+        {selected && <Box component="section" aria-label="Review selected report" sx={{ p: 2, border: 1, borderColor: "primary.light", borderRadius: 2, bgcolor: "#F8FAFC" }}>
+          <Typography variant="h6">Review report — {formatCandidate(selected.candidateId)}</Typography>
+          <Typography sx={{ mt: 0.5 }}><strong>Candidate message:</strong> {selected.description}</Typography>
+          <Typography variant="body2" color="text.secondary">Status: {selected.status.replaceAll("_", " ")}</Typography>
+          <Typography variant="subtitle2" sx={{ mt: 1.5 }}>Review history (first 100 entries)</Typography>
           {history.map((entry) => <Typography key={entry.id} variant="body2">
-            {new Date(entry.occurredAt).toLocaleString()} · {entry.action.replaceAll("_", " ")} · {entry.actorId}
+            {new Date(entry.occurredAt).toLocaleString()} · {entry.action.replaceAll("_", " ")} · {formatCandidate(entry.actorId)}
             {entry.notes ? ` · ${entry.notes}` : ""}
           </Typography>)}
           {options.length > 0 && <Stack spacing={1.5} sx={{ mt: 2 }}>
@@ -106,6 +114,5 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
         </Box>}
         <Button onClick={onClose}>Close</Button>
       </Stack>
-    </DialogContent>
-  </Dialog>;
+  </Paper>;
 }

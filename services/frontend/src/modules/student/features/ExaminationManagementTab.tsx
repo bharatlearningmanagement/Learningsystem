@@ -185,6 +185,8 @@ export default function ExaminationManagementTab() {
 
   return (
     <Box className="exams-page">
+      {!paperExam && !consentExam && (
+        <>
       <Box className="exams-hero">
         <Box>
           <Typography className="eyebrow">YOUR LEARNING</Typography>
@@ -276,7 +278,48 @@ export default function ExaminationManagementTab() {
           </FormControl>
         </Stack>
       </Box>
+        </>
+      )}
 
+      <ExamConsentDialog
+        open={Boolean(consentExam)}
+        examId={consentExam?.examId ?? null}
+        examName={consentExam?.name ?? ""}
+        onDeclined={() => setConsentExam(null)}
+        onAccepted={() => {
+          const exam = consentExam;
+          setConsentExam(null);
+          if (!exam) return;
+          void (async () => {
+            try {
+              await startSecuritySession(exam.examId);
+              await verifySecuritySession(exam.examId);
+              if (exam.webcamRequired && typeof navigator.mediaDevices?.getDisplayMedia === "function") {
+                await startMonitoredScreenShare(exam.examId, () => {
+                  setAttemptError(
+                    "Screen sharing stopped unexpectedly. Your saved answers are preserved — please contact your proctor or resume sharing."
+                  );
+                });
+              }
+            } catch {
+              // Proceed gracefully when optional pre-exam security APIs are not enforced for this exam
+            }
+            setPaperExam(exam);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          })();
+        }}
+      />
+      {paperExam && (
+        <CandidateExamPaperDialog
+          examId={paperExam.examId}
+          examName={paperExam.name}
+          webcamRequired={paperExam.webcamRequired}
+          open
+          onClose={() => { setPaperExam(null); void loadAttempts(); }}
+        />
+      )}
+
+      {!consentExam && !paperExam && (<>
       {loading && loadedExams.length === 0 ? (
         <Box className="exam-loading" role="status">
           <CircularProgress />
@@ -450,42 +493,7 @@ export default function ExaminationManagementTab() {
           </Stack>
         </Box>
       )}
-      <ExamConsentDialog
-        open={Boolean(consentExam)}
-        examId={consentExam?.examId ?? null}
-        examName={consentExam?.name ?? ""}
-        onDeclined={() => setConsentExam(null)}
-        onAccepted={() => {
-          const exam = consentExam;
-          setConsentExam(null);
-          if (!exam) return;
-          void (async () => {
-            try {
-              await startSecuritySession(exam.examId);
-              await verifySecuritySession(exam.examId);
-              if (exam.webcamRequired && typeof navigator.mediaDevices?.getDisplayMedia === "function") {
-                await startMonitoredScreenShare(exam.examId, () => {
-                  setAttemptError(
-                    "Screen sharing stopped unexpectedly. Your saved answers are preserved — please contact your proctor or resume sharing."
-                  );
-                });
-              }
-            } catch {
-              // Proceed gracefully when optional pre-exam security APIs are not enforced for this exam
-            }
-            setPaperExam(exam);
-          })();
-        }}
-      />
-      {paperExam && (
-        <CandidateExamPaperDialog
-          examId={paperExam.examId}
-          examName={paperExam.name}
-          webcamRequired={paperExam.webcamRequired}
-          open
-          onClose={() => { setPaperExam(null); void loadAttempts(); }}
-        />
-      )}
+      </>)}
     </Box>
   );
 }

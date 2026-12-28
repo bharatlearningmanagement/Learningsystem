@@ -1,3 +1,12 @@
+.candidate-exam-dialog {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 148px);
+  min-height: 460px;
+  border-radius: 20px;
+  box-shadow: 0 24px 70px rgba(15, 35, 57, 0.14);
+}
+
 .candidate-exam-dialog .MuiDialog-paper {
   max-height: calc(100% - 48px);
   border-radius: 20px;
@@ -9,6 +18,52 @@
   padding: 20px 30px !important;
   color: #fff;
   background: linear-gradient(120deg, #173858, #25577b 65%, #21655f);
+}
+
+.candidate-exam-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.candidate-exam-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(4px);
+  flex-shrink: 0;
+}
+
+.candidate-exam-timer.is-warning {
+  border-color: #f6c453;
+  background: rgba(245, 158, 11, 0.26);
+}
+
+.candidate-exam-timer.is-danger {
+  border-color: #fca5a5;
+  background: rgba(220, 38, 38, 0.34);
+}
+
+.candidate-exam-timer-label {
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase;
+  color: #d8ecf3;
+}
+
+.candidate-exam-timer-value {
+  font-size: 1.3rem !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2 !important;
+  color: #fff;
 }
 
 .candidate-exam-eyebrow {
@@ -36,7 +91,9 @@
 }
 
 .candidate-exam-dialog .candidate-exam-content {
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
   padding: 24px 30px 32px !important;
   background: #f5f8fb;
 }
@@ -175,6 +232,13 @@
   padding-top: 8px;
 }
 
+.candidate-section-tabs {
+  padding: 10px 12px;
+  border: 1px solid #d5e2eb;
+  border-radius: 12px;
+  background: #fff;
+}
+
 .candidate-section-heading {
   align-items: center;
   flex-wrap: wrap;
@@ -311,6 +375,10 @@
 }
 
 @media (max-width: 600px) {
+  .candidate-exam-dialog {
+    max-height: calc(100vh - 96px);
+  }
+
   .candidate-exam-dialog .MuiDialog-paper {
     margin: 12px;
     width: calc(100% - 24px);

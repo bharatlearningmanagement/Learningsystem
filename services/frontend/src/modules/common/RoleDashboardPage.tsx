@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { api, type ApiError } from "../../shared/api";
+import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { roleDisplayLabel } from "../../shared/roles";
 import PageGuideCard from "./PageGuideCard";
@@ -80,17 +81,25 @@ export default function RoleDashboardPage() {
       .finally(() => setLoading(false));
   }, [activeUniversityId]);
 
+  const authRole = useAuthStore((s) => s.role);
+  const effectiveRole = authRole ?? summary?.role ?? null;
+  const isProctorRole = effectiveRole === "PROCTOR" || effectiveRole === "INVIGILATOR";
   const kpis = summary
-    ? [
-        { label: "Published Exams", value: summary.publishedExams, route: "/admin" },
-        { label: "Draft Exams", value: summary.draftExams, route: "/admin" },
-        { label: "Pending Approvals", value: summary.pendingApprovals, route: "/admin/approvals" },
-        { label: "Draft Blueprints", value: summary.blueprintsPending, route: "/admin/blueprints" },
-        { label: "Published Questions", value: summary.publishedQuestions, route: "/admin/question-bank" },
-        { label: "Draft Questions", value: summary.draftQuestions, route: "/admin/question-bank" },
-        { label: "Active Departments", value: summary.departments, route: "/admin/departments" },
-        { label: "Active Subjects", value: summary.subjects, route: "/admin/subjects" },
-      ]
+    ? isProctorRole
+      ? [
+          { label: "Live / Published Exams", value: summary.publishedExams, route: "/admin" },
+          { label: "Total Monitored Scope", value: summary.publishedExams + summary.draftExams, route: "/admin" },
+        ]
+      : [
+          { label: "Published Exams", value: summary.publishedExams, route: "/admin" },
+          { label: "Draft Exams", value: summary.draftExams, route: "/admin" },
+          { label: "Pending Approvals", value: summary.pendingApprovals, route: "/admin/approvals" },
+          { label: "Draft Blueprints", value: summary.blueprintsPending, route: "/admin/blueprints" },
+          { label: "Published Questions", value: summary.publishedQuestions, route: "/admin/question-bank" },
+          { label: "Draft Questions", value: summary.draftQuestions, route: "/admin/question-bank" },
+          { label: "Active Departments", value: summary.departments, route: "/admin/departments" },
+          { label: "Active Subjects", value: summary.subjects, route: "/admin/subjects" },
+        ]
     : [];
 
   return (
@@ -105,7 +114,7 @@ export default function RoleDashboardPage() {
           }}
         >
           <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
-            Role-Aware Workspace · {summary ? roleDisplayLabel(summary.role) : "Dashboard"}
+            Role-Aware Workspace · {effectiveRole ? roleDisplayLabel(effectiveRole) : "Dashboard"}
           </Typography>
           <Typography variant="h4" component="h1">
             What should I do next?
@@ -162,7 +171,7 @@ export default function RoleDashboardPage() {
               ))}
             </Box>
 
-            {readiness && (
+            {readiness && !isProctorRole && (
               <Card variant="outlined" sx={{ borderRadius: 3, bgcolor: readiness.ready ? "#F0FDF4" : "#FFFBEB", borderColor: readiness.ready ? "success.light" : "warning.light" }}>
                 <CardContent>
                   <Stack spacing={1}>

@@ -7,10 +7,6 @@ import {
   CardContent,
   Chip,
   Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Grid,
   MenuItem,
   Stack,
@@ -406,85 +402,91 @@ export default function PlatformAdminPage() {
         </Card>
       )}
 
-      <Dialog open={openCreate} onClose={() => setOpenCreate(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Register New University Tenant</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="University Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
-            <TextField label="University Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-            <TextField label="Contact Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            <TextField select label="Type" value={form.universityType} onChange={(e) => setForm({ ...form, universityType: e.target.value })}>
-              {["PUBLIC", "PRIVATE", "DEEMED", "CENTRAL", "STATE", "AUTONOMOUS", "OPEN"].map((type) => (
-                <MenuItem key={type} value={type}>{type}</MenuItem>
-              ))}
-            </TextField>
-            <TextField select label="Initial Plan" value={form.planCode} onChange={(e) => setForm({ ...form, planCode: e.target.value })}>
-              {["FREE_TRIAL", "BASIC", "PROFESSIONAL", "ENTERPRISE"].map((code) => (
-                <MenuItem key={code} value={code}>{code}</MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenCreate(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => void handleRegister()}>Register</Button>
-        </DialogActions>
-      </Dialog>
+      {openCreate && (
+        <Card variant="outlined" sx={{ mt: 3 }}>
+          <CardContent>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Register New University Tenant</Typography>
+            <Stack spacing={2}>
+              <TextField label="University Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
+              <TextField label="University Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+              <TextField label="Contact Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <TextField select label="Type" value={form.universityType} onChange={(e) => setForm({ ...form, universityType: e.target.value })}>
+                {["PUBLIC", "PRIVATE", "DEEMED", "CENTRAL", "STATE", "AUTONOMOUS", "OPEN"].map((type) => (
+                  <MenuItem key={type} value={type}>{type}</MenuItem>
+                ))}
+              </TextField>
+              <TextField select label="Initial Plan" value={form.planCode} onChange={(e) => setForm({ ...form, planCode: e.target.value })}>
+                {["FREE_TRIAL", "BASIC", "PROFESSIONAL", "ENTERPRISE"].map((code) => (
+                  <MenuItem key={code} value={code}>{code}</MenuItem>
+                ))}
+              </TextField>
+              <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5 }}>
+                <Button onClick={() => setOpenCreate(false)}>Cancel</Button>
+                <Button variant="contained" onClick={() => void handleRegister()}>Register</Button>
+              </Box>
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
 
-      <Dialog open={openDeptCreate} onClose={() => setOpenDeptCreate(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Create Department</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField select fullWidth label="University *" value={deptForm.universityId}
-              onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}>
-              {tenants.map((t) => (
-                <MenuItem key={t.id} value={t.id}>{t.name} ({t.code})</MenuItem>
-              ))}
-            </TextField>
-            <TextField fullWidth required label="Department Code" placeholder="e.g. CSE, ECE"
-              value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
-            <TextField fullWidth required label="Department Name" placeholder="e.g. Computer Science & Engineering"
-              value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} />
-            <TextField fullWidth multiline minRows={2} label="Description (optional)"
-              value={deptForm.description} onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })} />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenDeptCreate(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => void handleCreateDept()}>Create Department</Button>
-        </DialogActions>
-      </Dialog>
+      {openDeptCreate && (
+        <Card variant="outlined" sx={{ mt: 3 }}>
+          <CardContent>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Create Department</Typography>
+            <Stack spacing={2}>
+              <TextField select fullWidth label="University *" value={deptForm.universityId}
+                onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}>
+                {tenants.map((t) => (
+                  <MenuItem key={t.id} value={t.id}>{t.name} ({t.code})</MenuItem>
+                ))}
+              </TextField>
+              <TextField fullWidth required label="Department Code" placeholder="e.g. CSE, ECE"
+                value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
+              <TextField fullWidth required label="Department Name" placeholder="e.g. Computer Science & Engineering"
+                value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} />
+              <TextField fullWidth multiline minRows={2} label="Description (optional)"
+                value={deptForm.description} onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })} />
+              <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5 }}>
+                <Button onClick={() => setOpenDeptCreate(false)}>Cancel</Button>
+                <Button variant="contained" onClick={() => void handleCreateDept()}>Create Department</Button>
+              </Box>
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
 
-      <Dialog open={openUserCreate} onClose={() => setOpenUserCreate(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Create User / Assign University Admin</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField select fullWidth label="University" value={userForm.universityId}
-              onChange={(e) => setUserForm({ ...userForm, universityId: e.target.value })}>
-              <MenuItem value="">Global / Platform</MenuItem>
-              {tenants.map((t) => (
-                <MenuItem key={t.id} value={t.id}>{t.name} ({t.code})</MenuItem>
-              ))}
-            </TextField>
-            <TextField fullWidth required label="Full Name"
-              value={userForm.fullName} onChange={(e) => setUserForm({ ...userForm, fullName: e.target.value })} />
-            <TextField fullWidth required type="email" label="Email ID"
-              value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
-            <TextField fullWidth required type="password" label="Password (min 8 chars)"
-              value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
-            <TextField select fullWidth label="Role (Master Data)" value={userForm.role}
-              onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}>
-              {["UNIVERSITY_ADMIN", "MULTI_UNIVERSITY_ADMIN", "DEPARTMENT_ADMIN", "EXAM_CONTROLLER", "EXAMINER", "PROCTOR", "STUDENT"].map((r) => (
-                <MenuItem key={r} value={r}>{r}</MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenUserCreate(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => void handleCreateUser()}>Create User</Button>
-        </DialogActions>
-      </Dialog>
+      {openUserCreate && (
+        <Card variant="outlined" sx={{ mt: 3 }}>
+          <CardContent>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Create User / Assign University Admin</Typography>
+            <Stack spacing={2}>
+              <TextField select fullWidth label="University" value={userForm.universityId}
+                onChange={(e) => setUserForm({ ...userForm, universityId: e.target.value })}>
+                <MenuItem value="">Global / Platform</MenuItem>
+                {tenants.map((t) => (
+                  <MenuItem key={t.id} value={t.id}>{t.name} ({t.code})</MenuItem>
+                ))}
+              </TextField>
+              <TextField fullWidth required label="Full Name"
+                value={userForm.fullName} onChange={(e) => setUserForm({ ...userForm, fullName: e.target.value })} />
+              <TextField fullWidth required type="email" label="Email ID"
+                value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
+              <TextField fullWidth required type="password" label="Password (min 8 chars)"
+                value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
+              <TextField select fullWidth label="Role (Master Data)" value={userForm.role}
+                onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}>
+                {["UNIVERSITY_ADMIN", "MULTI_UNIVERSITY_ADMIN", "DEPARTMENT_ADMIN", "EXAM_CONTROLLER", "EXAMINER", "PROCTOR", "STUDENT"].map((r) => (
+                  <MenuItem key={r} value={r}>{r}</MenuItem>
+                ))}
+              </TextField>
+              <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5 }}>
+                <Button onClick={() => setOpenUserCreate(false)}>Cancel</Button>
+                <Button variant="contained" onClick={() => void handleCreateUser()}>Create User</Button>
+              </Box>
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
     </Container>
   );
 }

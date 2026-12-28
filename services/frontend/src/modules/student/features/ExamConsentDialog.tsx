@@ -5,12 +5,9 @@ import {
   Button,
   Checkbox,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
   FormControlLabel,
+  Paper,
   Stack,
   Typography,
 } from "@mui/material";
@@ -102,12 +99,14 @@ export default function ExamConsentDialog({
     }
   };
 
+  if (!open) return null;
+
   return (
-    <Dialog open={open} onClose={onDeclined} maxWidth="md" fullWidth>
-      <DialogTitle>
+    <Paper variant="outlined" sx={{ p: 3, my: 2 }}>
+      <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
         Pre-Examination Policy &amp; Consent — {examName}
-      </DialogTitle>
-      <DialogContent dividers>
+      </Typography>
+      <Box>
         {loading ? (
           <Box sx={{ py: 4, display: "flex", justifyContent: "center" }}>
             <CircularProgress />
@@ -172,8 +171,8 @@ export default function ExamConsentDialog({
             </Stack>
           </Stack>
         ) : null}
-      </DialogContent>
-      <DialogActions>
+      </Box>
+      <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5, mt: 2 }}>
         <Button color="inherit" onClick={onDeclined} disabled={busy}>Decline</Button>
         <Button
           variant="contained"
@@ -182,7 +181,7 @@ export default function ExamConsentDialog({
         >
           Accept and Continue
         </Button>
-      </DialogActions>
-    </Dialog>
+      </Box>
+    </Paper>
   );
 }

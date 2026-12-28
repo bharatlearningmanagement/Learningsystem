@@ -1,0 +1,6 @@
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/security/EffectivePermissionResolverTest.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/security/TenantContextSecurityTest.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/service/RoleScopeLevelHierarchyTest.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/service/TenantRbacServiceTest.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/service/UniversityUserServiceTest.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/validator/TenantAccessValidatorTest.java

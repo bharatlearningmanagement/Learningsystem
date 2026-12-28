@@ -27,10 +27,18 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  const url = config.url ?? "";
+  const isPublicAuth =
+    url.includes("/auth/login") ||
+    url.includes("/auth/register") ||
+    url.includes("/auth/forgot-password") ||
+    url.includes("/auth/reset-password");
   const token = useAuthStore.getState().token;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token && !isPublicAuth) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
   const activeUniversityId = useTenantStore.getState().activeUniversityId;
-  if (activeUniversityId && !config.headers["X-Tenant-Id"]) {
+  if (activeUniversityId && !isPublicAuth && !config.headers["X-Tenant-Id"]) {
     config.headers["X-Tenant-Id"] = activeUniversityId;
   }
   return config;

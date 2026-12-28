@@ -100,7 +100,7 @@ export default function HeaderUserMenu() {
               height: 28,
               fontSize: "0.72rem",
               fontWeight: 800,
-              bgcolor: "#0EA5E9",
+              bgcolor: "secondary.main",
               color: "#FFFFFF",
             }}
           >

@@ -209,7 +209,7 @@ export default function EnrolmentTab() {
           p: { xs: 2.5, sm: 3.5 },
           borderRadius: 3,
           color: "#fff",
-          background: "linear-gradient(120deg, #173858, #25577b 65%, #21655f)",
+          background: "linear-gradient(120deg, #4A235A, #5E2E73 65%, #0F766E)",
         }}
       >
         <Stack

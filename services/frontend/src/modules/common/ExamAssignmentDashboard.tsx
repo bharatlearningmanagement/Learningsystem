@@ -306,15 +306,15 @@ export default function ExamAssignmentDashboard() {
         <Stack spacing={3}>
           <Box sx={{
             p: { xs: 2.5, sm: 3.5 }, borderRadius: 4,
-            background: "linear-gradient(112deg, #E6F0F9 0%, #F2F7FC 58%, #E6F4F1 100%)",
-            border: "1px solid #D9E6F1",
+            background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", color: "#FFFFFF", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+            border: "none",
           }}>
             <Chip size="small" label="CANDIDATE ASSIGNMENTS" sx={{
-              mb: 1, bgcolor: "rgba(35,74,114,.09)", color: "primary.dark",
+              mb: 1, bgcolor: "rgba(255,255,255,.16)", color: "#FFFFFF",
               fontWeight: 750, letterSpacing: ".07em", fontSize: 10,
             }} />
-            <Typography variant="h4" component="h1">Assign an examination</Typography>
-            <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+            <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF" }}>Assign an examination</Typography>
+            <Typography sx={{ color: "rgba(255,255,255,.88)", mt: 0.75 }}>
               Select a published assessment, then assign it to students individually or by group.
             </Typography>
           </Box>

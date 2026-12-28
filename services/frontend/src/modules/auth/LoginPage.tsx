@@ -83,7 +83,7 @@ export default function LoginPage() {
   return (
     <Box sx={{
       minHeight: "100vh", display: "flex", alignItems: "center", py: 4,
-      background: "radial-gradient(circle at 15% 15%, #d7edee, transparent 38%), linear-gradient(135deg, #edf5fb, #f8fafc 55%, #e8f4f1)",
+      background: "radial-gradient(circle at 15% 15%, #d7edee, transparent 38%), linear-gradient(135deg, #f3ecf7, #f8fafc 55%, #e8f4f1)",
     }}>
       <Container maxWidth="sm">
         <Paper elevation={0} sx={{

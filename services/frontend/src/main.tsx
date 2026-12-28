@@ -9,9 +9,9 @@ const theme = createTheme({
   palette: {
     mode: "light",
     primary: {
-      main: "#1E4368",
-      dark: "#122C46",
-      light: "#DCE9F5",
+      main: "#4A235A",
+      dark: "#341840",
+      light: "#EFE6F4",
       contrastText: "#FFFFFF",
     },
     secondary: {
@@ -20,12 +20,13 @@ const theme = createTheme({
       light: "#D7F0EC",
       contrastText: "#FFFFFF",
     },
+    info: { main: "#0F766E" },
     success: { main: "#15803D" },
     warning: { main: "#B45309" },
-    error: { main: "#BE123C" },
-    background: { default: "#F4F7FB", paper: "#FFFFFF" },
-    text: { primary: "#142638", secondary: "#52657A" },
-    divider: "#E1E8F0",
+    error: { main: "#B91C1C" },
+    background: { default: "#F7F6F9", paper: "#FFFFFF" },
+    text: { primary: "#1E1B24", secondary: "#5A5366" },
+    divider: "#DDD7E5",
   },
   shape: { borderRadius: 12 },
   typography: {
@@ -52,29 +53,29 @@ const theme = createTheme({
           paddingInline: 16,
           paddingBlock: 7,
           transition: "all .16s ease",
-          "&.Mui-focusVisible": { outline: "3px solid #78B9D2", outlineOffset: 2 },
+          "&.Mui-focusVisible": { outline: "3px solid #A78BFA", outlineOffset: 2 },
         },
         contained: {
-          boxShadow: "0 3px 10px rgba(30,67,104,.16)",
+          boxShadow: "0 3px 10px rgba(74,35,90,.16)",
           "&:hover": {
-            boxShadow: "0 6px 16px rgba(30,67,104,.24)",
+            boxShadow: "0 6px 16px rgba(74,35,90,.26)",
             transform: "translateY(-1px)",
           },
         },
         outlined: {
-          borderColor: "#CBD6E2",
-          "&:hover": { borderColor: "#1E4368", backgroundColor: "rgba(30,67,104,.04)" },
+          borderColor: "#D2C9DE",
+          "&:hover": { borderColor: "#4A235A", backgroundColor: "rgba(74,35,90,.04)" },
         },
       },
     },
     MuiCard: {
       styleOverrides: {
         root: {
-          border: "1px solid #E2E8F0",
-          boxShadow: "0 4px 16px rgba(15,23,42,.04)",
+          border: "1px solid #DDD7E5",
+          boxShadow: "0 4px 16px rgba(30,27,36,.04)",
           transition: "box-shadow .2s ease, border-color .2s ease",
           "&:hover": {
-            boxShadow: "0 8px 24px rgba(15,23,42,.07)",
+            boxShadow: "0 8px 24px rgba(30,27,36,.08)",
           },
         },
       },
@@ -82,20 +83,20 @@ const theme = createTheme({
     MuiPaper: {
       styleOverrides: {
         rounded: { borderRadius: 14 },
-        outlined: { borderColor: "#E2E8F0" },
+        outlined: { borderColor: "#DDD7E5" },
       },
     },
     MuiTableHead: {
       styleOverrides: {
         root: {
-          backgroundColor: "#F1F5F9",
+          backgroundColor: "#F1EEF5",
           "& .MuiTableCell-root": {
             fontWeight: 700,
             fontSize: "0.75rem",
             letterSpacing: "0.04em",
             textTransform: "uppercase",
-            color: "#475569",
-            borderBottom: "1px solid #CBD5E1",
+            color: "#4F465C",
+            borderBottom: "1px solid #D2C9DE",
             paddingBlock: 12,
           },
         },
@@ -112,7 +113,7 @@ const theme = createTheme({
     },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderColor: "#E9EEF4", paddingBlock: 11 },
+        root: { borderColor: "#E6E1EC", paddingBlock: 11 },
       },
     },
     MuiOutlinedInput: {
@@ -125,7 +126,7 @@ const theme = createTheme({
             borderColor: "#64748B",
           },
           "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
-            borderColor: "#1E4368",
+            borderColor: "#4A235A",
             borderWidth: 2,
           },
         },

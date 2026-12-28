@@ -1,5 +1,7 @@
 package com.lms.exam.controller;
 
+
+import com.lms.exam.util.AuthRoleUtils;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.api.mapper.PaperMapper;
 import com.lms.exam.bean.request.PaperItemRequest;
@@ -53,7 +55,7 @@ public class PaperController {
     public ResponseEntity<PaperSnapshotResponse> createSnapshot(
             @PathVariable UUID examId, JwtAuthenticationToken authentication) {
         var snapshot = service.createDraft(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication));
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(snapshot));
     }
 
@@ -65,7 +67,7 @@ public class PaperController {
         UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(service.createRevision(
                 actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
-                isAdministrator(authentication), correlationId)));
+                AuthRoleUtils.isAdministrator(authentication), correlationId)));
     }
 
     @PostMapping("/paper/revisions/{snapshotId}/publish")
@@ -87,7 +89,7 @@ public class PaperController {
         Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
         UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
         service.discardRevision(actorContext.organisationId(authentication), examId, snapshotId,
-                actorContext.userId(authentication), isAdministrator(authentication), correlationId);
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication), correlationId);
         return ResponseEntity.noContent().build();
     }
 
@@ -96,7 +98,7 @@ public class PaperController {
     public List<PaperSnapshotResponse> listSnapshots(
             @PathVariable UUID examId, JwtAuthenticationToken authentication) {
         return service.listSnapshots(actorContext.organisationId(authentication), examId,
-                        actorContext.userId(authentication), isAdministrator(authentication)).stream()
+                        actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication)).stream()
                 .map(mapper::toResponse).toList();
     }
 
@@ -106,7 +108,7 @@ public class PaperController {
             @PathVariable UUID examId, @PathVariable UUID snapshotId,
             @Valid @RequestBody PaperItemRequest request, JwtAuthenticationToken authentication) {
         var item = service.addItem(actorContext.organisationId(authentication), examId, snapshotId,
-                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication), mapper.toCommand(request));
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(item));
     }
 
@@ -115,7 +117,7 @@ public class PaperController {
             @PathVariable UUID examId, @PathVariable UUID snapshotId, @PathVariable UUID itemId,
             JwtAuthenticationToken authentication) {
         service.removeItem(actorContext.organisationId(authentication), examId, snapshotId, itemId,
-                actorContext.userId(authentication), isAdministrator(authentication));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication));
         return ResponseEntity.noContent().build();
     }
 
@@ -124,7 +126,7 @@ public class PaperController {
     public List<PaperItemResponse> preview(
             @PathVariable UUID examId, @PathVariable UUID snapshotId, JwtAuthenticationToken authentication) {
         return service.preview(actorContext.organisationId(authentication), examId, snapshotId,
-                actorContext.userId(authentication), isAdministrator(authentication))
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication))
                 .stream().map(mapper::toResponse).toList();
     }
 
@@ -136,7 +138,7 @@ public class PaperController {
             @PathVariable UUID questionVersionId, JwtAuthenticationToken authentication) {
         UUID organisationId = actorContext.organisationId(authentication);
         boolean assigned = service.preview(organisationId, examId, snapshotId, actorContext.userId(authentication),
-                        isAdministrator(authentication)).stream()
+                        AuthRoleUtils.isAdministrator(authentication)).stream()
                 .anyMatch(item -> item.getQuestionVersionId().equals(questionVersionId));
         if (!assigned) throw ApiException.notFound("Paper question");
         var question = questionContent.fetch(organisationId, questionVersionId,
@@ -151,7 +153,7 @@ public class PaperController {
             @PathVariable UUID examId, @PathVariable UUID snapshotId,
             JwtAuthenticationToken authentication) {
         return service.validateDraft(actorContext.organisationId(authentication), examId, snapshotId,
-                actorContext.userId(authentication), isAdministrator(authentication));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication));
     }
 
     @GetMapping("/paper/question-bank/search")
@@ -164,7 +166,7 @@ public class PaperController {
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken authentication) {
         return service.searchQuestionBank(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication),
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication),
                 new QuestionBankQuestionProvider.Filter(difficulty, categoryId, questionType, size),
                 authentication.getToken().getTokenValue());
     }
@@ -175,7 +177,7 @@ public class PaperController {
             @PathVariable UUID examId, @PathVariable UUID snapshotId,
             @Valid @RequestBody AutoPaperSelectionRequest request, JwtAuthenticationToken authentication) {
         return service.autoSelect(actorContext.organisationId(authentication), examId, snapshotId,
-                        actorContext.userId(authentication), isAdministrator(authentication),
+                        actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication),
                         new PaperService.AutoPaperSelectionCommand(request.sectionId(), request.questionCount(),
                                 request.difficulty(), request.questionCategoryId(), request.questionType(),
                                 request.marks(), request.negativeMarks()),
@@ -192,11 +194,5 @@ public class PaperController {
         UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
         return mapper.toResponse(service.publish(actorContext.organisationId(authentication), examId,
                 actorContext.userId(authentication), correlationId));
-    }
-
-    private boolean isAdministrator(JwtAuthenticationToken authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(a.getAuthority())
-                        || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
     }
 }

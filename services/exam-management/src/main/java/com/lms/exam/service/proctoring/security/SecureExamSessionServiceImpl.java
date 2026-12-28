@@ -1,5 +1,7 @@
 package com.lms.exam.service.proctoring.security;
 
+
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.proctoring.configuration.ExamEntryValidationService;
 import com.lms.exam.service.proctoring.configuration.ProctoringPolicyService;
@@ -309,7 +311,7 @@ public class SecureExamSessionServiceImpl implements SecureExamSessionService {
                 rs.getString("event_type"),
                 rs.getString("severity"),
                 rs.getString("details"),
-                toInstant(rs.getTimestamp("occurred_at"))
+                JdbcValueUtils.toInstant(rs.getTimestamp("occurred_at"))
         ), organisationId, examId, safeLimit);
     }
 
@@ -392,10 +394,10 @@ public class SecureExamSessionServiceImpl implements SecureExamSessionService {
                 rs.getInt("warning_count"),
                 rs.getInt("violation_count"),
                 rs.getString("locked_reason"),
-                toInstant(rs.getTimestamp("locked_at")),
-                toInstant(rs.getTimestamp("verified_at")),
-                toInstant(rs.getTimestamp("started_at")),
-                toInstant(rs.getTimestamp("ended_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("locked_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("verified_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("started_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("ended_at")),
                 rs.getLong("version")
         );
     }
@@ -408,8 +410,8 @@ public class SecureExamSessionServiceImpl implements SecureExamSessionService {
                 rs.getObject("attempt_id", UUID.class),
                 rs.getString("display_surface"),
                 rs.getString("status"),
-                toInstant(rs.getTimestamp("started_at")),
-                toInstant(rs.getTimestamp("ended_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("started_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("ended_at")),
                 rs.getString("ended_reason")
         );
     }
@@ -424,12 +426,8 @@ public class SecureExamSessionServiceImpl implements SecureExamSessionService {
                 rs.getString("reason"),
                 rs.getInt("answers_preserved_count"),
                 rs.getObject("terminated_by", UUID.class),
-                toInstant(rs.getTimestamp("terminated_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("terminated_at")),
                 rs.getString("appeal_status")
         );
-    }
-
-    private Instant toInstant(Timestamp ts) {
-        return ts == null ? null : ts.toInstant();
     }
 }

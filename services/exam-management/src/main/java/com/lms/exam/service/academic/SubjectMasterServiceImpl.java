@@ -1,6 +1,10 @@
 package com.lms.exam.service.academic;
 
 
+
+
+import com.lms.exam.util.TextUtils;
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -69,7 +73,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                     INSERT INTO subjects (id, organisation_id, university_id, subject_code, subject_name,
                         description, subject_type, default_credits, status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    """, id, orgId, req.universityId(), code, name, trimOrNull(req.description()),
+                    """, id, orgId, req.universityId(), code, name, TextUtils.trimOrNull(req.description()),
                     req.subjectType(), req.defaultCredits(), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A subject with this code already exists in the selected university");
@@ -89,7 +93,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                     UPDATE subjects SET subject_code = ?, subject_name = ?, description = ?,
                         subject_type = ?, default_credits = ?, updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, code, name, trimOrNull(req.description()), req.subjectType(),
+                    """, code, name, TextUtils.trimOrNull(req.description()), req.subjectType(),
                     req.defaultCredits(), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A subject with this code already exists in the selected university");
@@ -121,7 +125,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
         if (universityId != null) { where.append(" AND s.university_id = ?"); params.add(universityId); }
         if (subjectType != null) { where.append(" AND s.subject_type = ?"); params.add(subjectType); }
         if (status != null) { where.append(" AND s.status = ?"); params.add(status); }
-        String trimmed = trimOrNull(q);
+        String trimmed = TextUtils.trimOrNull(q);
         if (trimmed != null) {
             String pat = "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
             where.append(" AND (lower(s.subject_code) LIKE ? OR lower(s.subject_name) LIKE ?)");
@@ -157,7 +161,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
             throw ApiException.notFound("Active subject");
         }
         BigDecimal credits = req.credits() != null ? req.credits() : defaultCredits.getFirst();
-        String codeOverride = trimOrNull(req.subjectCodeOverride());
+        String codeOverride = TextUtils.trimOrNull(req.subjectCodeOverride());
         if (codeOverride != null) codeOverride = normalizeCode(codeOverride, "Subject code override");
 
         Integer nextMappingVersion = jdbc.queryForObject("""
@@ -176,7 +180,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                     """, id, orgId, req.programmeStructureId(), req.semesterId(), req.subjectId(),
                     codeOverride, credits, req.isMandatory(), nextMappingVersion == null ? 1 : nextMappingVersion,
-                    toSqlDate(req.effectiveFrom()), toSqlDate(req.effectiveTo()), actorId, actorId);
+                    JdbcValueUtils.toSqlDate(req.effectiveFrom()), JdbcValueUtils.toSqlDate(req.effectiveTo()), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("This subject is already actively mapped to the selected structure and semester");
         }
@@ -189,7 +193,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
     public MappingResponse updateMapping(UUID orgId, UUID id, UUID actorId, UUID corrId, UpdateMappingRequest req) {
         validateDateRange(req.effectiveFrom(), req.effectiveTo());
         MappingResponse current = lockMapping(orgId, id, req.version());
-        String codeOverride = trimOrNull(req.subjectCodeOverride());
+        String codeOverride = TextUtils.trimOrNull(req.subjectCodeOverride());
         if (codeOverride != null) codeOverride = normalizeCode(codeOverride, "Subject code override");
         jdbc.update("""
                 UPDATE programme_subject_mappings SET
@@ -197,7 +201,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                     effective_from = ?, effective_to = ?, updated_by = ?, version = version + 1
                 WHERE organisation_id = ? AND id = ?
                 """, codeOverride, req.credits(), req.isMandatory(),
-                toSqlDate(req.effectiveFrom()), toSqlDate(req.effectiveTo()), actorId, orgId, id);
+                JdbcValueUtils.toSqlDate(req.effectiveFrom()), JdbcValueUtils.toSqlDate(req.effectiveTo()), actorId, orgId, id);
         MappingResponse updated = getMapping(orgId, id);
         audit(orgId, "PROGRAMME_SUBJECT_MAPPING", id, actorId, "UPDATED", current, updated, corrId);
         return updated;
@@ -317,7 +321,7 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                 rs.getString("university_name"), rs.getString("subject_code"), rs.getString("subject_name"),
                 rs.getString("description"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.SUBJECT_TYPE, rs.getString("subject_type")),
                 rs.getBigDecimal("default_credits"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private MappingResponse mapMapping(ResultSet rs, int row) throws SQLException {
@@ -334,9 +338,9 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
                 override != null ? override : code,
                 rs.getString("subject_name"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.SUBJECT_TYPE, rs.getString("subject_type")),
                 rs.getBigDecimal("credits"), rs.getBoolean("is_mandatory"), rs.getInt("mapping_version"),
-                toLocalDate(rs, "effective_from"), toLocalDate(rs, "effective_to"),
+                JdbcValueUtils.toLocalDate(rs, "effective_from"), JdbcValueUtils.toLocalDate(rs, "effective_to"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private static void validateDateRange(LocalDate from, LocalDate to) {
@@ -359,21 +363,8 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
         if (trimmed.length() > max) throw ApiException.badRequest(label + " must not exceed " + max + " characters");
         return trimmed;
     }
-
-    private static String trimOrNull(String value) {
-        return (value == null || value.isBlank()) ? null : value.trim();
-    }
-
-    private static long paginate(int page, int size) {
+private static long paginate(int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw ApiException.badRequest("page must be >= 0 and size must be from 1 to 100");
         return (long) page * size;
-    }
-
-    private static Date toSqlDate(LocalDate d) { return d == null ? null : Date.valueOf(d); }
-    private static LocalDate toLocalDate(ResultSet rs, String col) throws SQLException {
-        Date d = rs.getDate(col); return d == null ? null : d.toLocalDate();
-    }
-    private static Instant toInstant(ResultSet rs, String col) throws SQLException {
-        Timestamp ts = rs.getTimestamp(col); return ts == null ? null : ts.toInstant();
     }
 }

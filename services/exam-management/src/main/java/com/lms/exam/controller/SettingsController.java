@@ -1,5 +1,7 @@
 package com.lms.exam.controller;
 
+
+import com.lms.exam.util.AuthRoleUtils;
 import com.lms.exam.api.mapper.SettingsMapper;
 import com.lms.exam.bean.request.SettingsRequest;
 import com.lms.exam.bean.response.SettingsResponse;
@@ -38,7 +40,7 @@ public class SettingsController {
     @Operation(summary = "Get examination settings")
     public SettingsResponse get(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.get(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication)));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication)));
     }
 
     @PutMapping
@@ -47,7 +49,7 @@ public class SettingsController {
             @PathVariable UUID examId, @Valid @RequestBody SettingsRequest request,
             JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.update(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication),
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication),
                 mapper.toCommand(request)));
     }
 
@@ -57,13 +59,7 @@ public class SettingsController {
             @PathVariable UUID examId, @Valid @RequestBody SettingsRequest request,
             JwtAuthenticationToken authentication) {
         service.validateForExam(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication), mapper.toCommand(request));
         return new SettingsValidationResponse(true, java.util.List.of());
-    }
-
-    private boolean isAdministrator(JwtAuthenticationToken authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(a.getAuthority())
-                        || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
     }
 }

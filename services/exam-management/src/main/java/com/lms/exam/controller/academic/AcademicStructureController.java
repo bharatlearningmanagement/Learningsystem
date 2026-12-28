@@ -1,5 +1,7 @@
 package com.lms.exam.controller.academic;
 
+
+import com.lms.exam.util.RequestCorrelationUtils;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.bean.request.academic.AcademicStructureRequests.CreatePhaseRequest;
@@ -71,7 +73,7 @@ public class AcademicStructureController {
     public ResponseEntity<StructureResponse> createStructure(
             @Valid @RequestBody CreateStructureRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createStructure(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createStructure(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PostMapping("/structures/{structureId}/status")
@@ -80,7 +82,7 @@ public class AcademicStructureController {
             @PathVariable UUID structureId, @Valid @RequestBody UpdateStructureStatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
         return service.setStructureStatus(actor.organisationId(auth), structureId,
-                actor.userId(auth), corrId(http), req.version(), req.status());
+                actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 
     @GetMapping("/structures/{structureId}/phases")
@@ -94,14 +96,14 @@ public class AcademicStructureController {
             @PathVariable UUID structureId, @Valid @RequestBody CreatePhaseRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.addPhase(actor.organisationId(auth), structureId, actor.userId(auth), corrId(http), req));
+                service.addPhase(actor.organisationId(auth), structureId, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PostMapping("/structures/{structureId}/generate-terms")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PLATFORM_SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'EXAM_CONTROLLER')")
     public List<AcademicYearResponse> generateTerms(
             @PathVariable UUID structureId, JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.generateTerms(actor.organisationId(auth), structureId, actor.userId(auth), corrId(http));
+        return service.generateTerms(actor.organisationId(auth), structureId, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http));
     }
 
     @GetMapping("/structures/{structureId}/years")
@@ -138,7 +140,7 @@ public class AcademicStructureController {
             @Valid @RequestBody CreateSessionRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         tenantAccess.requireUniversityMatch(req.universityId());
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createSession(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createSession(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PostMapping("/sessions/generate")
@@ -146,7 +148,7 @@ public class AcademicStructureController {
     public ResponseEntity<List<SessionResponse>> generateSessions(
             @Valid @RequestBody GenerateSessionsRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.generateSessions(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.generateSessions(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PostMapping("/sessions/{sessionId}/set-current")
@@ -155,11 +157,6 @@ public class AcademicStructureController {
             @PathVariable UUID sessionId, @Valid @RequestBody SessionVersionRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
         return service.setCurrentSession(actor.organisationId(auth), sessionId,
-                actor.userId(auth), corrId(http), req.version());
-    }
-
-    private UUID corrId(HttpServletRequest request) {
-        Object attr = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
-        return attr instanceof UUID id ? id : null;
+                actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version());
     }
 }

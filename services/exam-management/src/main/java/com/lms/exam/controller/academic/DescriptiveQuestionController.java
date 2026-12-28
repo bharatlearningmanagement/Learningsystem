@@ -1,5 +1,7 @@
 package com.lms.exam.controller.academic;
 
+
+import com.lms.exam.util.TextUtils;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
 import jakarta.validation.Valid;
@@ -113,11 +115,11 @@ public class DescriptiveQuestionController {
                     description, maximum_marks, expected_answer, evaluation_guidelines
                 ) VALUES (?, ?, 1, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?)
                 """, versionId, questionId, req.subjectId(), req.difficulty(), type,
-                req.questionText().trim(), userId, trimOrNull(req.questionCode()),
-                req.programmeSubjectMappingId(), trimOrNull(req.description()),
-                req.maximumMarks(), trimOrNull(req.expectedAnswer()), trimOrNull(req.evaluationGuidelines()));
+                req.questionText().trim(), userId, TextUtils.trimOrNull(req.questionCode()),
+                req.programmeSubjectMappingId(), TextUtils.trimOrNull(req.description()),
+                req.maximumMarks(), TextUtils.trimOrNull(req.expectedAnswer()), TextUtils.trimOrNull(req.evaluationGuidelines()));
         return ResponseEntity.status(HttpStatus.CREATED).body(new QuestionVersionSummary(
-                questionId, versionId, trimOrNull(req.questionCode()), req.subjectId(),
+                questionId, versionId, TextUtils.trimOrNull(req.questionCode()), req.subjectId(),
                 req.programmeSubjectMappingId(), type, req.difficulty(), req.questionText().trim(),
                 req.maximumMarks(), "DRAFT"));
     }
@@ -179,6 +181,4 @@ public class DescriptiveQuestionController {
                 rs.getString("scan_status"),
                 ts == null ? null : ts.toInstant());
     }
-
-    private static String trimOrNull(String s) { return (s == null || s.isBlank()) ? null : s.trim(); }
 }

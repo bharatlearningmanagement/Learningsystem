@@ -1,6 +1,10 @@
 package com.lms.exam.service.academic;
 
 
+
+
+import com.lms.exam.util.TextUtils;
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -85,14 +89,14 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                     """,
                     id, organisationId, tenantKey, code, name,
-                    trimOrNull(request.shortName()), trimOrNull(request.legalName()),
+                    TextUtils.trimOrNull(request.shortName()), TextUtils.trimOrNull(request.legalName()),
                     request.universityType(), request.establishedYear(),
-                    trimOrNull(request.accreditationBody()), trimOrNull(request.accreditationGrade()),
-                    trimOrNull(request.registrationNumber()), websiteUrl,
-                    trimOrNull(request.email()), trimOrNull(request.phone()),
-                    trimOrNull(request.addressLine1()), trimOrNull(request.addressLine2()),
-                    trimOrNull(request.city()), trimOrNull(request.state()),
-                    trimOrNull(request.postalCode()), trimOrNull(request.country()),
+                    TextUtils.trimOrNull(request.accreditationBody()), TextUtils.trimOrNull(request.accreditationGrade()),
+                    TextUtils.trimOrNull(request.registrationNumber()), websiteUrl,
+                    TextUtils.trimOrNull(request.email()), TextUtils.trimOrNull(request.phone()),
+                    TextUtils.trimOrNull(request.addressLine1()), TextUtils.trimOrNull(request.addressLine2()),
+                    TextUtils.trimOrNull(request.city()), TextUtils.trimOrNull(request.state()),
+                    TextUtils.trimOrNull(request.postalCode()), TextUtils.trimOrNull(request.country()),
                     timezone, makeDefault, actorId, actorId);
         } catch (DuplicateKeyException exception) {
             throw ApiException.conflict("A university with this code already exists");
@@ -105,7 +109,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 id, organisationId, name, DEFAULT_PRIMARY_COLOR, DEFAULT_SECONDARY_COLOR,
-                DEFAULT_ACCENT_COLOR, name, trimOrNull(request.email()), trimOrNull(request.phone()), actorId);
+                DEFAULT_ACCENT_COLOR, name, TextUtils.trimOrNull(request.email()), TextUtils.trimOrNull(request.phone()), actorId);
 
         UniversityResponse created = get(organisationId, id);
         writeAudit(organisationId, id, actorId, "CREATED", null, universityAuditNode(created), correlationId);
@@ -131,14 +135,14 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                         postal_code = ?, country = ?, timezone = ?, updated_by = ?, version = version + 1
                     WHERE id = ? AND organisation_id = ?
                     """,
-                    code, name, trimOrNull(request.shortName()), trimOrNull(request.legalName()),
+                    code, name, TextUtils.trimOrNull(request.shortName()), TextUtils.trimOrNull(request.legalName()),
                     request.universityType(), request.establishedYear(),
-                    trimOrNull(request.accreditationBody()), trimOrNull(request.accreditationGrade()),
-                    trimOrNull(request.registrationNumber()), websiteUrl,
-                    trimOrNull(request.email()), trimOrNull(request.phone()),
-                    trimOrNull(request.addressLine1()), trimOrNull(request.addressLine2()),
-                    trimOrNull(request.city()), trimOrNull(request.state()),
-                    trimOrNull(request.postalCode()), trimOrNull(request.country()),
+                    TextUtils.trimOrNull(request.accreditationBody()), TextUtils.trimOrNull(request.accreditationGrade()),
+                    TextUtils.trimOrNull(request.registrationNumber()), websiteUrl,
+                    TextUtils.trimOrNull(request.email()), TextUtils.trimOrNull(request.phone()),
+                    TextUtils.trimOrNull(request.addressLine1()), TextUtils.trimOrNull(request.addressLine2()),
+                    TextUtils.trimOrNull(request.city()), TextUtils.trimOrNull(request.state()),
+                    TextUtils.trimOrNull(request.postalCode()), TextUtils.trimOrNull(request.country()),
                     timezone, actorId, universityId, organisationId);
         } catch (DuplicateKeyException exception) {
             throw ApiException.conflict("A university with this code already exists");
@@ -172,7 +176,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
             where.append(" AND status = ?");
             params.add(status);
         }
-        String trimmedQuery = trimOrNull(query);
+        String trimmedQuery = TextUtils.trimOrNull(query);
         if (trimmedQuery != null) {
             String pattern = "%" + trimmedQuery.toLowerCase(Locale.ROOT) + "%";
             where.append(" AND (lower(code) LIKE ? OR lower(name) LIKE ? OR lower(COALESCE(short_name, '')) LIKE ?)");
@@ -282,13 +286,13 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                     updated_by = ?, version = version + 1
                 WHERE organisation_id = ? AND university_id = ?
                 """,
-                trimOrNull(request.displayTitle()), trimOrNull(request.tagline()),
+                TextUtils.trimOrNull(request.displayTitle()), TextUtils.trimOrNull(request.tagline()),
                 logoUrl, bannerUrl, emblemUrl, faviconUrl,
                 primaryColor, secondaryColor, accentColor,
-                trimOrNull(request.documentHeaderText()), trimOrNull(request.documentFooterText()),
-                trimOrNull(request.admitCardFooterNote()), trimOrNull(request.marksheetFooterNote()),
-                trimOrNull(request.signatoryName()), trimOrNull(request.signatoryDesignation()),
-                trimOrNull(request.supportEmail()), trimOrNull(request.supportPhone()),
+                TextUtils.trimOrNull(request.documentHeaderText()), TextUtils.trimOrNull(request.documentFooterText()),
+                TextUtils.trimOrNull(request.admitCardFooterNote()), TextUtils.trimOrNull(request.marksheetFooterNote()),
+                TextUtils.trimOrNull(request.signatoryName()), TextUtils.trimOrNull(request.signatoryDesignation()),
+                TextUtils.trimOrNull(request.supportEmail()), TextUtils.trimOrNull(request.supportPhone()),
                 actorId, organisationId, universityId);
 
         UniversityBrandingResponse updated = getBranding(organisationId, universityId);
@@ -344,7 +348,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                 parseJson(rs.getString("old_values")),
                 parseJson(rs.getString("new_values")),
                 rs.getObject("correlation_id", UUID.class),
-                toInstant(rs, "occurred_at")), organisationId, universityId, size, offset);
+                JdbcValueUtils.toInstant(rs, "occurred_at")), organisationId, universityId, size, offset);
         return new PageImpl<>(rows, PageRequest.of(page, size), total == null ? 0 : total);
     }
 
@@ -442,8 +446,8 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.UNIVERSITY_STATUS, rs.getString("status")),
                 rs.getObject("created_by", UUID.class),
                 rs.getObject("updated_by", UUID.class),
-                toInstant(rs, "created_at"),
-                toInstant(rs, "updated_at"),
+                JdbcValueUtils.toInstant(rs, "created_at"),
+                JdbcValueUtils.toInstant(rs, "updated_at"),
                 rs.getLong("version"));
     }
 
@@ -468,8 +472,8 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
                 rs.getString("support_email"),
                 rs.getString("support_phone"),
                 rs.getObject("updated_by", UUID.class),
-                toInstant(rs, "created_at"),
-                toInstant(rs, "updated_at"),
+                JdbcValueUtils.toInstant(rs, "created_at"),
+                JdbcValueUtils.toInstant(rs, "updated_at"),
                 rs.getLong("version"));
     }
 
@@ -492,13 +496,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
         }
         return trimmed;
     }
-
-    private static String trimOrNull(String value) {
-        if (value == null || value.isBlank()) return null;
-        return value.trim();
-    }
-
-    private static String validateTimezone(String timezone) {
+private static String validateTimezone(String timezone) {
         String trimmed = requireTrimmed(timezone, "Timezone", 80);
         try {
             return ZoneId.of(trimmed).getId();
@@ -508,7 +506,7 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
     }
 
     private static String validateSafeUrl(String rawUrl, String label) {
-        String trimmed = trimOrNull(rawUrl);
+        String trimmed = TextUtils.trimOrNull(rawUrl);
         if (trimmed == null) return null;
         if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
             return trimmed;
@@ -557,10 +555,5 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
         } catch (JsonProcessingException exception) {
             return null;
         }
-    }
-
-    private static Instant toInstant(ResultSet rs, String column) throws SQLException {
-        Timestamp timestamp = rs.getTimestamp(column);
-        return timestamp == null ? null : timestamp.toInstant();
     }
 }

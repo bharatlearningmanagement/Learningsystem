@@ -1,6 +1,10 @@
 package com.lms.exam.service.academic;
 
 
+
+
+import com.lms.exam.util.TextUtils;
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.CreateEnrolmentRequest;
@@ -231,7 +235,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
 
         recordProgression(orgId, id, req.targetSessionId(),
                 current.currentAcademicYear(), current.currentSemesterId(),
-                targetYear, req.targetSemesterId(), "PROMOTED", backlogs, trimOrNull(req.remarks()), actorId);
+                targetYear, req.targetSemesterId(), "PROMOTED", backlogs, TextUtils.trimOrNull(req.remarks()), actorId);
         return get(orgId, id);
     }
 
@@ -245,7 +249,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
         recordProgression(orgId, id, current.admissionSessionId(),
                 current.currentAcademicYear(), current.currentSemesterId(),
                 current.currentAcademicYear(), current.currentSemesterId(),
-                "BACKLOG_UPDATED", req.backlogCount(), trimOrNull(req.remarks()), actorId);
+                "BACKLOG_UPDATED", req.backlogCount(), TextUtils.trimOrNull(req.remarks()), actorId);
         return get(orgId, id);
     }
 
@@ -272,7 +276,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
         recordProgression(orgId, id, current.admissionSessionId(),
                 current.currentAcademicYear(), current.currentSemesterId(),
                 current.currentAcademicYear(), current.currentSemesterId(),
-                action, current.backlogCount(), trimOrNull(req.remarks()), actorId);
+                action, current.backlogCount(), TextUtils.trimOrNull(req.remarks()), actorId);
         return get(orgId, id);
     }
 
@@ -301,7 +305,7 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
                 rs.getInt("backlog_count"),
                 rs.getString("remarks"),
                 rs.getObject("actor_id", UUID.class),
-                toInstant(rs, "occurred_at")), orgId, enrolmentId);
+                JdbcValueUtils.toInstant(rs, "occurred_at")), orgId, enrolmentId);
     }
 
     @Override
@@ -389,29 +393,21 @@ public class StudentEnrolmentServiceImpl implements StudentEnrolmentService {
                 rs.getInt("total_duration_years"),
                 rs.getObject("admission_session_id", UUID.class),
                 rs.getString("admission_session_code"),
-                toLocalDate(rs, "admission_date"),
+                JdbcValueUtils.toLocalDate(rs, "admission_date"),
                 rs.getInt("current_academic_year"),
                 rs.getObject("current_semester_id", UUID.class),
                 rs.getInt("current_semester_number"),
                 rs.getString("current_semester_name"),
                 rs.getString("current_phase_name"),
-                toLocalDate(rs, "expected_completion_date"),
+                JdbcValueUtils.toLocalDate(rs, "expected_completion_date"),
                 rs.getInt("backlog_count"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.STUDENT_ENROLMENT_STATUS, rs.getString("enrolment_status")),
-                toInstant(rs, "created_at"),
-                toInstant(rs, "updated_at"),
+                JdbcValueUtils.toInstant(rs, "created_at"),
+                JdbcValueUtils.toInstant(rs, "updated_at"),
                 rs.getLong("version"));
     }
-
-    private static String trimOrNull(String s) { return (s == null || s.isBlank()) ? null : s.trim(); }
-    private static long paginate(int page, int size) {
+private static long paginate(int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw ApiException.badRequest("page must be >= 0 and size must be from 1 to 100");
         return (long) page * size;
-    }
-    private static LocalDate toLocalDate(ResultSet rs, String col) throws SQLException {
-        Date d = rs.getDate(col); return d == null ? null : d.toLocalDate();
-    }
-    private static Instant toInstant(ResultSet rs, String col) throws SQLException {
-        Timestamp ts = rs.getTimestamp(col); return ts == null ? null : ts.toInstant();
     }
 }

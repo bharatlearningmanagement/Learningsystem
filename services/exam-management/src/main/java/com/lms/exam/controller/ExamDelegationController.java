@@ -1,5 +1,7 @@
 package com.lms.exam.controller;
 
+
+import com.lms.exam.util.RequestCorrelationUtils;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.bean.response.DelegationResponse;
@@ -39,20 +41,14 @@ public class ExamDelegationController {
     public DelegationResponse grant(@PathVariable UUID examId, @PathVariable UUID examinerId,
                                     JwtAuthenticationToken auth, HttpServletRequest request) {
         return DelegationResponse.from(service.grant(actorContext.organisationId(auth), examId, examinerId,
-                actorContext.userId(auth), correlationId(request)));
+                actorContext.userId(auth), RequestCorrelationUtils.correlationId(request)));
     }
 
     @DeleteMapping("/{examinerId}")
     public ResponseEntity<Void> revoke(@PathVariable UUID examId, @PathVariable UUID examinerId,
                                        JwtAuthenticationToken auth, HttpServletRequest request) {
         service.revoke(actorContext.organisationId(auth), examId, examinerId,
-                actorContext.userId(auth), correlationId(request));
+                actorContext.userId(auth), RequestCorrelationUtils.correlationId(request));
         return ResponseEntity.noContent().build();
     }
-
-    private UUID correlationId(HttpServletRequest request) {
-        Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
-        return value instanceof UUID id ? id : UUID.randomUUID();
-    }
-
 }

@@ -1,5 +1,7 @@
 package com.lms.exam.controller;
 
+
+import com.lms.exam.util.AuthRoleUtils;
 import com.lms.exam.bean.request.SectionRuleRequest;
 import com.lms.exam.bean.response.SectionRuleResponse;
 import com.lms.exam.application.ActorContext;
@@ -35,7 +37,7 @@ public class SectionRuleController {
     public SectionRuleResponse get(
             @PathVariable UUID examId, @PathVariable UUID sectionId, JwtAuthenticationToken authentication) {
         return service.get(actorContext.organisationId(authentication), examId, sectionId,
-                actorContext.userId(authentication), isAdministrator(authentication));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication));
     }
 
     @PutMapping
@@ -44,12 +46,6 @@ public class SectionRuleController {
             @PathVariable UUID examId, @PathVariable UUID sectionId,
             @Valid @RequestBody SectionRuleRequest request, JwtAuthenticationToken authentication) {
         return service.update(actorContext.organisationId(authentication), examId, sectionId,
-                actorContext.userId(authentication), isAdministrator(authentication), request);
-    }
-
-    private boolean isAdministrator(JwtAuthenticationToken authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(authority -> Set.of("ROLE_PLATFORM_SUPER_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_MULTI_UNIVERSITY_ADMIN", "ROLE_UNIVERSITY_ADMIN", "ROLE_ADMIN", "ROLE_EXAM_CONTROLLER")
-                        .contains(authority.getAuthority()));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication), request);
     }
 }

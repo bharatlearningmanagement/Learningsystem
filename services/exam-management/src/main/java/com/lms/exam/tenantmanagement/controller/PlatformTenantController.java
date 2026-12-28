@@ -1,5 +1,7 @@
 package com.lms.exam.tenantmanagement.controller;
 
+
+import com.lms.exam.util.RequestCorrelationUtils;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.AssignSubscriptionRequest;
@@ -78,7 +80,7 @@ public class PlatformTenantController {
         TenantSummaryResponse created = tenantService.registerTenant(
                 actorContext.organisationId(authentication),
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -93,7 +95,7 @@ public class PlatformTenantController {
         return tenantService.transitionStatus(
                 universityId,
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request);
     }
 
@@ -107,7 +109,7 @@ public class PlatformTenantController {
         return tenantService.updateConfig(
                 universityId,
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request);
     }
 
@@ -140,10 +142,5 @@ public class PlatformTenantController {
             @RequestParam(required = false) UUID universityId,
             @RequestParam(defaultValue = "50") int limit) {
         return tenantService.listSecurityAuditLogs(universityId, limit);
-    }
-
-    private UUID correlationId(HttpServletRequest request) {
-        Object attribute = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
-        return attribute instanceof UUID id ? id : null;
     }
 }

@@ -1,6 +1,10 @@
 package com.lms.exam.tenantmanagement.service;
 
 
+
+
+import com.lms.exam.util.TextUtils;
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -74,8 +78,8 @@ public class TenantManagementService {
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     universityId, defaultOrganisationId, tenantKey, code, name,
-                    trimOrNull(request.shortName()), trimOrNull(request.legalName()),
-                    request.universityType(), trimOrNull(request.email()), trimOrNull(request.phone()),
+                    TextUtils.trimOrNull(request.shortName()), TextUtils.trimOrNull(request.legalName()),
+                    request.universityType(), TextUtils.trimOrNull(request.email()), TextUtils.trimOrNull(request.phone()),
                     timezone, makeDefault, initialStatus,
                     "ACTIVE".equals(initialStatus) ? Timestamp.from(Instant.now()) : null,
                     actorId, actorId);
@@ -91,7 +95,7 @@ public class TenantManagementService {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 universityId, defaultOrganisationId, name, DEFAULT_PRIMARY_COLOR, DEFAULT_SECONDARY_COLOR,
-                DEFAULT_ACCENT_COLOR, name, trimOrNull(request.email()), trimOrNull(request.phone()), actorId);
+                DEFAULT_ACCENT_COLOR, name, TextUtils.trimOrNull(request.email()), TextUtils.trimOrNull(request.phone()), actorId);
 
         // Assign initial subscription plan
         String plan = request.planCode() == null ? "FREE_TRIAL" : request.planCode();
@@ -201,7 +205,7 @@ public class TenantManagementService {
                 """,
                 target, target, now,
                 target, now,
-                target, trimOrNull(request.reason()),
+                target, TextUtils.trimOrNull(request.reason()),
                 target, actorId, universityId, request.version());
 
         if (updated == 0) {
@@ -306,11 +310,11 @@ public class TenantManagementService {
                 rs.getString("subscription_status"),
                 readMap(rs.getString("settings_json")),
                 readMap(rs.getString("feature_flags_json")),
-                toInstant(rs.getTimestamp("activated_at")),
-                toInstant(rs.getTimestamp("suspended_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("activated_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("suspended_at")),
                 rs.getString("suspension_reason"),
-                toInstant(rs.getTimestamp("created_at")),
-                toInstant(rs.getTimestamp("updated_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("created_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("updated_at")),
                 rs.getLong("version")
         );
     }
@@ -327,7 +331,7 @@ public class TenantManagementService {
                 rs.getString("outcome"),
                 rs.getString("reason"),
                 rs.getObject("correlation_id", UUID.class),
-                toInstant(rs.getTimestamp("occurred_at"))
+                JdbcValueUtils.toInstant(rs.getTimestamp("occurred_at"))
         );
     }
 
@@ -365,14 +369,5 @@ public class TenantManagementService {
         } catch (Exception exception) {
             return Map.of();
         }
-    }
-
-    private String trimOrNull(String value) {
-        if (value == null || value.isBlank()) return null;
-        return value.trim();
-    }
-
-    private Instant toInstant(Timestamp ts) {
-        return ts == null ? null : ts.toInstant();
     }
 }

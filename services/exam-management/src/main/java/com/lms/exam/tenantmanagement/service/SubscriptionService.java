@@ -1,5 +1,7 @@
 package com.lms.exam.tenantmanagement.service;
 
+
+import com.lms.exam.util.JdbcValueUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.exam.application.ApiException;
@@ -76,8 +78,8 @@ public class SubscriptionService {
                     plan.code(),
                     plan.name(),
                     rs.getString("status"),
-                    toInstant(rs.getTimestamp("starts_at")),
-                    toInstant(rs.getTimestamp("ends_at")),
+                    JdbcValueUtils.toInstant(rs.getTimestamp("starts_at")),
+                    JdbcValueUtils.toInstant(rs.getTimestamp("ends_at")),
                     readMap(rs.getString("overrides_json")),
                     plan
             );
@@ -162,9 +164,5 @@ public class SubscriptionService {
         } catch (Exception exception) {
             return Map.of();
         }
-    }
-
-    private Instant toInstant(Timestamp ts) {
-        return ts == null ? null : ts.toInstant();
     }
 }

@@ -1,5 +1,7 @@
 package com.lms.exam.controller.academic;
 
+
+import com.lms.exam.util.RequestCorrelationUtils;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.bean.request.academic.SubjectRequests.CreateMappingRequest;
@@ -69,7 +71,7 @@ public class SubjectMasterController {
             @Valid @RequestBody CreateSubjectRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         tenantAccess.requireUniversityMatch(req.universityId());
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createSubject(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createSubject(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/subjects/{id}")
@@ -77,7 +79,7 @@ public class SubjectMasterController {
     public SubjectResponse updateSubject(
             @PathVariable UUID id, @Valid @RequestBody UpdateSubjectRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateSubject(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateSubject(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/subjects/{id}/status")
@@ -85,7 +87,7 @@ public class SubjectMasterController {
     public SubjectResponse setSubjectStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setSubjectStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
+        return service.setSubjectStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 
     @GetMapping("/programme-subject-mappings")
@@ -113,7 +115,7 @@ public class SubjectMasterController {
     public ResponseEntity<MappingResponse> createMapping(
             @Valid @RequestBody CreateMappingRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createMapping(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createMapping(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/programme-subject-mappings/{id}")
@@ -121,7 +123,7 @@ public class SubjectMasterController {
     public MappingResponse updateMapping(
             @PathVariable UUID id, @Valid @RequestBody UpdateMappingRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateMapping(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateMapping(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/programme-subject-mappings/{id}/status")
@@ -129,11 +131,6 @@ public class SubjectMasterController {
     public MappingResponse setMappingStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setMappingStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
-    }
-
-    private UUID corrId(HttpServletRequest request) {
-        Object attr = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
-        return attr instanceof UUID id ? id : null;
+        return service.setMappingStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 }

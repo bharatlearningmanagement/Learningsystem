@@ -1,6 +1,8 @@
 package com.lms.exam.service.academic;
 
 
+
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -95,7 +97,7 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                 """, id, orgId, req.programmeOfferingId(), nextVersion == null ? 1 : nextVersion,
                 req.totalDurationYears(), req.totalSemesters(), req.academicPattern(),
-                toSqlDate(req.effectiveFrom()), toSqlDate(req.effectiveTo()), actorId, actorId);
+                JdbcValueUtils.toSqlDate(req.effectiveFrom()), JdbcValueUtils.toSqlDate(req.effectiveTo()), actorId, actorId);
 
         if (req.autoGenerateTerms()) {
             generateTermsInternal(orgId, id, req.totalDurationYears(), req.totalSemesters(), req.academicPattern());
@@ -515,9 +517,9 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 rs.getObject("specialisation_id", UUID.class), rs.getString("specialisation_name"),
                 rs.getInt("structure_version"), rs.getInt("total_duration_years"), rs.getInt("total_semesters"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_PATTERN, rs.getString("academic_pattern")),
-                toLocalDate(rs, "effective_from"), toLocalDate(rs, "effective_to"),
+                JdbcValueUtils.toLocalDate(rs, "effective_from"), JdbcValueUtils.toLocalDate(rs, "effective_to"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private SessionResponse mapSession(ResultSet rs, int row) throws SQLException {
@@ -525,21 +527,13 @@ public class AcademicStructureServiceImpl implements AcademicStructureService {
                 rs.getObject("id", UUID.class),
                 rs.getObject("university_id", UUID.class), rs.getString("university_name"),
                 rs.getString("session_code"), rs.getString("session_name"),
-                toLocalDate(rs, "start_date"), toLocalDate(rs, "end_date"),
+                JdbcValueUtils.toLocalDate(rs, "start_date"), JdbcValueUtils.toLocalDate(rs, "end_date"),
                 rs.getBoolean("is_current"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private static long paginate(int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw ApiException.badRequest("page must be >= 0 and size must be from 1 to 100");
         return (long) page * size;
-    }
-
-    private static Date toSqlDate(LocalDate d) { return d == null ? null : Date.valueOf(d); }
-    private static LocalDate toLocalDate(ResultSet rs, String col) throws SQLException {
-        Date d = rs.getDate(col); return d == null ? null : d.toLocalDate();
-    }
-    private static Instant toInstant(ResultSet rs, String col) throws SQLException {
-        Timestamp ts = rs.getTimestamp(col); return ts == null ? null : ts.toInstant();
     }
 }

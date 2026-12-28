@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -6,10 +7,6 @@ import {
   Chip,
   CircularProgress,
   Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   MenuItem,
   Paper,
   Stack,
@@ -27,18 +24,10 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { isRoleVisibleInHierarchy, roleDisplayLabel } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
-import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PaginationBar, { paginate } from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
 
 type AcademicStatus = "ACTIVE" | "INACTIVE";
-
-type University = {
-  id: string;
-  code: string;
-  name: string;
-  status: AcademicStatus;
-};
 
 type Department = {
   id: string;
@@ -49,13 +38,6 @@ type Department = {
   description: string | null;
   status: AcademicStatus;
   version: number;
-};
-
-type RoleItem = {
-  id: string;
-  code: string;
-  name: string;
-  scopeLevel: string;
 };
 
 type UniAssignment = {
@@ -90,8 +72,8 @@ export default function DepartmentsPage() {
   const role = useAuthStore((s) => s.role);
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
-  const canSelectUniversity = isPlatformOrMultiUniversityRole(role);
 
+  const navigate = useNavigate();
   const canManageDepartments =
     role === "ADMIN" ||
     role === "UNIVERSITY_ADMIN" ||
@@ -100,9 +82,7 @@ export default function DepartmentsPage() {
     role === "MULTI_UNIVERSITY_ADMIN" ||
     role === "EXAM_CONTROLLER";
 
-  const [universities, setUniversities] = useState<University[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [roles, setRoles] = useState<RoleItem[]>([]);
   const [assignments, setAssignments] = useState<UniAssignment[]>([]);
   const [users, setUsers] = useState<AuthUser[]>([]);
 
@@ -116,49 +96,22 @@ export default function DepartmentsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Create / Edit Department dialog
-  const [deptDialogOpen, setDeptDialogOpen] = useState(false);
-  const [editingDept, setEditingDept] = useState<Department | null>(null);
-  const [deptForm, setDeptForm] = useState({
-    universityId: "",
-    code: "",
-    name: "",
-    description: "",
-  });
-
-  // Create User dialog
-  const [userDialogOpen, setUserDialogOpen] = useState(false);
-  const [userForm, setUserForm] = useState({
-    fullName: "",
-    email: "",
-    password: "",
-    role: "DEPARTMENT_ADMIN",
-    departmentId: "",
-    universityId: "",
-  });
-
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
       const uniParam = activeUniversityId || undefined;
-      const [uRes, dRes, rRes, usersRes, assignRes] = await Promise.all([
-        api.get<PageRes<University>>("/v1/academic/universities", { params: { page: 0, size: 100 } })
-          .catch(() => ({ data: { content: [] as University[] } })),
+      const [dRes, usersRes, assignRes] = await Promise.all([
         api.get<PageRes<Department>>("/v1/academic/departments", {
           params: { universityId: uniParam, page: 0, size: 100 },
         }),
-        api.get<RoleItem[]>("/v1/tenant/roles", { params: { universityId: uniParam } })
-          .catch(() => ({ data: [] as RoleItem[] })),
         api.get<AuthUser[]>("/auth/admin/users")
           .catch(() => ({ data: [] as AuthUser[] })),
         uniParam
           ? api.get<UniAssignment[]>(`/v1/tenant/assignments/university/${uniParam}`).catch(() => ({ data: [] as UniAssignment[] }))
           : Promise.resolve({ data: [] as UniAssignment[] }),
       ]);
-      setUniversities(uRes.data.content.filter((u) => u.status === "ACTIVE"));
       setDepartments(dRes.data.content);
-      setRoles(rRes.data);
       setUsers(usersRes.data);
       setAssignments(assignRes.data);
     } catch (reason) {
@@ -206,64 +159,11 @@ export default function DepartmentsPage() {
   }, [staffAssignments]);
 
   const openCreateDept = () => {
-    setEditingDept(null);
-    setDeptForm({
-      universityId: activeUniversityId || universities[0]?.id || "",
-      code: "",
-      name: "",
-      description: "",
-    });
-    setDeptDialogOpen(true);
+    navigate("/admin/departments/create");
   };
 
   const openEditDept = (dept: Department) => {
-    setEditingDept(dept);
-    setDeptForm({
-      universityId: dept.universityId,
-      code: dept.code,
-      name: dept.name,
-      description: dept.description || "",
-    });
-    setDeptDialogOpen(true);
-  };
-
-  const saveDepartment = async () => {
-    if (!deptForm.name.trim() || !deptForm.code.trim()) {
-      setError("Enter both Department code and name.");
-      return;
-    }
-    if (!deptForm.universityId) {
-      setError("Select a university for this department.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    setSuccess("");
-    try {
-      if (editingDept) {
-        await api.put(`/v1/academic/departments/${editingDept.id}`, {
-          name: deptForm.name.trim(),
-          description: deptForm.description.trim() || null,
-          version: editingDept.version,
-        });
-        setSuccess(`Department "${deptForm.name.trim()}" updated.`);
-      } else {
-        const { data } = await api.post<Department>("/v1/academic/departments", {
-          universityId: deptForm.universityId,
-          code: deptForm.code.trim().toUpperCase(),
-          name: deptForm.name.trim(),
-          description: deptForm.description.trim() || null,
-        });
-        setSuccess(`Department "${data.name}" created and available across all dropdowns.`);
-        setActiveTab(data.id);
-      }
-      setDeptDialogOpen(false);
-      await loadAll();
-    } catch (reason) {
-      setError((reason as ApiError).message || "Department could not be saved.");
-    } finally {
-      setBusy(false);
-    }
+    navigate(`/admin/departments/${dept.id}/edit`);
   };
 
   const toggleDeptStatus = async (dept: Department) => {
@@ -285,76 +185,9 @@ export default function DepartmentsPage() {
     }
   };
 
-  const openCreateUser = (deptId = "") => {
-    setUserForm({
-      fullName: "",
-      email: "",
-      password: "",
-      role: "DEPARTMENT_ADMIN",
-      departmentId: deptId,
-      universityId: activeUniversityId || universities[0]?.id || "",
-    });
-    setUserDialogOpen(true);
+  const openCreateUser = (_deptId = "") => {
+    navigate("/admin/users/create");
   };
-
-  const saveUser = async () => {
-    const emailNorm = userForm.email.trim().toLowerCase();
-    const targetUniId = userForm.universityId || activeUniversityId || "";
-    if (!userForm.fullName.trim() || !emailNorm || userForm.password.length < 8) {
-      setError("Enter full name, valid email, and a password of at least 8 characters.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    setSuccess("");
-    try {
-      await api.post("/auth/admin/users", {
-        fullName: userForm.fullName.trim(),
-        email: emailNorm,
-        password: userForm.password,
-        role: userForm.role,
-      });
-      if (targetUniId) {
-        const usersRes = await api.get<AuthUser[]>("/auth/admin/users");
-        const created = usersRes.data.find((u) => u.email.toLowerCase() === emailNorm);
-        const roleMatch = roles.find((r) => r.code === userForm.role);
-        if (created) {
-          await api.post("/v1/tenant/assignments", {
-            userId: created.id,
-            universityId: targetUniId,
-            isDefault: true,
-            initialRoleId: roleMatch?.id ?? null,
-            scopeType: userForm.departmentId ? "DEPARTMENT" : "UNIVERSITY",
-            scopeRefId: userForm.departmentId || null,
-            reason: "Provisioned via University Configuration",
-          });
-        }
-      }
-      setSuccess(`User "${emailNorm}" created and assigned${targetUniId ? " to the selected university" : ""} with role ${userForm.role}.`);
-      setUserDialogOpen(false);
-      await loadAll();
-    } catch (reason) {
-      setError((reason as ApiError).message || "User could not be created.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const roleOptions = useMemo(() => {
-    const fromApi = roles.map((r) => ({ code: r.code, name: r.name }));
-    const defaults = [
-      { code: "UNIVERSITY_ADMIN", name: "University Admin" },
-      { code: "DEPARTMENT_ADMIN", name: "Department Admin" },
-      { code: "EXAM_CONTROLLER", name: "Exam Controller" },
-      { code: "EXAMINER", name: "Examiner" },
-      { code: "PROCTOR", name: "Proctor" },
-      { code: "STUDENT", name: "Student" },
-    ];
-    const map = new Map<string, string>();
-    for (const d of defaults) map.set(d.code, d.name);
-    for (const r of fromApi) map.set(r.code, r.name);
-    return Array.from(map.entries()).map(([code, name]) => ({ code, name }));
-  }, [roles]);
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
@@ -634,137 +467,6 @@ export default function DepartmentsPage() {
           )}
         </Paper>
       </Stack>
-
-      {/* Create / Edit Department Dialog */}
-      <Dialog open={deptDialogOpen} onClose={() => setDeptDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{editingDept ? `Edit ${editingDept.name}` : "New Department"}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {canSelectUniversity && !editingDept ? (
-              <TextField
-                select
-                fullWidth
-                label="University *"
-                value={deptForm.universityId}
-                onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}
-              >
-                {universities.map((u) => (
-                  <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
-                ))}
-              </TextField>
-            ) : activeUniversityName ? (
-              <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "flex-start" }} />
-            ) : null}
-            <TextField
-              fullWidth
-              required
-              disabled={Boolean(editingDept)}
-              label="Department Code"
-              placeholder="e.g. CSE, ECE, IT"
-              value={deptForm.code}
-              onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })}
-            />
-            <TextField
-              fullWidth
-              required
-              label="Department Name"
-              placeholder="e.g. Computer Science & Engineering"
-              value={deptForm.name}
-              onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })}
-            />
-            <TextField
-              fullWidth
-              multiline
-              minRows={2}
-              label="Description (optional)"
-              value={deptForm.description}
-              onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })}
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeptDialogOpen(false)}>Cancel</Button>
-          <Button variant="contained" disabled={busy} onClick={() => void saveDepartment()}>
-            {editingDept ? "Save Changes" : "Create Department"}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Create User Dialog */}
-      <Dialog open={userDialogOpen} onClose={() => setUserDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Create University User</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {canSelectUniversity ? (
-              <TextField
-                select
-                fullWidth
-                label="University *"
-                value={userForm.universityId}
-                onChange={(e) => setUserForm({ ...userForm, universityId: e.target.value })}
-              >
-                {universities.map((u) => (
-                  <MenuItem key={u.id} value={u.id}>{u.name} ({u.code})</MenuItem>
-                ))}
-              </TextField>
-            ) : activeUniversityName ? (
-              <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "flex-start" }} />
-            ) : null}
-            <TextField
-              fullWidth
-              required
-              label="Full Name"
-              value={userForm.fullName}
-              onChange={(e) => setUserForm({ ...userForm, fullName: e.target.value })}
-            />
-            <TextField
-              fullWidth
-              required
-              type="email"
-              label="Email ID"
-              value={userForm.email}
-              onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-            />
-            <TextField
-              fullWidth
-              required
-              type="password"
-              label="Password (min 8 chars)"
-              value={userForm.password}
-              onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-            />
-            <TextField
-              select
-              fullWidth
-              label="Department (Master Data)"
-              value={userForm.departmentId}
-              onChange={(e) => setUserForm({ ...userForm, departmentId: e.target.value })}
-            >
-              <MenuItem value="">University-wide / None</MenuItem>
-              {departments.map((d) => (
-                <MenuItem key={d.id} value={d.id}>{d.name} ({d.code})</MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              select
-              fullWidth
-              label="Role (Master Data)"
-              value={userForm.role}
-              onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-            >
-              {roleOptions.map((r) => (
-                <MenuItem key={r.code} value={r.code}>{r.name} ({r.code})</MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setUserDialogOpen(false)}>Cancel</Button>
-          <Button variant="contained" disabled={busy} onClick={() => void saveUser()}>
-            Create User
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Container>
   );
 }

@@ -111,8 +111,6 @@ export default function EnrolmentManagementPage() {
   };
   const review = async (item: Application, action: "review" | "approve" | "reject") => {
     if (action === "reject" && !remarks.trim()) { setError("Enter a reason before rejecting an application."); return; }
-    if (action === "reject" && !window.confirm(`Reject ${item.enrollmentNumber}?`)) return;
-    if (action === "approve" && !window.confirm(`Approve ${item.enrollmentNumber}?`)) return;
     setBusy(true); setError(""); setSuccess("");
     try {
       await api.post(`/v1/admin/enrollments/${item.id}/${action}`, {

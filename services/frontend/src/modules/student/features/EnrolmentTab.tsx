@@ -99,7 +99,6 @@ export default function EnrolmentTab() {
   };
 
   const submit = async (item: Application) => {
-    if (!window.confirm("Submit this application for review? You cannot edit it unless it is rejected.")) return;
     setBusy(true); setError(""); setSuccess("");
     try {
       await api.post(`/v1/enrollments/${item.id}/submit`, { version: item.version });

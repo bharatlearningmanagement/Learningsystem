@@ -17,6 +17,10 @@ import StudentEnrolmentsPage from "../modules/common/StudentEnrolmentsPage";
 import AssessmentSchemesPage from "../modules/common/AssessmentSchemesPage";
 import DescriptiveQuestionsPage from "../modules/common/DescriptiveQuestionsPage";
 import ApprovalWorkflowsPage from "../modules/common/ApprovalWorkflowsPage";
+import ApprovalDetailPage from "../modules/common/ApprovalDetailPage";
+import DepartmentFormPage from "../modules/common/DepartmentFormPage";
+import UserCreatePage from "../modules/common/UserCreatePage";
+import RoleCreatePage from "../modules/common/RoleCreatePage";
 import ProfilePage from "../modules/common/ProfilePage";
 import RoleDashboardPage from "../modules/common/RoleDashboardPage";
 import PlatformAdminPage from "../modules/common/PlatformAdminPage";
@@ -77,6 +81,7 @@ export default function App() {
           <Route path="/admin/blueprints" element={<QuestionPaperBlueprintPage />} />
           <Route path="/admin/descriptive-questions" element={<DescriptiveQuestionsPage />} />
           <Route path="/admin/approvals" element={<ApprovalWorkflowsPage />} />
+          <Route path="/admin/approvals/:id" element={<ApprovalDetailPage />} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER"]} />}>
@@ -101,6 +106,10 @@ export default function App() {
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN"]} />}>
         <Route element={<ManagementShell />}>
           <Route path="/admin/departments" element={<DepartmentsPage />} />
+          <Route path="/admin/departments/create" element={<DepartmentFormPage />} />
+          <Route path="/admin/departments/:id/edit" element={<DepartmentFormPage />} />
+          <Route path="/admin/users/create" element={<UserCreatePage />} />
+          <Route path="/admin/roles/create" element={<RoleCreatePage />} />
           <Route path="/admin/rbac" element={<TenantRbacPage />} />
         </Route>
       </Route>

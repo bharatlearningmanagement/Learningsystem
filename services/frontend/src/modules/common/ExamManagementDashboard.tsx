@@ -392,7 +392,7 @@ export default function ExamManagementDashboard() {
   };
 
   const performAction = async (exam: Exam, action: string, confirmation?: string, reason?: string) => {
-    if (confirmation && !window.confirm(confirmation)) return;
+    void confirmation;
     setError("");
     setSuccess("");
     setApprovalBusy(true);
@@ -503,7 +503,7 @@ export default function ExamManagementDashboard() {
   };
 
   const cancelSchedule = async (schedule: Schedule) => {
-    if (!scheduleExam || !window.confirm("Cancel this schedule?")) return;
+    if (!scheduleExam) return;
     setError("");
     setScheduleSuccess("");
     try {
@@ -541,7 +541,7 @@ export default function ExamManagementDashboard() {
   };
 
   const deactivateCategory = async (category: Category) => {
-    if (!window.confirm(`Deactivate category "${category.name}"? Existing examinations will retain it.`)) return;
+    void category;
     try {
       await api.delete(`/v1/exam-categories/${category.id}`);
       setCategories((current) => current.filter((item) => item.id !== category.id));
@@ -623,7 +623,7 @@ export default function ExamManagementDashboard() {
   };
 
   const deleteSection = async (section: Section) => {
-    if (!sectionExam || !window.confirm(`Delete section "${section.name}"?`)) return;
+    if (!sectionExam) return;
     try {
       await api.delete(`/v1/exams/${sectionExam.id}/sections/${section.id}`);
       setSections((current) => current.filter((item) => item.id !== section.id));

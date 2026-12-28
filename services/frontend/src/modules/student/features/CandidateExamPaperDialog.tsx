@@ -4,11 +4,8 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   Divider,
+  Paper,
   Stack,
   Radio,
   Checkbox,
@@ -357,10 +354,12 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
     return JSON.stringify(option) ?? String(option);
   }
 
+  if (!open) return null;
+
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" className="candidate-exam-dialog"
+    <Paper variant="outlined" className="candidate-exam-dialog" sx={{ my: 2, p: 0, overflow: "hidden" }}
       aria-labelledby="candidate-exam-title">
-      <DialogTitle className="candidate-exam-header">
+      <Box className="candidate-exam-header" sx={{ p: 2.5 }}>
         <Typography component="span" className="candidate-exam-eyebrow">Examination workspace</Typography>
         <Typography id="candidate-exam-title" component="h2" className="candidate-exam-title">
           {examName}
@@ -368,8 +367,8 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
         <Typography component="span" className="candidate-exam-header-caption">
           {started ? "Your question paper" : "Get ready for your examination"}
         </Typography>
-      </DialogTitle>
-      <DialogContent className="candidate-exam-content">
+      </Box>
+      <Box className="candidate-exam-content" sx={{ p: 2.5 }}>
         <Stack spacing={2} className="candidate-exam-content-inner">
           {!started && (
             <Box className="candidate-exam-welcome">
@@ -607,8 +606,8 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
             </>
           )}
         </Stack>
-      </DialogContent>
-      <DialogActions className="candidate-exam-actions">
+      </Box>
+      <Box className="candidate-exam-actions" sx={{ p: 2, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1.5, borderTop: 1, borderColor: "divider" }}>
         <Typography className="candidate-exam-actions-note">
           {attempt?.status === "IN_PROGRESS" ? "Your exam timer continues if you close this window." : ""}
         </Typography>
@@ -628,7 +627,7 @@ export default function CandidateExamPaperDialog({ examId, examName, webcamRequi
             {submitting ? "Submitting…" : "Submit examination"}
           </Button>
         )}
-      </DialogActions>
-    </Dialog>
+      </Box>
+    </Paper>
   );
 }

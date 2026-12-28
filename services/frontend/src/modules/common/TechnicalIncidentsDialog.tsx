@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Dialog, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, MenuItem, Paper, Stack, TextField, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 
@@ -65,10 +65,9 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
     ? ["UNDER_REVIEW"] : selected?.status === "UNDER_REVIEW"
       ? ["NEEDS_MORE_INFORMATION", "DISMISSED", "RESOLVED"] : [];
 
-  return <Dialog open onClose={onClose} fullWidth maxWidth="md" aria-labelledby="incident-dialog-title">
-    <DialogTitle id="incident-dialog-title">Technical issue reports — {examName}</DialogTitle>
-    <DialogContent>
-      <Stack spacing={2} sx={{ mt: 1 }}>
+  return <Paper variant="outlined" sx={{ p: 3, my: 2 }} aria-labelledby="incident-dialog-title">
+    <Typography id="incident-dialog-title" variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Technical issue reports — {examName}</Typography>
+    <Stack spacing={2}>
         <Alert severity="info">Candidate-reported technical issues are not evidence of misconduct. Only administrators can review these reports.</Alert>
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {items.length === 0 && <Typography>No reports on this page.</Typography>}
@@ -106,6 +105,5 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
         </Box>}
         <Button onClick={onClose}>Close</Button>
       </Stack>
-    </DialogContent>
-  </Dialog>;
+  </Paper>;
 }

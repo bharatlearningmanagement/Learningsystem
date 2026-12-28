@@ -31,6 +31,10 @@ spring:
                 - Path=/api/exam/**
               filters:
                 - StripPrefix=1
+            - id: role-management-service
+              uri: ${ROLE_MANAGEMENT_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/role-management/**,/api/v1/users,/api/v1/users/**,/api/v1/roles/**,/api/v1/permissions/**,/api/v1/departments,/api/v1/departments/**,/api/v1/academic/departments,/api/v1/academic/departments/**,/api/v1/academic/approvals,/api/v1/academic/approvals/**,/api/v1/approvals,/api/v1/approvals/**,/api/v1/tenant/permissions,/api/v1/tenant/roles,/api/v1/tenant/roles/**,/api/v1/tenant/role-assignments,/api/v1/tenant/role-assignments/**,/api/v1/tenant/assignments,/api/v1/tenant/assignments/**,/api/v1/tenant/my-universities,/api/v1/tenant/context,/api/v1/tenant/switch
             - id: examination-management-service
               uri: ${EXAMINATION_MANAGEMENT_SERVICE_URL:http://localhost:5050}
               predicates:

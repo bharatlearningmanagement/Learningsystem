@@ -7,10 +7,6 @@ import {
   Chip,
   CircularProgress,
   Container,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   FormControl,
   InputLabel,
   ListItemText,
@@ -452,10 +448,11 @@ export default function ExamAssignmentDashboard() {
         </Stack>
       </Container>
 
-      <Dialog open={groupDialogOpen} onClose={() => setGroupDialogOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Manage candidate groups</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+      {groupDialogOpen && (
+        <Container maxWidth="lg" sx={{ mb: 3 }}>
+          <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 3, bgcolor: "background.paper" }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Manage candidate groups</Typography>
+            <Stack spacing={2}>
             {groupError && <Alert severity="warning">{groupError}</Alert>}
             {error && <Alert severity="error">{error}</Alert>}
             <TextField
@@ -516,12 +513,13 @@ export default function ExamAssignmentDashboard() {
                 </Button>
               </>
             )}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setGroupDialogOpen(false)}>Close</Button>
-        </DialogActions>
-      </Dialog>
+            </Stack>
+            <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 2 }}>
+              <Button onClick={() => setGroupDialogOpen(false)}>Close</Button>
+            </Box>
+          </Box>
+        </Container>
+      )}
       <Box component="footer" sx={{
         mt: "auto", borderTop: 1, borderColor: "rgba(255,255,255,.14)",
         bgcolor: "primary.dark", color: "white",

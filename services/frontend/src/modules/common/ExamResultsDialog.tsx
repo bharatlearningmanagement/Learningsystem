@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, Pagination, Stack, Typography,
+  Alert, Box, Button, Chip, CircularProgress, Divider, Pagination, Paper, Stack, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 
@@ -74,6 +73,7 @@ export default function ExamResultsDialog({ exam, onClose, onPublished }: Props)
   const [review, setReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const [confirmPublish, setConfirmPublish] = useState(false);
   const [published, setPublished] = useState(Boolean(exam.resultsPublishedAt));
   const [error, setError] = useState("");
 
@@ -107,8 +107,8 @@ export default function ExamResultsDialog({ exam, onClose, onPublished }: Props)
   }
 
   async function publishResults() {
-    if (!window.confirm(`Publish results for "${exam.name}"? This cannot be undone.`)) return;
     setPublishing(true);
+    setConfirmPublish(false);
     setError("");
     try {
       await api.post(`/v1/exams/${exam.id}/results/publish`);
@@ -122,10 +122,9 @@ export default function ExamResultsDialog({ exam, onClose, onPublished }: Props)
   }
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>Submitted tests and results — {exam.name}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ mt: 1 }}>
+    <Paper variant="outlined" sx={{ p: 3, my: 2 }}>
+      <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Submitted tests and results — {exam.name}</Typography>
+      <Stack spacing={2}>
           <Alert severity={published ? "success" : "info"}>
             {published ? "Results have been published." : exam.status !== "CLOSED"
               ? "Close the examination before publishing results. Closing stops candidates starting new attempts."
@@ -180,15 +179,24 @@ export default function ExamResultsDialog({ exam, onClose, onPublished }: Props)
               </Stack>
             </Box>
           )}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
+      </Stack>
+      {confirmPublish && (
+        <Alert severity="warning" sx={{ mt: 2 }} action={
+          <Stack direction="row" spacing={1}>
+            <Button size="small" onClick={() => setConfirmPublish(false)}>Cancel</Button>
+            <Button size="small" color="warning" variant="contained" onClick={() => void publishResults()}>Confirm Publish</Button>
+          </Stack>
+        }>
+          Publish results for &ldquo;{exam.name}&rdquo;? This cannot be undone.
+        </Alert>
+      )}
+      <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5, mt: 2 }}>
         <Button onClick={onClose}>Close</Button>
-        <Button variant="contained" onClick={() => void publishResults()}
-          disabled={exam.status !== "CLOSED" || published || publishing}>
+        <Button variant="contained" onClick={() => setConfirmPublish(true)}
+          disabled={exam.status !== "CLOSED" || published || publishing || confirmPublish}>
           {publishing ? "Publishing…" : published ? "Results published" : "Publish results"}
         </Button>
-      </DialogActions>
-    </Dialog>
+      </Box>
+    </Paper>
   );
 }

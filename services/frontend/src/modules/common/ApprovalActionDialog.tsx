@@ -1,10 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
+  Paper,
   Stack,
   TextField,
   Typography,
@@ -46,7 +44,7 @@ export default function ApprovalActionDialog({
     }
   }, [open, config]);
 
-  if (!config) return null;
+  if (!open || !config) return null;
 
   const handleConfirm = () => {
     const trimmed = comment.trim();
@@ -59,55 +57,63 @@ export default function ApprovalActionDialog({
   };
 
   return (
-    <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle sx={{ fontWeight: 700 }}>{config.title}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} sx={{ pt: 0.5 }}>
-          {config.description && (
-            <Typography variant="body2" color="text.secondary">
-              {config.description}
-            </Typography>
-          )}
-          {config.details}
-          <TextField
-            autoFocus
-            fullWidth
-            multiline
-            minRows={3}
-            label={
-              config.commentLabel ??
-              (config.requireComment ? "Reason (required)" : "Comments (optional)")
-            }
-            placeholder={
-              config.commentPlaceholder ??
-              (config.requireComment
-                ? "Explain clearly why this action is being taken..."
-                : "Add approval notes or observations (optional)...")
-            }
-            value={comment}
-            onChange={(e) => {
-              setComment(e.target.value);
-              if (validationError) setValidationError("");
-            }}
-            required={config.requireComment}
-            error={Boolean(validationError)}
-            helperText={validationError || undefined}
-          />
-        </Stack>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button
-          variant="contained"
-          color={config.confirmColor ?? "primary"}
-          onClick={handleConfirm}
-          disabled={busy}
-        >
-          {busy ? "Processing..." : config.confirmLabel}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <Paper
+      variant="outlined"
+      sx={{
+        p: 3,
+        my: 2,
+        borderColor: `${config.confirmColor ?? "primary"}.main`,
+        borderWidth: 2,
+      }}
+    >
+      <Stack spacing={2}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>
+          {config.title}
+        </Typography>
+        {config.description && (
+          <Typography variant="body2" color="text.secondary">
+            {config.description}
+          </Typography>
+        )}
+        {config.details}
+        <TextField
+          autoFocus
+          fullWidth
+          multiline
+          minRows={3}
+          label={
+            config.commentLabel ??
+            (config.requireComment ? "Reason (required)" : "Comments (optional)")
+          }
+          placeholder={
+            config.commentPlaceholder ??
+            (config.requireComment
+              ? "Explain clearly why this action is being taken..."
+              : "Add approval notes or observations (optional)...")
+          }
+          value={comment}
+          onChange={(e) => {
+            setComment(e.target.value);
+            if (validationError) setValidationError("");
+          }}
+          required={config.requireComment}
+          error={Boolean(validationError)}
+          helperText={validationError || undefined}
+        />
+        <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5 }}>
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color={config.confirmColor ?? "primary"}
+            onClick={handleConfirm}
+            disabled={busy}
+          >
+            {busy ? "Processing..." : config.confirmLabel}
+          </Button>
+        </Box>
+      </Stack>
+    </Paper>
   );
 }

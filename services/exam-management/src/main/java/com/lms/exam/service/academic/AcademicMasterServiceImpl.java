@@ -1,5 +1,7 @@
 package com.lms.exam.service.academic;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -22,8 +24,6 @@ import com.lms.exam.bean.response.academic.AcademicMasterResponses.OfferingRespo
 import com.lms.exam.bean.response.academic.AcademicMasterResponses.ProgrammeResponse;
 import com.lms.exam.bean.response.academic.AcademicMasterResponses.ProgrammeTypeResponse;
 import com.lms.exam.bean.response.academic.AcademicMasterResponses.SpecialisationResponse;
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.DegreeLevel;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -123,25 +123,25 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
 
     @Override
     public DepartmentResponse setDepartmentStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                                  long version, AcademicStatus status) {
+                                                  long version, String status) {
         DepartmentResponse current = lockDepartment(orgId, id, version);
         if (current.status() == status) return current;
         jdbc.update("UPDATE academic_departments SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                status.name(), actorId, orgId, id);
+                status, actorId, orgId, id);
         DepartmentResponse updated = getDepartment(orgId, id);
-        audit(orgId, "DEPARTMENT", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "DEPARTMENT", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<DepartmentResponse> listDepartments(UUID orgId, UUID universityId, AcademicStatus status,
+    public Page<DepartmentResponse> listDepartments(UUID orgId, UUID universityId, String status,
                                                       String q, int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE d.organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
         if (universityId != null) { where.append(" AND d.university_id = ?"); params.add(universityId); }
-        if (status != null) { where.append(" AND d.status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND d.status = ?"); params.add(status); }
         appendSearch(where, params, q, "d.code", "d.name");
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM academic_departments d" + where, Long.class, params.toArray());
         params.add(size); params.add(offset);
@@ -193,23 +193,23 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
 
     @Override
     public ProgrammeTypeResponse setProgrammeTypeStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                                        long version, AcademicStatus status) {
+                                                        long version, String status) {
         ProgrammeTypeResponse current = lockProgrammeType(orgId, id, version);
         if (current.status() == status) return current;
         jdbc.update("UPDATE programme_types SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                status.name(), actorId, orgId, id);
+                status, actorId, orgId, id);
         ProgrammeTypeResponse updated = getProgrammeType(orgId, id);
-        audit(orgId, "PROGRAMME_TYPE", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "PROGRAMME_TYPE", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<ProgrammeTypeResponse> listProgrammeTypes(UUID orgId, AcademicStatus status, String q, int page, int size) {
+    public Page<ProgrammeTypeResponse> listProgrammeTypes(UUID orgId, String status, String q, int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
-        if (status != null) { where.append(" AND status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND status = ?"); params.add(status); }
         appendSearch(where, params, q, "code", "name");
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM programme_types" + where, Long.class, params.toArray());
         params.add(size); params.add(offset);
@@ -230,7 +230,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     INSERT INTO degrees (id, organisation_id, code, name, degree_level, description,
                         status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    """, id, orgId, code, name, req.degreeLevel().name(), trimOrNull(req.description()), actorId, actorId);
+                    """, id, orgId, code, name, req.degreeLevel(), trimOrNull(req.description()), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A degree with this code already exists");
         }
@@ -249,7 +249,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     UPDATE degrees SET code = ?, name = ?, degree_level = ?, description = ?,
                         updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, code, name, req.degreeLevel().name(), trimOrNull(req.description()), actorId, orgId, id);
+                    """, code, name, req.degreeLevel(), trimOrNull(req.description()), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A degree with this code already exists");
         }
@@ -260,24 +260,24 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
 
     @Override
     public DegreeResponse setDegreeStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                          long version, AcademicStatus status) {
+                                          long version, String status) {
         DegreeResponse current = lockDegree(orgId, id, version);
         if (current.status() == status) return current;
         jdbc.update("UPDATE degrees SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                status.name(), actorId, orgId, id);
+                status, actorId, orgId, id);
         DegreeResponse updated = getDegree(orgId, id);
-        audit(orgId, "DEGREE", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "DEGREE", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<DegreeResponse> listDegrees(UUID orgId, DegreeLevel level, AcademicStatus status, String q, int page, int size) {
+    public Page<DegreeResponse> listDegrees(UUID orgId, String level, String status, String q, int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
-        if (level != null) { where.append(" AND degree_level = ?"); params.add(level.name()); }
-        if (status != null) { where.append(" AND status = ?"); params.add(status.name()); }
+        if (level != null) { where.append(" AND degree_level = ?"); params.add(level); }
+        if (status != null) { where.append(" AND status = ?"); params.add(status); }
         appendSearch(where, params, q, "code", "name");
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM degrees" + where, Long.class, params.toArray());
         params.add(size); params.add(offset);
@@ -334,26 +334,26 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
 
     @Override
     public ProgrammeResponse setProgrammeStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                                long version, AcademicStatus status) {
+                                                long version, String status) {
         ProgrammeResponse current = lockProgramme(orgId, id, version);
         if (current.status() == status) return current;
         jdbc.update("UPDATE programmes SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                status.name(), actorId, orgId, id);
+                status, actorId, orgId, id);
         ProgrammeResponse updated = getProgramme(orgId, id);
-        audit(orgId, "PROGRAMME", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "PROGRAMME", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Page<ProgrammeResponse> listProgrammes(UUID orgId, UUID degreeId, UUID programmeTypeId,
-                                                    AcademicStatus status, String q, int page, int size) {
+                                                    String status, String q, int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE p.organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
         if (degreeId != null) { where.append(" AND p.degree_id = ?"); params.add(degreeId); }
         if (programmeTypeId != null) { where.append(" AND p.programme_type_id = ?"); params.add(programmeTypeId); }
-        if (status != null) { where.append(" AND p.status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND p.status = ?"); params.add(status); }
         appendSearch(where, params, q, "p.code", "p.name");
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM programmes p" + where, Long.class, params.toArray());
         params.add(size); params.add(offset);
@@ -404,23 +404,23 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
 
     @Override
     public SpecialisationResponse setSpecialisationStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                                          long version, AcademicStatus status) {
+                                                          long version, String status) {
         SpecialisationResponse current = lockSpecialisation(orgId, id, version);
         if (current.status() == status) return current;
         jdbc.update("UPDATE specialisations SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                status.name(), actorId, orgId, id);
+                status, actorId, orgId, id);
         SpecialisationResponse updated = getSpecialisation(orgId, id);
-        audit(orgId, "SPECIALISATION", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "SPECIALISATION", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<SpecialisationResponse> listSpecialisations(UUID orgId, AcademicStatus status, String q, int page, int size) {
+    public Page<SpecialisationResponse> listSpecialisations(UUID orgId, String status, String q, int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE organisation_id = ?");
         List<Object> params = new ArrayList<>(List.of(orgId));
-        if (status != null) { where.append(" AND status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND status = ?"); params.add(status); }
         appendSearch(where, params, q, "code", "name");
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM specialisations" + where, Long.class, params.toArray());
         params.add(size); params.add(offset);
@@ -481,17 +481,17 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
 
     @Override
     public OfferingResponse setOfferingStatus(UUID orgId, UUID id, UUID actorId, UUID corrId,
-                                              long version, AcademicStatus status) {
+                                              long version, String status) {
         OfferingResponse current = lockOffering(orgId, id, version);
         if (current.status() == status) return current;
         try {
             jdbc.update("UPDATE programme_offerings SET status = ?, updated_by = ?, version = version + 1 WHERE organisation_id = ? AND id = ?",
-                    status.name(), actorId, orgId, id);
+                    status, actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("Another active offering already exists for this combination");
         }
         OfferingResponse updated = getOffering(orgId, id);
-        audit(orgId, "PROGRAMME_OFFERING", id, actorId, status.name(), current, updated, corrId);
+        audit(orgId, "PROGRAMME_OFFERING", id, actorId, status, current, updated, corrId);
         return updated;
     }
 
@@ -507,7 +507,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
     @Override
     @Transactional(readOnly = true)
     public Page<OfferingResponse> listOfferings(UUID orgId, UUID universityId, UUID departmentId, UUID degreeId,
-                                                UUID programmeId, UUID specialisationId, AcademicStatus status,
+                                                UUID programmeId, UUID specialisationId, String status,
                                                 int page, int size) {
         long offset = paginate(page, size);
         StringBuilder where = new StringBuilder(" WHERE o.organisation_id = ?");
@@ -517,7 +517,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
         if (degreeId != null) { where.append(" AND dg.id = ?"); params.add(degreeId); }
         if (programmeId != null) { where.append(" AND o.programme_id = ?"); params.add(programmeId); }
         if (specialisationId != null) { where.append(" AND o.specialisation_id = ?"); params.add(specialisationId); }
-        if (status != null) { where.append(" AND o.status = ?"); params.add(status.name()); }
+        if (status != null) { where.append(" AND o.status = ?"); params.add(status); }
         Long total = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM programme_offerings o
                 JOIN programmes p ON p.id = o.programme_id AND p.organisation_id = o.organisation_id
@@ -657,7 +657,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 rs.getObject("id", UUID.class), rs.getObject("university_id", UUID.class),
                 rs.getString("university_name"), rs.getString("code"), rs.getString("name"),
                 rs.getString("description"), rs.getObject("external_department_id", UUID.class),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
@@ -665,15 +665,15 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
         return new ProgrammeTypeResponse(
                 rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
                 rs.getString("description"), rs.getBoolean("is_integrated"),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private DegreeResponse mapDegree(ResultSet rs, int row) throws SQLException {
         return new DegreeResponse(
                 rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
-                DegreeLevel.valueOf(rs.getString("degree_level")), rs.getString("description"),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.DEGREE_LEVEL, rs.getString("degree_level")), rs.getString("description"),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
@@ -681,18 +681,18 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
         return new ProgrammeResponse(
                 rs.getObject("id", UUID.class), rs.getObject("degree_id", UUID.class),
                 rs.getString("degree_code"), rs.getString("degree_name"),
-                DegreeLevel.valueOf(rs.getString("degree_level")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.DEGREE_LEVEL, rs.getString("degree_level")),
                 rs.getObject("programme_type_id", UUID.class), rs.getString("programme_type_code"),
                 rs.getString("programme_type_name"), rs.getBoolean("is_integrated"),
                 rs.getString("code"), rs.getString("name"), rs.getString("description"),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private SpecialisationResponse mapSpecialisation(ResultSet rs, int row) throws SQLException {
         return new SpecialisationResponse(
                 rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
-                rs.getString("description"), AcademicStatus.valueOf(rs.getString("status")),
+                rs.getString("description"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
@@ -706,7 +706,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 rs.getObject("programme_type_id", UUID.class), rs.getString("programme_type_name"), rs.getBoolean("is_integrated"),
                 rs.getObject("specialisation_id", UUID.class), rs.getString("specialisation_code"), rs.getString("specialisation_name"),
                 toLocalDate(rs, "effective_from"), toLocalDate(rs, "effective_to"),
-                AcademicStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
                 toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 

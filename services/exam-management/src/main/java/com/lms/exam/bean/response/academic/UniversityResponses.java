@@ -1,9 +1,6 @@
 package com.lms.exam.bean.response.academic;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.lms.exam.domain.academic.UniversityStatus;
-import com.lms.exam.domain.academic.UniversityType;
-
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,7 +14,7 @@ public final class UniversityResponses {
             String name,
             String shortName,
             String legalName,
-            UniversityType universityType,
+            String universityType,
             Integer establishedYear,
             String accreditationBody,
             String accreditationGrade,
@@ -33,7 +30,7 @@ public final class UniversityResponses {
             String country,
             String timezone,
             boolean isDefault,
-            UniversityStatus status,
+            String status,
             UUID createdBy,
             UUID updatedBy,
             Instant createdAt,

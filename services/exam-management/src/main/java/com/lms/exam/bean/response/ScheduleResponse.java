@@ -1,7 +1,5 @@
 package com.lms.exam.bean.response;
 
-import com.lms.exam.domain.ScheduleStatus;
-
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,5 +10,5 @@ public record ScheduleResponse(
         Instant endTime,
         String timeZone,
         boolean lateEntryAllowed,
-        ScheduleStatus status) {
+        String status) {
 }

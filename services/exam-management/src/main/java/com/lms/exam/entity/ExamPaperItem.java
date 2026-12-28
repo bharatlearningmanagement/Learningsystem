@@ -1,10 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.QuestionDifficulty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -28,8 +25,7 @@ public class ExamPaperItem {
     private UUID questionVersionId;
     @Column(name = "question_sequence", nullable = false, updatable = false)
     private int questionSequence;
-    @Enumerated(EnumType.STRING)
-    private QuestionDifficulty difficulty;
+    private String difficulty;
     @Column(name = "question_type")
     private String questionType;
     @Column(nullable = false, precision = 10, scale = 2)
@@ -44,7 +40,7 @@ public class ExamPaperItem {
 
     public static ExamPaperItem create(
             UUID snapshotId, UUID examId, UUID sectionId, UUID questionVersionId,
-            int sequence, QuestionDifficulty difficulty, String questionType,
+            int sequence, String difficulty, String questionType,
             BigDecimal marks, BigDecimal negativeMarks) {
         ExamPaperItem item = new ExamPaperItem();
         item.id = UUID.randomUUID();
@@ -69,7 +65,7 @@ public class ExamPaperItem {
     public UUID getSectionId() { return sectionId; }
     public UUID getQuestionVersionId() { return questionVersionId; }
     public int getQuestionSequence() { return questionSequence; }
-    public QuestionDifficulty getDifficulty() { return difficulty; }
+    public String getDifficulty() { return difficulty; }
     public String getQuestionType() { return questionType; }
     public BigDecimal getMarks() { return marks; }
     public BigDecimal getNegativeMarks() { return negativeMarks; }

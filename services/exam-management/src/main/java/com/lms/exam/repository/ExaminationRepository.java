@@ -1,7 +1,6 @@
 package com.lms.exam.repository;
 
 import com.lms.exam.entity.Examination;
-import com.lms.exam.domain.ExamStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -29,10 +28,10 @@ public interface ExaminationRepository extends JpaRepository<Examination, UUID>,
     Page<Examination> findByOrganisationId(UUID organisationId, Pageable pageable);
 
     Page<Examination> findByOrganisationIdAndStatus(
-            UUID organisationId, ExamStatus status, Pageable pageable);
+            UUID organisationId, String status, Pageable pageable);
 
     Page<Examination> findByOrganisationIdAndCreatedBy(UUID organisationId, UUID createdBy, Pageable pageable);
 
     Page<Examination> findByOrganisationIdAndCreatedByAndStatus(
-            UUID organisationId, UUID createdBy, ExamStatus status, Pageable pageable);
+            UUID organisationId, UUID createdBy, String status, Pageable pageable);
 }

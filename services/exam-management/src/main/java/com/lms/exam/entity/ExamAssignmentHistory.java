@@ -1,10 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.AssignmentStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -18,12 +15,10 @@ public class ExamAssignmentHistory {
     private UUID id;
     @Column(name = "assignment_id", nullable = false)
     private UUID assignmentId;
-    @Enumerated(EnumType.STRING)
     @Column(name = "previous_status")
-    private AssignmentStatus previousStatus;
-    @Enumerated(EnumType.STRING)
+    private String previousStatus;
     @Column(name = "new_status", nullable = false)
-    private AssignmentStatus newStatus;
+    private String newStatus;
     @Column(name = "changed_by", nullable = false)
     private UUID changedBy;
     private String reason;
@@ -34,7 +29,7 @@ public class ExamAssignmentHistory {
     }
 
     public static ExamAssignmentHistory create(
-            UUID assignmentId, AssignmentStatus oldStatus, AssignmentStatus newStatus,
+            UUID assignmentId, String oldStatus, String newStatus,
             UUID actorId, String reason) {
         ExamAssignmentHistory history = new ExamAssignmentHistory();
         history.id = UUID.randomUUID();

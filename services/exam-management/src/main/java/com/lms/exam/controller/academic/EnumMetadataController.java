@@ -1,7 +1,7 @@
 package com.lms.exam.controller.academic;
 
 import com.lms.exam.application.ApiException;
-import com.lms.exam.config.EnumRegistryProperties;
+import com.lms.exam.config.DomainConfigurationProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,24 +16,24 @@ import java.util.Map;
 @RequestMapping("/api/v1/config/enums")
 @PreAuthorize("isAuthenticated()")
 public class EnumMetadataController {
-    private final EnumRegistryProperties registry;
+    private final DomainConfigurationProperties config;
 
-    public EnumMetadataController(EnumRegistryProperties registry) {
-        this.registry = registry;
+    public EnumMetadataController(DomainConfigurationProperties config) {
+        this.config = config;
     }
 
     @GetMapping
-    @Operation(summary = "Return all property-driven enum lists from application-enums.yml")
+    @Operation(summary = "Return all property-driven domain value lists from configuration.properties")
     public Map<String, List<String>> all() {
-        return registry.getEnums();
+        return config.getValues();
     }
 
     @GetMapping("/{key}")
-    @Operation(summary = "Return values for a single enum key from application-enums.yml")
+    @Operation(summary = "Return values for a single configuration key from configuration.properties")
     public List<String> byKey(@PathVariable String key) {
-        List<String> values = registry.valuesOf(key);
+        List<String> values = config.getValues().getOrDefault(key, List.of());
         if (values.isEmpty()) {
-            throw ApiException.notFound("Enum key not found: " + key);
+            throw ApiException.notFound("Configuration key not found: " + key);
         }
         return values;
     }

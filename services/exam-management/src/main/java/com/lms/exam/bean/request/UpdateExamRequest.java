@@ -1,7 +1,5 @@
 package com.lms.exam.bean.request;
 
-import com.lms.exam.domain.ExamMode;
-import com.lms.exam.domain.ExamType;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -17,8 +15,8 @@ public record UpdateExamRequest(
         @NotBlank @Size(max = 255) String name,
         String description,
         @NotNull UUID categoryId,
-        @NotNull ExamType type,
-        @NotNull ExamMode mode,
+        @NotNull String type,
+        @NotNull String mode,
         @Positive int durationMinutes,
         @NotNull @DecimalMin("0.00") BigDecimal passingMarks,
         @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal passingPercentage,

@@ -8,7 +8,6 @@ import com.lms.exam.service.SectionService;
 import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.entity.ExamSection;
 import com.lms.exam.entity.ExamAuditLog;
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
 import com.lms.exam.repository.ExamSectionRepository;
 import com.lms.exam.repository.ExaminationRepository;
@@ -17,7 +16,6 @@ import com.lms.exam.repository.ExamPaperSnapshotRepository;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExamSectionRuleRepository;
 import com.lms.exam.entity.ExamSectionRule;
-import com.lms.exam.domain.PaperSnapshotStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -161,10 +159,10 @@ public class SectionServiceImpl implements SectionService {
         Examination exam = editableOrReadableExam(organisationId, examId, actorId, administrator);
         ExamSection section = sections.findByIdAndExamId(sectionId, examId)
                 .orElseThrow(() -> ApiException.notFound("Examination section"));
-        PaperSnapshotStatus paperStatus = exam.getStatus() == ExamStatus.PUBLISHED
-                || exam.getStatus() == ExamStatus.CLOSED || exam.getStatus() == ExamStatus.CANCELLED
-                || exam.getStatus() == ExamStatus.ARCHIVED
-                ? PaperSnapshotStatus.PUBLISHED : PaperSnapshotStatus.DRAFT;
+        String paperStatus = "PUBLISHED".equals(exam.getStatus())
+                || "CLOSED".equals(exam.getStatus()) || "CANCELLED".equals(exam.getStatus())
+                || "ARCHIVED".equals(exam.getStatus())
+                ? "PUBLISHED" : "DRAFT";
         return snapshots.findFirstByExamIdAndStatusOrderByVersionNoDesc(examId, paperStatus)
                 .map(snapshot -> new SectionSummary(section,
                         paperItems.countBySnapshotIdAndSectionId(snapshot.getId(), sectionId),
@@ -178,10 +176,10 @@ public class SectionServiceImpl implements SectionService {
                                           UUID actorId, boolean administrator) {
         Examination exam = editableOrReadableExam(organisationId, examId, actorId, administrator);
         List<ExamSection> examSections = sections.findByExamIdOrderBySequenceAsc(examId);
-        PaperSnapshotStatus paperStatus = exam.getStatus() == ExamStatus.PUBLISHED
-                || exam.getStatus() == ExamStatus.CLOSED || exam.getStatus() == ExamStatus.CANCELLED
-                || exam.getStatus() == ExamStatus.ARCHIVED
-                ? PaperSnapshotStatus.PUBLISHED : PaperSnapshotStatus.DRAFT;
+        String paperStatus = "PUBLISHED".equals(exam.getStatus())
+                || "CLOSED".equals(exam.getStatus()) || "CANCELLED".equals(exam.getStatus())
+                || "ARCHIVED".equals(exam.getStatus())
+                ? "PUBLISHED" : "DRAFT";
         var snapshot = snapshots.findFirstByExamIdAndStatusOrderByVersionNoDesc(examId, paperStatus);
         if (snapshot.isEmpty()) {
             return examSections.stream()
@@ -202,7 +200,7 @@ public class SectionServiceImpl implements SectionService {
     private Examination editableExam(UUID organisationId, UUID examId, UUID actorId, boolean administrator) {
         Examination exam = findExam(organisationId, examId);
         accessPolicy.requireAccess(exam, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(exam.getStatus())) {
             throw ApiException.conflict("Only draft examinations can have sections modified");
         }
         return exam;
@@ -235,7 +233,7 @@ public class SectionServiceImpl implements SectionService {
         ObjectNode values = objectMapper.createObjectNode()
                 .put("ruleId", rule.getId().toString())
                 .put("sectionId", rule.getSectionId().toString())
-                .put("selectionMode", rule.getSelectionMode().name())
+                .put("selectionMode", rule.getSelectionMode())
                 .put("targetQuestionCount", rule.getTargetQuestionCount());
         values.set("filterCriteria", objectMapper.valueToTree(rule.getFilterCriteria()));
         return values;

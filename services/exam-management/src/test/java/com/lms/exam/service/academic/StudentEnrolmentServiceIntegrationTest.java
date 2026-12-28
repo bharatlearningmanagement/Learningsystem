@@ -13,10 +13,6 @@ import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.CreateEnrolme
 import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.EnrolmentStatusRequest;
 import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.PromoteRequest;
 import com.lms.exam.bean.request.academic.UniversityRequests.CreateUniversityRequest;
-import com.lms.exam.domain.academic.AcademicPattern;
-import com.lms.exam.domain.academic.DegreeLevel;
-import com.lms.exam.domain.academic.StudentEnrolmentStatus;
-import com.lms.exam.domain.academic.UniversityType;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,20 +79,20 @@ class StudentEnrolmentServiceIntegrationTest {
         UUID corr = UUID.randomUUID();
 
         var uni = tx.execute(s -> universityService.create(orgId, actor, corr, new CreateUniversityRequest(
-                "ENR-UNI", "Enrolment University", "EU", null, UniversityType.PUBLIC, 1988,
+                "ENR-UNI", "Enrolment University", "EU", null, "PUBLIC", 1988,
                 null, null, null, null, null, null, null, null, null, null, null, null, "UTC", true)));
         var dept = tx.execute(s -> academicService.createDepartment(orgId, actor, corr,
                 new CreateDepartmentRequest(uni.id(), "CS", "Computer Science", null, null)));
         var pType = tx.execute(s -> academicService.createProgrammeType(orgId, actor, corr,
                 new CreateProgrammeTypeRequest("REG", "Regular", null, false)));
         var bsc = tx.execute(s -> academicService.createDegree(orgId, actor, corr,
-                new CreateDegreeRequest("BSC", "B.Sc.", DegreeLevel.UNDERGRADUATE, null)));
+                new CreateDegreeRequest("BSC", "B.Sc.", "UNDERGRADUATE", null)));
         var prog = tx.execute(s -> academicService.createProgramme(orgId, actor, corr,
                 new CreateProgrammeRequest(bsc.id(), pType.id(), "BSC-CS", "B.Sc. Computer Science", null)));
         var offering = tx.execute(s -> academicService.createOffering(orgId, actor, corr,
                 new CreateOfferingRequest(uni.id(), dept.id(), prog.id(), null, LocalDate.of(2026, 7, 1), null)));
         var structure = tx.execute(s -> structureService.createStructure(orgId, actor, corr,
-                new CreateStructureRequest(offering.id(), 3, 6, AcademicPattern.SEMESTER, null, null, true)));
+                new CreateStructureRequest(offering.id(), 3, 6, "SEMESTER", null, null, true)));
         var sessions = tx.execute(s -> structureService.generateSessions(orgId, actor, corr,
                 new GenerateSessionsRequest(uni.id(), 2026, 7, 1, 2)));
         var semesters = structureService.listSemesters(orgId, structure.id(), null, null);
@@ -140,9 +136,9 @@ class StudentEnrolmentServiceIntegrationTest {
 
         // Suspend makes ineligible
         var suspended = tx.execute(s -> enrolmentService.changeStatus(orgId, promoted.id(), actor,
-                new EnrolmentStatusRequest(promoted.version(), StudentEnrolmentStatus.SUSPENDED, "Fee hold")));
+                new EnrolmentStatusRequest(promoted.version(), "SUSPENDED", "Fee hold")));
         assertThat(enrolmentService.checkExamEligibility(orgId, studentId, structure.id(), semesters.get(1).id()).eligible())
                 .isFalse();
-        assertThat(suspended.enrolmentStatus()).isEqualTo(StudentEnrolmentStatus.SUSPENDED);
+        assertThat(suspended.enrolmentStatus()).isEqualTo("SUSPENDED");
     }
 }

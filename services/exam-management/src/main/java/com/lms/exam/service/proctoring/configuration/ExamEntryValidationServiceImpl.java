@@ -1,7 +1,8 @@
 package com.lms.exam.service.proctoring.configuration;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.service.proctoring.common.PreExamStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -39,7 +40,7 @@ public class ExamEntryValidationServiceImpl implements ExamEntryValidationServic
                 && (!policy.instructionsAckRequired() || s.instructionsAcknowledged())
                 && (!policy.monitoringNoticeRequired() || (s.monitoringNoticeAcknowledged() && s.permissionsGranted()));
 
-        PreExamStatus status = ok ? PreExamStatus.VERIFIED : PreExamStatus.FAILED;
+        String status = ok ? "VERIFIED" : "FAILED";
         Instant now = Instant.now();
         Instant expiresAt = now.plus(policy.deviceCheckValidityMinutes(), ChronoUnit.MINUTES);
         UUID id = UUID.randomUUID();
@@ -54,7 +55,7 @@ public class ExamEntryValidationServiceImpl implements ExamEntryValidationServic
                 id, organisationId, examId, candidateId,
                 s.webcamAvailable(), s.microphoneAvailable(), s.networkConnected(),
                 s.monitoringConnected(), s.recordingCapable(), s.instructionsAcknowledged(),
-                s.monitoringNoticeAcknowledged(), s.permissionsGranted(), status.name(),
+                s.monitoringNoticeAcknowledged(), s.permissionsGranted(), status,
                 java.sql.Timestamp.from(now), java.sql.Timestamp.from(expiresAt));
         return jdbc.queryForObject("SELECT * FROM pre_exam_device_checks WHERE id = ?", this::mapCheck, id);
     }
@@ -121,7 +122,7 @@ public class ExamEntryValidationServiceImpl implements ExamEntryValidationServic
     private PreExamReadinessResult evaluatePreExamReadiness(
             UUID organisationId, UUID examId, UUID candidateId, ProctoringPolicyService.ProctoringPolicy policy) {
         if (!policy.hasAnyPreExamRequirement()) {
-            return new PreExamReadinessResult(PreExamStatus.VERIFIED, true, true, true, true, true, true, true,
+            return new PreExamReadinessResult("VERIFIED", true, true, true, true, true, true, true,
                     List.of());
         }
         List<String> pending = new ArrayList<>();
@@ -168,7 +169,7 @@ public class ExamEntryValidationServiceImpl implements ExamEntryValidationServic
                 """, this::mapCheck, organisationId, examId, candidateId);
         DeviceCheckResult latest = latestChecks.isEmpty() ? null : latestChecks.getFirst();
         boolean checkFresh = latest != null && latest.expiresAt().isAfter(Instant.now());
-        boolean deviceOk = checkFresh && latest.status() == PreExamStatus.VERIFIED;
+        boolean deviceOk = checkFresh && "VERIFIED".equals(latest.status());
         boolean instructionsOk = !policy.instructionsAckRequired() || (checkFresh && latest.instructionsAcknowledged());
         boolean noticeOk = !policy.monitoringNoticeRequired()
                 || (checkFresh && latest.monitoringNoticeAcknowledged() && latest.permissionsGranted());
@@ -185,17 +186,17 @@ public class ExamEntryValidationServiceImpl implements ExamEntryValidationServic
         if (!identityOk) pending.add("Identity verification is required");
 
         boolean ready = admitOk && roomOk && deviceOk && instructionsOk && noticeOk && identityOk;
-        PreExamStatus overall;
+        String overall;
         if (ready) {
-            overall = PreExamStatus.VERIFIED;
+            overall = "VERIFIED";
         } else if (pendingReview) {
-            overall = PreExamStatus.PENDING_REVIEW;
+            overall = "PENDING_REVIEW";
         } else if (latest != null && !checkFresh) {
-            overall = PreExamStatus.EXPIRED;
+            overall = "EXPIRED";
         } else if (latest == null && admitOk && roomOk) {
-            overall = PreExamStatus.NOT_STARTED;
+            overall = "NOT_STARTED";
         } else {
-            overall = PreExamStatus.FAILED;
+            overall = "FAILED";
         }
         return new PreExamReadinessResult(overall, ready, admitOk, roomOk, deviceOk, instructionsOk,
                 noticeOk, identityOk, pending);
@@ -206,7 +207,7 @@ public class ExamEntryValidationServiceImpl implements ExamEntryValidationServic
                 rs.getObject("id", UUID.class),
                 rs.getObject("exam_id", UUID.class),
                 rs.getObject("candidate_id", UUID.class),
-                PreExamStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.PRE_EXAM_STATUS, rs.getString("status")),
                 rs.getBoolean("webcam_available"),
                 rs.getBoolean("microphone_available"),
                 rs.getBoolean("network_connected"),

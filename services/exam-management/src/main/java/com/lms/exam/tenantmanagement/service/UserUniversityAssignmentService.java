@@ -1,9 +1,8 @@
 package com.lms.exam.tenantmanagement.service;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.tenantmanagement.domain.AssignmentStatus;
-import com.lms.exam.tenantmanagement.domain.RoleScopeLevel;
-import com.lms.exam.tenantmanagement.domain.TenantStatus;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.AssignedRoleSummary;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.CreateUserAssignmentRequest;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.UpdateAssignmentStatusRequest;
@@ -58,12 +57,12 @@ public class UserUniversityAssignmentService {
         }
 
         writeHistory(assignmentId, request.userId(), request.universityId(), orgId,
-                "ASSIGNED", null, AssignmentStatus.ACTIVE.name(), actorId, request.reason());
+                "ASSIGNED", null, "ACTIVE", actorId, request.reason());
 
         if (request.initialRoleId() != null) {
             assignRoleInternal(assignmentId, request.userId(), request.universityId(), orgId,
                     request.initialRoleId(),
-                    request.scopeType() == null ? RoleScopeLevel.UNIVERSITY : request.scopeType(),
+                    request.scopeType() == null ? "UNIVERSITY" : request.scopeType(),
                     request.scopeRefId(), actorId, actorIsPlatformAdmin);
         }
 
@@ -73,10 +72,10 @@ public class UserUniversityAssignmentService {
     public UserUniversityAssignmentResponse updateStatus(
             UUID assignmentId, UUID actorId, UpdateAssignmentStatusRequest request) {
         UserUniversityAssignmentResponse current = getAssignment(assignmentId);
-        AssignmentStatus target = request.status();
+        String target = request.status();
         Timestamp now = Timestamp.from(Instant.now());
 
-        if (current.status() == AssignmentStatus.REVOKED) {
+        if ("REVOKED".equals(current.status())) {
             throw ApiException.badRequest("Revoked university memberships cannot be reactivated; create a new assignment.");
         }
 
@@ -91,14 +90,14 @@ public class UserUniversityAssignmentService {
                     version = version + 1
                 WHERE id = ?
                 """,
-                target.name(),
-                target.name(), now,
-                target.name(), now,
-                target.name(), actorId,
-                target.name(),
+                target,
+                target, now,
+                target, now,
+                target, actorId,
+                target,
                 request.reason(), assignmentId);
 
-        if (target == AssignmentStatus.REVOKED) {
+        if ("REVOKED".equals(target)) {
             // Revoking a membership immediately revokes all role assignments under it.
             jdbc.update("""
                     UPDATE user_university_role_assignments
@@ -108,12 +107,13 @@ public class UserUniversityAssignmentService {
         }
 
         String action = switch (target) {
-            case ACTIVE -> "ACTIVATED";
-            case SUSPENDED -> "SUSPENDED";
-            case REVOKED -> "REVOKED";
+            case "ACTIVE" -> "ACTIVATED";
+            case "SUSPENDED" -> "SUSPENDED";
+            case "REVOKED" -> "REVOKED";
+            default -> throw ApiException.badRequest("Invalid assignment status: " + target);
         };
         writeHistory(assignmentId, current.userId(), current.universityId(), current.organisationId(),
-                action, current.status().name(), target.name(), actorId, request.reason());
+                action, current.status(), target, actorId, request.reason());
 
         return getAssignment(assignmentId);
     }
@@ -169,14 +169,14 @@ public class UserUniversityAssignmentService {
 
     private void assignRoleInternal(
             UUID assignmentId, UUID userId, UUID universityId, UUID orgId,
-            UUID roleId, RoleScopeLevel scopeType, UUID scopeRefId, UUID actorId, boolean actorIsPlatformAdmin) {
+            UUID roleId, String scopeType, UUID scopeRefId, UUID actorId, boolean actorIsPlatformAdmin) {
         List<Map<String, Object>> roleRows = jdbc.queryForList(
                 "SELECT scope_level, university_id FROM tenant_roles WHERE id = ? AND status = 'ACTIVE'", roleId);
         if (roleRows.isEmpty()) {
             throw ApiException.notFound("Active role not found");
         }
-        RoleScopeLevel roleScope = RoleScopeLevel.valueOf((String) roleRows.getFirst().get("scope_level"));
-        if (!actorIsPlatformAdmin && (roleScope == RoleScopeLevel.PLATFORM || roleScope == RoleScopeLevel.MULTI_UNIVERSITY)) {
+        String roleScope = DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ROLE_SCOPE_LEVEL, (String) roleRows.getFirst().get("scope_level"));
+        if (!actorIsPlatformAdmin && ("PLATFORM".equals(roleScope) || "MULTI_UNIVERSITY".equals(roleScope))) {
             throw ApiException.forbidden("Only platform administrators may assign platform or multi-university roles");
         }
         jdbc.update("""
@@ -184,12 +184,12 @@ public class UserUniversityAssignmentService {
                     assignment_id, user_id, university_id, organisation_id,
                     role_id, scope_type, scope_ref_id, status, assigned_by
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
-                """, assignmentId, userId, universityId, orgId, roleId, scopeType.name(), scopeRefId, actorId);
+                """, assignmentId, userId, universityId, orgId, roleId, scopeType, scopeRefId, actorId);
         jdbc.update("""
                 INSERT INTO user_university_role_history (
                     user_id, university_id, role_id, action, scope_type, scope_ref_id, actor_id
                 ) VALUES (?, ?, ?, 'ROLE_ASSIGNED', ?, ?, ?)
-                """, userId, universityId, roleId, scopeType.name(), scopeRefId, actorId);
+                """, userId, universityId, roleId, scopeType, scopeRefId, actorId);
     }
 
     private void clearOtherDefaults(UUID userId, UUID keepAssignmentId) {
@@ -224,7 +224,7 @@ public class UserUniversityAssignmentService {
                 rr.getObject("role_id", UUID.class),
                 rr.getString("code"),
                 rr.getString("name"),
-                RoleScopeLevel.valueOf(rr.getString("scope_level")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ROLE_SCOPE_LEVEL, rr.getString("scope_level")),
                 rr.getString("scope_type"),
                 rr.getObject("scope_ref_id", UUID.class)
         ), assignmentId);
@@ -237,8 +237,8 @@ public class UserUniversityAssignmentService {
                 rs.getString("university_code"),
                 rs.getString("university_name"),
                 rs.getString("tenant_key"),
-                TenantStatus.valueOf(rs.getString("university_status")),
-                AssignmentStatus.valueOf(rs.getString("status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.TENANT_STATUS, rs.getString("university_status")),
+                DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.TENANT_ASSIGNMENT_STATUS, rs.getString("status")),
                 rs.getBoolean("is_default"),
                 roles,
                 toInstant(rs.getTimestamp("assigned_at")),

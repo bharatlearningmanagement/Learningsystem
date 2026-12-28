@@ -1,6 +1,5 @@
 package com.lms.exam.service;
 
-import com.lms.exam.domain.GradingStatus;
 import com.lms.exam.entity.ExamAttempt;
 import com.lms.exam.entity.Examination;
 
@@ -11,7 +10,7 @@ public final class ExamResultPolicy {
     }
 
     public static String outcome(ExamAttempt attempt, Examination exam) {
-        if (attempt.getGradingStatus() != GradingStatus.COMPLETE || attempt.getScore() == null) return null;
+        if (!"COMPLETE".equals(attempt.getGradingStatus()) || attempt.getScore() == null) return null;
         boolean meetsMarks = attempt.getScore().compareTo(exam.getPassingMarks()) >= 0;
         BigDecimal percentage = exam.getPassingPercentage();
         boolean meetsPercentage = percentage == null

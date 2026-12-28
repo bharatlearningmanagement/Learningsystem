@@ -3,7 +3,6 @@ package com.lms.exam.controller.questionbank;
 import com.lms.exam.service.questionbank.QuestionBankService;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.bean.request.questionbank.QuestionRequests.QuestionRequest;
-import com.lms.exam.domain.QuestionDifficulty;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -80,7 +79,7 @@ public class QuestionBankController {
     public List<QuestionBankService.SearchResult> search(
             @RequestParam(required = false) UUID subjectId,
             @RequestParam(required = false) String subjectName,
-            @RequestParam(required = false) QuestionDifficulty difficulty,
+            @RequestParam(required = false) String difficulty,
             @RequestParam(required = false) String questionType,
             @RequestParam(defaultValue = "PUBLISHED") String status,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,

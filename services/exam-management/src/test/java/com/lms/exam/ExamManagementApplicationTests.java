@@ -10,7 +10,6 @@ import com.lms.exam.service.QuestionPublicationVerifier;
 import com.lms.exam.service.QuestionBankQuestionProvider;
 import com.lms.exam.service.QuestionGrader;
 import com.lms.exam.service.proctoring.livemonitoring.MonitoringHeartbeatService;
-import com.lms.exam.domain.QuestionDifficulty;
 import com.lms.exam.service.questionbank.QuestionBankService;
 import com.lms.exam.service.questionbank.LocalQuestionBankAdapter;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -164,7 +163,7 @@ class ExamManagementApplicationTests {
             return (organisationId, filter, accessToken) -> java.util.stream.IntStream.range(0, filter.size())
                     .mapToObj(index -> new QuestionBankQuestionProvider.Question(
                             UUID.nameUUIDFromBytes(("test-question-" + index).getBytes()),
-                            filter.difficulty() == null ? QuestionDifficulty.MEDIUM : filter.difficulty(),
+                            filter.difficulty() == null ? "MEDIUM" : filter.difficulty(),
                             filter.questionType() == null ? "MCQ" : filter.questionType(),
                             "Test question " + index))
                     .toList();
@@ -410,7 +409,7 @@ class ExamManagementApplicationTests {
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/v1/question-bank/versions/{id}/publish", version).with(admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PUBLISHED"));
-        var filter = new QuestionBankQuestionProvider.Filter(QuestionDifficulty.EASY, null, "SINGLE_CHOICE", 10);
+        var filter = new QuestionBankQuestionProvider.Filter("EASY", null, "SINGLE_CHOICE", 10);
         assertThat(localQuestionSearch.search(organisation, filter, "token"))
                 .extracting(QuestionBankQuestionProvider.Question::questionVersionId)
                 .contains(UUID.fromString(version));
@@ -438,7 +437,7 @@ class ExamManagementApplicationTests {
         UUID organisation = UUID.randomUUID();
         UUID other = UUID.randomUUID();
         var draft = localQuestions.create(organisation, UUID.randomUUID(), UUID.randomUUID(),
-                QuestionDifficulty.EASY, "MULTIPLE_CHOICE", "Select both", List.of(
+                "EASY", "MULTIPLE_CHOICE", "Select both", List.of(
                         new QuestionBankService.OptionInput("First", true),
                         new QuestionBankService.OptionInput("Second", true),
                         new QuestionBankService.OptionInput("Third", false)));
@@ -522,7 +521,7 @@ class ExamManagementApplicationTests {
         UUID organisation = UUID.randomUUID();
         UUID candidateId = UUID.randomUUID();
         var draft = localQuestions.create(organisation, UUID.randomUUID(), UUID.randomUUID(),
-                QuestionDifficulty.EASY, "SINGLE_CHOICE", "Choose Java", List.of(
+                "EASY", "SINGLE_CHOICE", "Choose Java", List.of(
                         new QuestionBankService.OptionInput("Java", true),
                         new QuestionBankService.OptionInput("Other", false)));
         var question = localQuestions.publish(organisation, draft.versionId(), UUID.randomUUID());

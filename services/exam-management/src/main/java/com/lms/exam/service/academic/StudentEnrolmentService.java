@@ -7,7 +7,6 @@ import com.lms.exam.bean.request.academic.StudentEnrolmentRequests.UpdateBacklog
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.EligibilityResponse;
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.ProgressionEntryResponse;
 import com.lms.exam.bean.response.academic.StudentEnrolmentResponses.StudentEnrolmentResponse;
-import com.lms.exam.domain.academic.StudentEnrolmentStatus;
 import org.springframework.data.domain.Page;
 
 import java.util.List;
@@ -18,7 +17,7 @@ public interface StudentEnrolmentService {
     StudentEnrolmentResponse get(UUID orgId, UUID id);
     List<StudentEnrolmentResponse> listForStudent(UUID orgId, UUID studentId);
     Page<StudentEnrolmentResponse> list(UUID orgId, UUID universityId, UUID programmeOfferingId,
-                                        UUID semesterId, StudentEnrolmentStatus status, int page, int size);
+                                        UUID semesterId, String status, int page, int size);
     StudentEnrolmentResponse promote(UUID orgId, UUID id, UUID actorId, PromoteRequest req);
     StudentEnrolmentResponse updateBacklogs(UUID orgId, UUID id, UUID actorId, UpdateBacklogsRequest req);
     StudentEnrolmentResponse changeStatus(UUID orgId, UUID id, UUID actorId, EnrolmentStatusRequest req);

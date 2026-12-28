@@ -17,7 +17,7 @@ public interface EvidenceUploadService {
 
     record UploadRequest(
             UUID organisationId,
-            EvidenceType evidenceType,
+            String evidenceType,
             UUID examId,
             UUID examAttemptId,
             UUID candidateId,

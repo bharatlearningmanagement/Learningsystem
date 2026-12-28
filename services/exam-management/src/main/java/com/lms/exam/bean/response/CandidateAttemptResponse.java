@@ -1,8 +1,5 @@
 package com.lms.exam.bean.response;
 
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.GradingStatus;
-
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
@@ -14,8 +11,8 @@ public record CandidateAttemptResponse(
         UUID examId,
         String examName,
         int attemptNumber,
-        AttemptStatus status,
-        GradingStatus gradingStatus,
+        String status,
+        String gradingStatus,
         Map<String, String> answers,
         UUID currentQuestionVersionId,
         Set<UUID> markedForReview,

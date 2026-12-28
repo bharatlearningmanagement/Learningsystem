@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
-import com.lms.exam.domain.QuestionDifficulty;
 import com.lms.exam.service.QuestionBankQuestionProvider;
 
 @RestController
@@ -159,7 +158,7 @@ public class PaperController {
     @Operation(summary = "Search published Question Bank versions for paper assignment")
     public List<QuestionBankQuestionProvider.Question> searchQuestionBank(
             @PathVariable UUID examId,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) QuestionDifficulty difficulty,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String difficulty,
             @org.springframework.web.bind.annotation.RequestParam(required = false) UUID categoryId,
             @org.springframework.web.bind.annotation.RequestParam(required = false) String questionType,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int size,

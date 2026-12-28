@@ -2,7 +2,6 @@ package com.lms.exam.tenantmanagement;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.tenantmanagement.context.TenantContext;
-import com.lms.exam.tenantmanagement.domain.RoleScopeLevel;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.CreateCustomRoleRequest;
 import com.lms.exam.tenantmanagement.service.TenantRbacService;
 import org.junit.jupiter.api.Test;
@@ -35,7 +34,7 @@ class TenantRbacServiceTest {
                 false, Set.of("UNIVERSITY_ADMIN"), Set.of("ROLE_CREATE"));
 
         CreateCustomRoleRequest req = new CreateCustomRoleRequest(
-                "EVIL_PLATFORM_ROLE", "Evil", null, RoleScopeLevel.PLATFORM,
+                "EVIL_PLATFORM_ROLE", "Evil", null, "PLATFORM",
                 null, Set.of("PLATFORM_MANAGE"));
 
         assertThrows(ApiException.class, () -> service.createCustomRole(actor, req));
@@ -56,7 +55,7 @@ class TenantRbacServiceTest {
         )));
 
         CreateCustomRoleRequest req = new CreateCustomRoleRequest(
-                "CUSTOM_ADMIN", "Custom Admin", null, RoleScopeLevel.UNIVERSITY,
+                "CUSTOM_ADMIN", "Custom Admin", null, "UNIVERSITY",
                 uniId, Set.of("PLATFORM_MANAGE"));
 
         assertThrows(ApiException.class, () -> service.createCustomRole(actor, req));

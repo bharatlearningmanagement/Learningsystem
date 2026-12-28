@@ -1,6 +1,5 @@
 package com.lms.exam.repository;
 
-import com.lms.exam.domain.AssignmentStatus;
 import com.lms.exam.entity.ExamAssignment;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,10 +17,10 @@ public interface ExamAssignmentRepository extends JpaRepository<ExamAssignment, 
     List<ExamAssignment> findByExamIdOrderByAssignedAtDesc(UUID examId);
     Page<ExamAssignment> findByExamIdOrderByAssignedAtDesc(UUID examId, Pageable pageable);
     List<ExamAssignment> findByCandidateIdAndStatusOrderByAssignedAtDesc(
-            UUID candidateId, AssignmentStatus status);
-    boolean existsByExamIdAndCandidateIdAndStatus(UUID examId, UUID candidateId, AssignmentStatus status);
+            UUID candidateId, String status);
+    boolean existsByExamIdAndCandidateIdAndStatus(UUID examId, UUID candidateId, String status);
     Optional<ExamAssignment> findByExamIdAndCandidateIdAndStatus(
-            UUID examId, UUID candidateId, AssignmentStatus status);
+            UUID examId, UUID candidateId, String status);
     Optional<ExamAssignment> findByIdAndExamId(UUID id, UUID examId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -31,5 +30,5 @@ public interface ExamAssignmentRepository extends JpaRepository<ExamAssignment, 
     Optional<ExamAssignment> findLockedActiveAssignment(
             @Param("examId") UUID examId,
             @Param("candidateId") UUID candidateId,
-            @Param("status") AssignmentStatus status);
+            @Param("status") String status);
 }

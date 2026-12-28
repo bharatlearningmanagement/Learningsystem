@@ -92,7 +92,7 @@ public class SubscriptionService {
             UUID universityId, UUID organisationId, UUID actorId, AssignSubscriptionRequest request) {
         List<UUID> planIds = jdbc.queryForList(
                 "SELECT id FROM subscription_plans WHERE code = ? AND status = 'ACTIVE'",
-                UUID.class, request.planCode().name());
+                UUID.class, request.planCode());
         if (planIds.isEmpty()) {
             throw ApiException.notFound("Active subscription plan not found: " + request.planCode());
         }
@@ -122,7 +122,7 @@ public class SubscriptionService {
                     organisation_id, university_id, actor_id, action, new_values
                 ) VALUES (?, ?, ?, 'SUBSCRIPTION_ASSIGNED', ?::jsonb)
                 """, organisationId, universityId, actorId,
-                writeJson(Map.of("planCode", request.planCode().name(), "status", status)));
+                writeJson(Map.of("planCode", request.planCode(), "status", status)));
 
         return getSubscription(universityId);
     }

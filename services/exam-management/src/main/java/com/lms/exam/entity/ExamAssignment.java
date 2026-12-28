@@ -1,10 +1,7 @@
 package com.lms.exam.entity;
 
-import com.lms.exam.domain.AssignmentStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -21,9 +18,8 @@ public class ExamAssignment {
     private UUID examId;
     @Column(name = "candidate_id", nullable = false, updatable = false)
     private UUID candidateId;
-    @Enumerated(EnumType.STRING)
     @Column(name = "assignment_status", nullable = false)
-    private AssignmentStatus status = AssignmentStatus.ASSIGNED;
+    private String status = "ASSIGNED";
     @Column(name = "max_attempts", nullable = false)
     private int maxAttempts;
     @Column(name = "assigned_by", nullable = false, updatable = false)
@@ -44,7 +40,7 @@ public class ExamAssignment {
         return assignment;
     }
 
-    public void changeStatus(AssignmentStatus status) { this.status = status; }
+    public void changeStatus(String status) { this.status = status; }
 
     @PrePersist
     void onCreate() { assignedAt = Instant.now(); }
@@ -52,7 +48,7 @@ public class ExamAssignment {
     public UUID getId() { return id; }
     public UUID getExamId() { return examId; }
     public UUID getCandidateId() { return candidateId; }
-    public AssignmentStatus getStatus() { return status; }
+    public String getStatus() { return status; }
     public int getMaxAttempts() { return maxAttempts; }
     public UUID getAssignedBy() { return assignedBy; }
     public Instant getAssignedAt() { return assignedAt; }

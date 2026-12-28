@@ -1,7 +1,8 @@
 package com.lms.exam.service.questionbank;
 
+
+import com.lms.exam.config.DomainConfigurationProperties;
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.QuestionDifficulty;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -22,14 +23,14 @@ public class QuestionBankService {
     public record OptionInput(String text, boolean correct) {}
     public record Option(UUID id, int order, String text, boolean correct) {}
     public record Version(UUID questionId, UUID versionId, int versionNumber, UUID subjectId,
-                          QuestionDifficulty difficulty, String questionType, String text, String status,
+                          String difficulty, String questionType, String text, String status,
                           List<Option> options, String subjectName) {}
     public record SearchResult(UUID questionVersionId, UUID questionId, UUID subjectId,
-                               QuestionDifficulty difficulty, String questionType, String text, String status,
+                               String difficulty, String questionType, String text, String status,
                                String subjectName) {}
 
     public Version createWithSubjectName(UUID organisationId, UUID actorId, String subjectName,
-                                        QuestionDifficulty difficulty, String type, String text,
+                                        String difficulty, String type, String text,
                                         List<OptionInput> options) {
         validate(type, text, options);
         return create(organisationId, actorId, resolveSubject(organisationId, subjectName),
@@ -37,7 +38,7 @@ public class QuestionBankService {
     }
 
     public Version reviseWithSubjectName(UUID organisationId, UUID questionId, UUID actorId, String subjectName,
-                                        QuestionDifficulty difficulty, String type, String text,
+                                        String difficulty, String type, String text,
                                         List<OptionInput> options) {
         validate(type, text, options);
         return revise(organisationId, questionId, actorId, resolveSubject(organisationId, subjectName),
@@ -56,7 +57,7 @@ public class QuestionBankService {
                 """, UUID.class, UUID.randomUUID(), organisationId, subjectName.trim());
     }
 
-    public Version create(UUID organisationId, UUID actorId, UUID subjectId, QuestionDifficulty difficulty,
+    public Version create(UUID organisationId, UUID actorId, UUID subjectId, String difficulty,
                           String type, String text, List<OptionInput> options) {
         validate(type, text, options);
         UUID questionId = UUID.randomUUID();
@@ -68,7 +69,7 @@ public class QuestionBankService {
     }
 
     public Version revise(UUID organisationId, UUID questionId, UUID actorId, UUID subjectId,
-                          QuestionDifficulty difficulty, String type, String text, List<OptionInput> options) {
+                          String difficulty, String type, String text, List<OptionInput> options) {
         validate(type, text, options);
         List<UUID> locked = jdbc.query("""
                 SELECT id FROM question_bank_questions WHERE id = ? AND organisation_id = ? FOR UPDATE
@@ -112,20 +113,20 @@ public class QuestionBankService {
     }
 
     @Transactional(readOnly = true)
-    public List<SearchResult> search(UUID organisationId, UUID subjectId, QuestionDifficulty difficulty,
+    public List<SearchResult> search(UUID organisationId, UUID subjectId, String difficulty,
                                      String type, int page, int size) {
         return search(organisationId, subjectId, difficulty, type, "PUBLISHED", page, size);
     }
 
     @Transactional(readOnly = true)
-    public List<SearchResult> search(UUID organisationId, UUID subjectId, QuestionDifficulty difficulty,
+    public List<SearchResult> search(UUID organisationId, UUID subjectId, String difficulty,
                                      String type, String status, int page, int size) {
         return search(organisationId, subjectId, null, difficulty, type, status, page, size);
     }
 
     @Transactional(readOnly = true)
     public List<SearchResult> search(UUID organisationId, UUID subjectId, String subjectName,
-                                     QuestionDifficulty difficulty, String type, String status, int page, int size) {
+                                     String difficulty, String type, String status, int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw ApiException.badRequest("Invalid pagination");
         if (!"DRAFT".equals(status) && !"PUBLISHED".equals(status)) {
             throw ApiException.badRequest("Unsupported question status");
@@ -144,22 +145,22 @@ public class QuestionBankService {
                   AND (CAST(? AS VARCHAR) IS NULL OR v.question_type = ?)
                 ORDER BY v.created_at DESC, v.id DESC LIMIT ? OFFSET ?
                 """, (rs, row) -> new SearchResult(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                rs.getObject(3, UUID.class), QuestionDifficulty.valueOf(rs.getString(4)), rs.getString(5),
+                rs.getObject(3, UUID.class), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.QUESTION_DIFFICULTY, rs.getString(4)), rs.getString(5),
                 rs.getString(6), rs.getString(7), rs.getString(8)), organisationId, status, subjectId, subjectId,
                 subjectName == null || subjectName.isBlank() ? null : subjectName.trim(),
                 subjectName == null || subjectName.isBlank() ? null : subjectName.trim(),
-                difficulty == null ? null : difficulty.name(), difficulty == null ? null : difficulty.name(),
+                difficulty == null ? null : difficulty, difficulty == null ? null : difficulty,
                 type, type, size, (long) page * size);
     }
 
     private Version createVersion(UUID questionId, int number, UUID actorId, UUID subjectId,
-                                  QuestionDifficulty difficulty, String type, String text, List<OptionInput> options) {
+                                  String difficulty, String type, String text, List<OptionInput> options) {
         UUID versionId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO question_bank_versions
                     (id, question_id, version_number, subject_id, difficulty, question_type, question_text, status, created_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?)
-                """, versionId, questionId, number, subjectId, difficulty.name(), type, text.trim(), actorId);
+                """, versionId, questionId, number, subjectId, difficulty, type, text.trim(), actorId);
         for (int i = 0; i < options.size(); i++) {
             OptionInput option = options.get(i);
             jdbc.update("""
@@ -182,7 +183,7 @@ public class QuestionBankService {
                 """ + (lock ? " FOR UPDATE OF v" : "");
         List<Version> versions = jdbc.query(sql, (rs, row) -> new Version(
                 rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getInt(3),
-                rs.getObject(4, UUID.class), QuestionDifficulty.valueOf(rs.getString(5)),
+                rs.getObject(4, UUID.class), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.QUESTION_DIFFICULTY, rs.getString(5)),
                 rs.getString(6), rs.getString(7), rs.getString(8), List.of(), rs.getString(9)), versionId, organisationId);
         if (versions.isEmpty()) throw ApiException.notFound("Question version");
         Version version = versions.getFirst();

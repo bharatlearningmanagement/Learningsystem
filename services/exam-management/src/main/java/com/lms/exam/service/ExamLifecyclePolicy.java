@@ -1,24 +1,28 @@
 package com.lms.exam.service;
 
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.ExamStatus;
+import com.lms.exam.config.DomainConfigurationProperties;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-
-import java.util.Map;
-import java.util.Set;
 
 @Component
 public class ExamLifecyclePolicy {
-    private static final Map<ExamStatus, Set<ExamStatus>> TRANSITIONS = Map.of(
-            ExamStatus.DRAFT, Set.of(ExamStatus.READY_FOR_REVIEW),
-            ExamStatus.READY_FOR_REVIEW, Set.of(ExamStatus.APPROVED, ExamStatus.DRAFT),
-            ExamStatus.APPROVED, Set.of(ExamStatus.PUBLISHED, ExamStatus.DRAFT),
-            ExamStatus.PUBLISHED, Set.of(ExamStatus.CLOSED, ExamStatus.CANCELLED),
-            ExamStatus.CLOSED, Set.of(ExamStatus.ARCHIVED));
+    private final DomainConfigurationProperties config;
 
-    public void validate(ExamStatus current, ExamStatus target) {
-        if (!TRANSITIONS.getOrDefault(current, Set.of()).contains(target)) {
-            throw ApiException.conflict("Invalid examination transition: " + current + " -> " + target);
+    public ExamLifecyclePolicy() {
+        this(DomainConfigurationProperties.current());
+    }
+
+    @Autowired
+    public ExamLifecyclePolicy(DomainConfigurationProperties config) {
+        this.config = config;
+    }
+
+    public void validate(String current, String target) {
+        String from = config.requireValid(DomainConfigurationProperties.EXAM_STATUS, current);
+        String to = config.requireValid(DomainConfigurationProperties.EXAM_STATUS, target);
+        if (!config.isValidExamTransition(from, to)) {
+            throw ApiException.conflict("Invalid examination transition: " + from + " -> " + to);
         }
     }
 }

@@ -14,7 +14,7 @@ public interface ExamPaperRevisionRepository extends JpaRepository<ExamPaperRevi
     @Query("""
             select count(revision) > 0 from ExamPaperRevision revision
             join ExamPaperSnapshot snapshot on snapshot.id = revision.snapshotId
-            where revision.examId = :examId and snapshot.status = com.lms.exam.domain.PaperSnapshotStatus.DRAFT
+            where revision.examId = :examId and snapshot.status = "DRAFT"
             """)
     boolean existsDraftByExamId(@Param("examId") UUID examId);
 }

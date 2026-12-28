@@ -7,9 +7,7 @@ import com.lms.exam.service.SettingsService;
 import com.lms.exam.service.ExamAccessPolicy;
 import com.lms.exam.entity.ExamSettings;
 import com.lms.exam.entity.ExamAuditLog;
-import com.lms.exam.domain.ExamStatus;
 import com.lms.exam.entity.Examination;
-import com.lms.exam.domain.LateEntryPolicy;
 import com.lms.exam.repository.ExamAuditLogRepository;
 import com.lms.exam.repository.ExamSettingsRepository;
 import com.lms.exam.repository.ExaminationRepository;
@@ -48,7 +46,7 @@ public class SettingsServiceImpl implements SettingsService {
     public ExamSettings update(UUID organisationId, UUID examId, UUID actorId,
                                boolean administrator, SettingsCommand command) {
         Examination exam = findExam(organisationId, examId, actorId, administrator);
-        if (exam.getStatus() != ExamStatus.DRAFT) {
+        if (!"DRAFT".equals(exam.getStatus())) {
             throw ApiException.conflict("Settings cannot be changed after examination approval");
         }
         validate(command);
@@ -71,11 +69,11 @@ public class SettingsServiceImpl implements SettingsService {
         if (command.lateEntryGraceMinutes() < 0) {
             throw ApiException.badRequest("lateEntryGraceMinutes cannot be negative");
         }
-        if (command.lateEntryPolicy() == LateEntryPolicy.ALLOW_WITH_GRACE
+        if ("ALLOW_WITH_GRACE".equals(command.lateEntryPolicy())
                 && command.lateEntryGraceMinutes() == 0) {
             throw ApiException.badRequest("ALLOW_WITH_GRACE requires a positive grace period");
         }
-        if (command.lateEntryPolicy() != LateEntryPolicy.ALLOW_WITH_GRACE
+        if (!"ALLOW_WITH_GRACE".equals(command.lateEntryPolicy())
                 && command.lateEntryGraceMinutes() != 0) {
             throw ApiException.badRequest("Grace minutes may only be set with ALLOW_WITH_GRACE");
         }
@@ -117,9 +115,9 @@ public class SettingsServiceImpl implements SettingsService {
                 .put("webcamRequired", entity.isWebcamRequired())
                 .put("screenSharingRequired", entity.isScreenSharingRequired())
                 .put("tabChangeMonitoring", entity.isTabChangeMonitoring())
-                .put("resultVisibility", entity.getResultVisibility().name())
-                .put("lateEntryPolicy", entity.getLateEntryPolicy().name())
+                .put("resultVisibility", entity.getResultVisibility())
+                .put("lateEntryPolicy", entity.getLateEntryPolicy())
                 .put("lateEntryGraceMinutes", entity.getLateEntryGraceMinutes())
-                .put("sessionRecoveryPolicy", entity.getSessionRecoveryPolicy().name());
+                .put("sessionRecoveryPolicy", entity.getSessionRecoveryPolicy());
     }
 }

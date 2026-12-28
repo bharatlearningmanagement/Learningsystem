@@ -21,8 +21,6 @@ import com.lms.exam.bean.response.academic.AcademicMasterResponses.OfferingRespo
 import com.lms.exam.bean.response.academic.AcademicMasterResponses.ProgrammeResponse;
 import com.lms.exam.bean.response.academic.AcademicMasterResponses.ProgrammeTypeResponse;
 import com.lms.exam.bean.response.academic.AcademicMasterResponses.SpecialisationResponse;
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.DegreeLevel;
 import com.lms.exam.service.academic.AcademicMasterService;
 import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
 import com.lms.exam.tenantmanagement.context.TenantContextHolder;
@@ -65,7 +63,7 @@ public class AcademicMasterController {
     @GetMapping("/departments")
     public Page<DepartmentResponse> listDepartments(
             @RequestParam(required = false) UUID universityId,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
@@ -105,7 +103,7 @@ public class AcademicMasterController {
     // ---- Programme Types
     @GetMapping("/programme-types")
     public Page<ProgrammeTypeResponse> listProgrammeTypes(
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
@@ -140,8 +138,8 @@ public class AcademicMasterController {
     // ---- Degrees
     @GetMapping("/degrees")
     public Page<DegreeResponse> listDegrees(
-            @RequestParam(required = false) DegreeLevel level,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String level,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
@@ -178,7 +176,7 @@ public class AcademicMasterController {
     public Page<ProgrammeResponse> listProgrammes(
             @RequestParam(required = false) UUID degreeId,
             @RequestParam(required = false) UUID programmeTypeId,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
@@ -213,7 +211,7 @@ public class AcademicMasterController {
     // ---- Specialisations
     @GetMapping("/specialisations")
     public Page<SpecialisationResponse> listSpecialisations(
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
@@ -253,7 +251,7 @@ public class AcademicMasterController {
             @RequestParam(required = false) UUID degreeId,
             @RequestParam(required = false) UUID programmeId,
             @RequestParam(required = false) UUID specialisationId,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {

@@ -1,9 +1,6 @@
 package com.lms.exam.service;
 
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.LateEntryPolicy;
-import com.lms.exam.domain.ResultVisibility;
-import com.lms.exam.domain.SessionRecoveryPolicy;
 import com.lms.exam.entity.ExamSchedule;
 import com.lms.exam.entity.ExamSettings;
 import org.junit.jupiter.api.Test;
@@ -21,7 +18,7 @@ class LateEntryPolicyValidatorTest {
     @Test
     void disabledLateEntryAllowsConfiguredStartGrace() {
         var schedule = schedule(false);
-        var settings = settings(LateEntryPolicy.ALLOW, 0);
+        var settings = settings("ALLOW", 0);
         assertThatCode(() -> validator.validateNewAttempt(schedule, settings, start.plusSeconds(300)))
                 .doesNotThrowAnyException();
         assertThatThrownBy(() -> validator.validateNewAttempt(schedule, settings, start.plusSeconds(301)))
@@ -31,16 +28,16 @@ class LateEntryPolicyValidatorTest {
     @Test
     void stricterScheduleOrSettingsGraceWins() {
         assertThatThrownBy(() -> validator.validateNewAttempt(
-                schedule(false), settings(LateEntryPolicy.ALLOW_WITH_GRACE, 10), start.plusSeconds(301)))
+                schedule(false), settings("ALLOW_WITH_GRACE", 10), start.plusSeconds(301)))
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> validator.validateNewAttempt(
-                schedule(true), settings(LateEntryPolicy.ALLOW_WITH_GRACE, 2), start.plusSeconds(121)))
+                schedule(true), settings("ALLOW_WITH_GRACE", 2), start.plusSeconds(121)))
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> validator.validateNewAttempt(
-                schedule(true), settings(LateEntryPolicy.DENY, 0), start.plusSeconds(301)))
+                schedule(true), settings("DENY", 0), start.plusSeconds(301)))
                 .isInstanceOf(ApiException.class);
         assertThatCode(() -> validator.validateNewAttempt(
-                schedule(true), settings(LateEntryPolicy.ALLOW, 0), start.plusSeconds(3600)))
+                schedule(true), settings("ALLOW", 0), start.plusSeconds(3600)))
                 .doesNotThrowAnyException();
     }
 
@@ -54,10 +51,10 @@ class LateEntryPolicyValidatorTest {
         return ExamSchedule.create(UUID.randomUUID(), start, start.plusSeconds(7200), "UTC", lateEntryAllowed);
     }
 
-    private ExamSettings settings(LateEntryPolicy policy, int graceMinutes) {
+    private ExamSettings settings(String policy, int graceMinutes) {
         ExamSettings settings = ExamSettings.defaults(UUID.randomUUID());
         settings.update(false, false, false, true, true, false, 1, false, false, false,
-                ResultVisibility.AFTER_PUBLICATION, policy, graceMinutes, SessionRecoveryPolicy.RESUME);
+                "AFTER_PUBLICATION", policy, graceMinutes, "RESUME");
         return settings;
     }
 }

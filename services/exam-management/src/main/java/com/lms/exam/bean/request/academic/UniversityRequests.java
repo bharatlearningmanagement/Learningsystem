@@ -1,7 +1,5 @@
 package com.lms.exam.bean.request.academic;
 
-import com.lms.exam.domain.academic.UniversityStatus;
-import com.lms.exam.domain.academic.UniversityType;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -18,7 +16,7 @@ public final class UniversityRequests {
             @NotBlank @Size(max = 200) String name,
             @Size(max = 60) String shortName,
             @Size(max = 250) String legalName,
-            @NotNull UniversityType universityType,
+            @NotNull String universityType,
             @Min(1000) @Max(2200) Integer establishedYear,
             @Size(max = 120) String accreditationBody,
             @Size(max = 40) String accreditationGrade,
@@ -41,7 +39,7 @@ public final class UniversityRequests {
             @NotBlank @Size(max = 200) String name,
             @Size(max = 60) String shortName,
             @Size(max = 250) String legalName,
-            @NotNull UniversityType universityType,
+            @NotNull String universityType,
             @Min(1000) @Max(2200) Integer establishedYear,
             @Size(max = 120) String accreditationBody,
             @Size(max = 40) String accreditationGrade,
@@ -61,7 +59,7 @@ public final class UniversityRequests {
 
     public record StatusChangeRequest(
             @NotNull @Min(0) Long version,
-            @NotNull UniversityStatus status) {}
+            @NotNull String status) {}
 
     public record UpdateBrandingRequest(
             @NotNull @Min(0) Long version,

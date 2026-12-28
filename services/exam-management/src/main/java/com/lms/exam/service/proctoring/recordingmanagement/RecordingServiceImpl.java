@@ -2,7 +2,6 @@ package com.lms.exam.service.proctoring.recordingmanagement;
 
 import com.lms.exam.application.ApiException;
 import com.lms.exam.service.proctoring.evidence.EvidenceRecord;
-import com.lms.exam.service.proctoring.evidence.EvidenceType;
 import com.lms.exam.service.proctoring.evidence.EvidenceUploadService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -83,7 +82,7 @@ public class RecordingServiceImpl implements RecordingService {
         }
 
         EvidenceRecord evidence = evidenceUpload.upload(new EvidenceUploadService.UploadRequest(
-                organisationId, EvidenceType.EXAM_RECORDING, rec.examId(), rec.examAttemptId(),
+                organisationId, "EXAM_RECORDING", rec.examId(), rec.examAttemptId(),
                 candidateId, candidateId, originalFilename, content, ALLOWED_VIDEO_EXTENSIONS,
                 maxChunkBytes, null));
 

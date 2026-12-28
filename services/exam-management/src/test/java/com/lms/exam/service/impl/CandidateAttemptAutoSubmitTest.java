@@ -1,11 +1,6 @@
 package com.lms.exam.service.impl;
 
 import com.lms.exam.application.ApiException;
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.GradingStatus;
-import com.lms.exam.domain.LateEntryPolicy;
-import com.lms.exam.domain.ResultVisibility;
-import com.lms.exam.domain.SessionRecoveryPolicy;
 import com.lms.exam.entity.ExamAttempt;
 import com.lms.exam.entity.ExamPaperItem;
 import com.lms.exam.entity.ExamSettings;
@@ -63,8 +58,8 @@ class CandidateAttemptAutoSubmitTest {
         when(settings.findByExamId(examId)).thenReturn(Optional.of(settings(true)));
 
         assertThat(service.finalizeExpired(attempt.getId())).isTrue();
-        assertThat(attempt.getStatus()).isEqualTo(AttemptStatus.SUBMITTED);
-        assertThat(attempt.getGradingStatus()).isEqualTo(GradingStatus.PENDING);
+        assertThat(attempt.getStatus()).isEqualTo("SUBMITTED");
+        assertThat(attempt.getGradingStatus()).isEqualTo("PENDING");
         assertThat(attempt.getSubmittedAt()).isEqualTo(deadline);
 
         Examination exam = mock(Examination.class);
@@ -80,10 +75,10 @@ class CandidateAttemptAutoSubmitTest {
                 .thenReturn(List.of(new QuestionGrader.GradeResult(questionId, BigDecimal.TEN)));
         assertThatThrownBy(() -> service.gradePending(attempt.getId(), "service-token"))
                 .isInstanceOf(ApiException.class);
-        assertThat(attempt.getGradingStatus()).isEqualTo(GradingStatus.PENDING);
+        assertThat(attempt.getGradingStatus()).isEqualTo("PENDING");
         assertThat(attempt.getAnswers()).containsEntry(questionId.toString(), "answer");
         assertThat(service.gradePending(attempt.getId(), "service-token")).isTrue();
-        assertThat(attempt.getGradingStatus()).isEqualTo(GradingStatus.COMPLETE);
+        assertThat(attempt.getGradingStatus()).isEqualTo("COMPLETE");
         assertThat(attempt.getScore()).isEqualByComparingTo(BigDecimal.TEN);
     }
 
@@ -97,7 +92,7 @@ class CandidateAttemptAutoSubmitTest {
         when(settings.findByExamId(examId)).thenReturn(Optional.of(settings(false)));
 
         assertThat(service.finalizeExpired(attempt.getId())).isTrue();
-        assertThat(attempt.getStatus()).isEqualTo(AttemptStatus.EXPIRED);
+        assertThat(attempt.getStatus()).isEqualTo("EXPIRED");
         assertThat(attempt.getSubmittedAt()).isNull();
     }
 
@@ -117,7 +112,7 @@ class CandidateAttemptAutoSubmitTest {
         when(attempts.findLockedById(attempt.getId())).thenReturn(Optional.of(attempt));
         ExamSettings examSettings = ExamSettings.defaults(examId);
         examSettings.update(false, false, examNegative, true, true, true, 1, false, false, false,
-                ResultVisibility.AFTER_PUBLICATION, LateEntryPolicy.DENY, 0, SessionRecoveryPolicy.RESUME);
+                "AFTER_PUBLICATION", "DENY", 0, "RESUME");
         when(settings.findByExamId(examId)).thenReturn(Optional.of(examSettings));
         Examination exam = mock(Examination.class);
         ExamSection section = mock(ExamSection.class);
@@ -144,7 +139,7 @@ class CandidateAttemptAutoSubmitTest {
     private ExamSettings settings(boolean autoSubmit) {
         ExamSettings value = ExamSettings.defaults(UUID.randomUUID());
         value.update(false, false, false, true, true, autoSubmit, 1, false, false, false,
-                ResultVisibility.AFTER_PUBLICATION, LateEntryPolicy.DENY, 0, SessionRecoveryPolicy.RESUME);
+                "AFTER_PUBLICATION", "DENY", 0, "RESUME");
         return value;
     }
 }

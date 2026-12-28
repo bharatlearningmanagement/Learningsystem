@@ -12,7 +12,7 @@ import java.util.UUID;
 public record EvidenceRecord(
         UUID id,
         UUID organisationId,
-        EvidenceType evidenceType,
+        String evidenceType,
         UUID examId,
         UUID examAttemptId,
         UUID candidateId,

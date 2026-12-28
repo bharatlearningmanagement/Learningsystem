@@ -1,7 +1,5 @@
 package com.lms.exam.bean.request.academic;
 
-import com.lms.exam.domain.academic.AcademicPattern;
-import com.lms.exam.domain.academic.AcademicStatus;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -18,14 +16,14 @@ public final class AcademicStructureRequests {
             @NotNull UUID programmeOfferingId,
             @Min(1) @Max(12) int totalDurationYears,
             @Min(1) @Max(30) int totalSemesters,
-            @NotNull AcademicPattern academicPattern,
+            @NotNull String academicPattern,
             LocalDate effectiveFrom,
             LocalDate effectiveTo,
             boolean autoGenerateTerms) {}
 
     public record UpdateStructureStatusRequest(
             @NotNull @Min(0) Long version,
-            @NotNull AcademicStatus status) {}
+            @NotNull String status) {}
 
     public record CreatePhaseRequest(
             @Min(1) int sequenceNo,

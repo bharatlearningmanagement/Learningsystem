@@ -1,7 +1,5 @@
 package com.lms.exam.repository;
 
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.GradingStatus;
 import com.lms.exam.entity.ExamAttempt;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,22 +16,22 @@ import java.util.List;
 
 public interface ExamAttemptRepository extends JpaRepository<ExamAttempt, UUID> {
     Optional<ExamAttempt> findFirstByAssignmentIdAndStatusOrderByAttemptNumberDesc(
-            UUID assignmentId, AttemptStatus status);
+            UUID assignmentId, String status);
     Optional<ExamAttempt> findFirstByAssignmentIdOrderByAttemptNumberDesc(UUID assignmentId);
     Optional<ExamAttempt> findByIdAndCandidateId(UUID id, UUID candidateId);
     Page<ExamAttempt> findByCandidateIdOrderByStartedAtDesc(UUID candidateId, Pageable pageable);
-    Page<ExamAttempt> findByExamIdAndStatus(UUID examId, AttemptStatus status, Pageable pageable);
-    Optional<ExamAttempt> findByIdAndExamIdAndStatus(UUID id, UUID examId, AttemptStatus status);
+    Page<ExamAttempt> findByExamIdAndStatus(UUID examId, String status, Pageable pageable);
+    Optional<ExamAttempt> findByIdAndExamIdAndStatus(UUID id, UUID examId, String status);
     long countByAssignmentId(UUID assignmentId);
     long countByExamIdAndStatusAndGradingStatus(
-            UUID examId, AttemptStatus status, GradingStatus gradingStatus);
-    long countByExamIdAndStatus(UUID examId, AttemptStatus status);
+            UUID examId, String status, String gradingStatus);
+    long countByExamIdAndStatus(UUID examId, String status);
     List<ExamAttempt> findByStatusAndDeadlineAtLessThanEqualOrderByDeadlineAtAsc(
-            AttemptStatus status, Instant deadlineAt, Pageable pageable);
+            String status, Instant deadlineAt, Pageable pageable);
     List<ExamAttempt> findByStatusAndGradingStatusOrderByIdAsc(
-            AttemptStatus status, GradingStatus gradingStatus, Pageable pageable);
+            String status, String gradingStatus, Pageable pageable);
     List<ExamAttempt> findByStatusAndGradingStatusAndIdGreaterThanOrderByIdAsc(
-            AttemptStatus status, GradingStatus gradingStatus, UUID id, Pageable pageable);
+            String status, String gradingStatus, UUID id, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select attempt from ExamAttempt attempt where attempt.id = :id and attempt.candidateId = :candidateId")

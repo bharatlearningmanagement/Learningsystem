@@ -9,8 +9,6 @@ import com.lms.exam.bean.request.academic.SubjectRequests.UpdateMappingRequest;
 import com.lms.exam.bean.request.academic.SubjectRequests.UpdateSubjectRequest;
 import com.lms.exam.bean.response.academic.SubjectResponses.MappingResponse;
 import com.lms.exam.bean.response.academic.SubjectResponses.SubjectResponse;
-import com.lms.exam.domain.academic.AcademicStatus;
-import com.lms.exam.domain.academic.SubjectType;
 import com.lms.exam.service.academic.SubjectMasterService;
 import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
 import com.lms.exam.tenantmanagement.context.TenantContextHolder;
@@ -52,8 +50,8 @@ public class SubjectMasterController {
     @GetMapping("/subjects")
     public Page<SubjectResponse> listSubjects(
             @RequestParam(required = false) UUID universityId,
-            @RequestParam(required = false) SubjectType subjectType,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String subjectType,
+            @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
@@ -97,7 +95,7 @@ public class SubjectMasterController {
             @RequestParam(required = false) UUID phaseId,
             @RequestParam(required = false) UUID subjectId,
             @RequestParam(required = false) Boolean isMandatory,
-            @RequestParam(required = false) AcademicStatus status,
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken auth) {

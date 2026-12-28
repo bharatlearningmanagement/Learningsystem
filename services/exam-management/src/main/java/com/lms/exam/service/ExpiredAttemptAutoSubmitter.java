@@ -1,7 +1,5 @@
 package com.lms.exam.service;
 
-import com.lms.exam.domain.AttemptStatus;
-import com.lms.exam.domain.GradingStatus;
 import com.lms.exam.repository.ExamAttemptRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +38,7 @@ public class ExpiredAttemptAutoSubmitter {
     @Scheduled(fixedDelayString = "${exam.attempts.auto-submit-interval:30s}")
     public void submitExpiredAttempts() {
         var expired = attempts.findByStatusAndDeadlineAtLessThanEqualOrderByDeadlineAtAsc(
-                AttemptStatus.IN_PROGRESS, Instant.now(), PageRequest.of(0, 100));
+                "IN_PROGRESS", Instant.now(), PageRequest.of(0, 100));
         for (var attempt : expired) {
             try {
                 candidateAttempts.finalizeExpired(attempt.getId());
@@ -53,9 +51,9 @@ public class ExpiredAttemptAutoSubmitter {
         while (true) {
             var pending = lastId == null
                     ? attempts.findByStatusAndGradingStatusOrderByIdAsc(
-                            AttemptStatus.SUBMITTED, GradingStatus.PENDING, PageRequest.of(0, 100))
+                            "SUBMITTED", "PENDING", PageRequest.of(0, 100))
                     : attempts.findByStatusAndGradingStatusAndIdGreaterThanOrderByIdAsc(
-                            AttemptStatus.SUBMITTED, GradingStatus.PENDING, lastId, PageRequest.of(0, 100));
+                            "SUBMITTED", "PENDING", lastId, PageRequest.of(0, 100));
             if (pending.isEmpty()) break;
             for (var attempt : pending) {
                 lastId = attempt.getId();

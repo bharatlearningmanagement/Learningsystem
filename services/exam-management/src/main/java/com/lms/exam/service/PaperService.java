@@ -2,7 +2,6 @@ package com.lms.exam.service;
 
 import com.lms.exam.entity.ExamPaperItem;
 import com.lms.exam.entity.ExamPaperSnapshot;
-import com.lms.exam.domain.QuestionDifficulty;
 import com.lms.exam.service.QuestionBankQuestionProvider.Question;
 import com.lms.exam.bean.response.PaperValidationResponse;
 
@@ -39,11 +38,11 @@ public interface PaperService {
 
     record PaperItemCommand(
             UUID sectionId, UUID questionVersionId, int sequence,
-            QuestionDifficulty difficulty, String questionType, BigDecimal marks, BigDecimal negativeMarks) {
+            String difficulty, String questionType, BigDecimal marks, BigDecimal negativeMarks) {
     }
 
     record AutoPaperSelectionCommand(
-            UUID sectionId, int questionCount, QuestionDifficulty difficulty,
+            UUID sectionId, int questionCount, String difficulty,
             UUID categoryId, String questionType, BigDecimal marks, BigDecimal negativeMarks) {
     }
 }

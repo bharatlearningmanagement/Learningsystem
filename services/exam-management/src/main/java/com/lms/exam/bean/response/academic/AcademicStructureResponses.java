@@ -1,8 +1,5 @@
 package com.lms.exam.bean.response.academic;
 
-import com.lms.exam.domain.academic.AcademicPattern;
-import com.lms.exam.domain.academic.AcademicStatus;
-
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -26,10 +23,10 @@ public final class AcademicStructureResponses {
             int structureVersion,
             int totalDurationYears,
             int totalSemesters,
-            AcademicPattern academicPattern,
+            String academicPattern,
             LocalDate effectiveFrom,
             LocalDate effectiveTo,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -47,7 +44,7 @@ public final class AcademicStructureResponses {
             int startSemester,
             int endSemester,
             boolean exitQualificationAllowed,
-            AcademicStatus status,
+            String status,
             long version) {}
 
     public record SessionResponse(
@@ -59,7 +56,7 @@ public final class AcademicStructureResponses {
             LocalDate startDate,
             LocalDate endDate,
             boolean isCurrent,
-            AcademicStatus status,
+            String status,
             Instant createdAt,
             Instant updatedAt,
             long version) {}
@@ -71,7 +68,7 @@ public final class AcademicStructureResponses {
             String yearName,
             UUID phaseId,
             String phaseName,
-            AcademicStatus status) {}
+            String status) {}
 
     public record SemesterResponse(
             UUID id,
@@ -82,5 +79,5 @@ public final class AcademicStructureResponses {
             String semesterName,
             UUID phaseId,
             String phaseName,
-            AcademicStatus status) {}
+            String status) {}
 }

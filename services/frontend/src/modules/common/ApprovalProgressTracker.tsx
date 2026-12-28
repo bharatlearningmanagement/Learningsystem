@@ -64,7 +64,7 @@ const INDICATOR: Record<
     symbol: "○",
     color: "#64748B",
     bg: "#F8FAFC",
-    border: "#E2E8F0",
+    border: "#DDD7E5",
     label: "Not Started",
   },
 };

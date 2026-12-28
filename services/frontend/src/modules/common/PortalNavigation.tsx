@@ -47,13 +47,13 @@ export default function PortalNavigation({
     fontWeight: active ? 700 : 550,
     textTransform: "none" as const,
     whiteSpace: "nowrap" as const,
-    color: active ? "#173653" : "rgba(255,255,255,.88)",
+    color: active ? "#4A235A" : "rgba(255,255,255,.88)",
     bgcolor: active ? "#FFFFFF" : "transparent",
     boxShadow: active ? "0 2px 10px rgba(0,0,0,.16)" : "none",
     transition: "background-color .18s ease, color .18s ease",
     "&:hover": {
       bgcolor: active ? "#F8FAFC" : "rgba(255,255,255,.14)",
-      color: active ? "#173653" : "#FFFFFF",
+      color: active ? "#4A235A" : "#FFFFFF",
     },
   });
 

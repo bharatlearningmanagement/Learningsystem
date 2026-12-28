@@ -200,17 +200,17 @@ export default function DepartmentFormPage() {
           p: { xs: 2.5, sm: 3 },
           mb: 2.5,
           borderRadius: 4,
-          border: "1px solid #D9E6F1",
-          background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)",
+          border: "none",
+          background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", color: "#FFFFFF", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
         }}
       >
-        <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
+        <Typography variant="overline" sx={{ color: "#E9DFF0", fontWeight: 700, letterSpacing: ".08em" }}>
           University Configuration · Organisation Workspace
         </Typography>
-        <Typography variant="h4" component="h1">
+        <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF" }}>
           {isEdit ? "Edit Department" : "Create Department"}
         </Typography>
-        <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+        <Typography sx={{ color: "rgba(255,255,255,.88)", mt: 0.75 }}>
           Configure department master data, type, status, and optional parent hierarchy.
         </Typography>
       </Box>

@@ -984,9 +984,9 @@ export default function ExamManagementDashboard() {
         <Stack spacing={3}>
           <Box sx={{
             position: "relative", overflow: "hidden", p: { xs: 2.5, sm: 3.5 },
-            borderRadius: 4, color: "primary.dark",
-            background: "linear-gradient(112deg, #E6F0F9 0%, #F2F7FC 58%, #E6F4F1 100%)",
-            border: "1px solid #D9E6F1",
+            borderRadius: 4, color: "#FFFFFF",
+            background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+            border: "none",
             "&::after": {
               content: '""', position: "absolute", width: 260, height: 260, borderRadius: "50%",
               right: { xs: -140, sm: 100 }, top: -160,
@@ -997,11 +997,11 @@ export default function ExamManagementDashboard() {
               sx={{ position: "relative", zIndex: 1, alignItems: { sm: "center" } }}>
               <Box sx={{ flexGrow: 1 }}>
                 <Chip size="small" label={isProctor ? "PROCTORING WORKSPACE" : "ASSESSMENT WORKSPACE"} sx={{
-                  mb: 1, bgcolor: "rgba(35,74,114,.09)", color: "primary.dark",
+                  mb: 1, bgcolor: "rgba(255,255,255,.16)", color: "#FFFFFF",
                   fontWeight: 750, letterSpacing: ".07em", fontSize: 10,
                 }} />
-                <Typography variant="h4" component="h1">{isProctor ? "Live Examinations" : "Examinations"}</Typography>
-                <Typography color="text.secondary" sx={{ mt: 0.5, maxWidth: 520 }}>
+                <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF" }}>{isProctor ? "Live Examinations" : "Examinations"}</Typography>
+                <Typography sx={{ color: "rgba(255,255,255,.88)", mt: 0.5, maxWidth: 520 }}>
                   {isProctor
                     ? "Monitor active candidates, review heartbeat connections, manage incidents, and enforce proctoring controls."
                     : "Build, review and publish secure assessments—all from one workspace."}
@@ -1010,7 +1010,7 @@ export default function ExamManagementDashboard() {
               {!isProctor && (
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
                   <Tooltip title="Create and organize reusable examination categories">
-                    <Button variant="outlined" onClick={() => {
+                    <Button variant="outlined" sx={{ color: "#FFFFFF", borderColor: "rgba(255,255,255,.45)", "&:hover": { borderColor: "#FFFFFF", bgcolor: "rgba(255,255,255,.12)" } }} onClick={() => {
                       setEditingCategoryId("");
                       setCategoryForm({ code: "", name: "", description: "" });
                       setCategoryOpen(true);

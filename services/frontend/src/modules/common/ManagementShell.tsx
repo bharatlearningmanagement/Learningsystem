@@ -29,7 +29,7 @@ export default function ManagementShell() {
           borderColor: "rgba(255,255,255,.12)",
           bgcolor: headerBg,
           color: "common.white",
-          boxShadow: "0 4px 18px rgba(23,54,83,.18)",
+          boxShadow: "0 4px 18px rgba(74,35,90,.20)",
         }}
       >
         <Container

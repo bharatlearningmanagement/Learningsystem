@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
-  color: #1e293b;
+  color: #1e1b24;
 }
 
 .exams-hero {
@@ -11,16 +11,16 @@
   justify-content: space-between;
   gap: 24px;
   padding: 32px;
-  border: 1px solid #d9e6f1;
+  border: 1px solid #ddd7e5;
   border-radius: 20px;
   background:
     radial-gradient(ellipse at 95% 10%, rgba(15, 118, 110, 0.11), transparent 34%),
-    linear-gradient(120deg, #e6f0f9 0%, #f2f7fc 58%, #e6f4f1 100%);
+    linear-gradient(120deg, #efe6f4 0%, #f7f5fa 58%, #e6f4f1 100%);
 }
 
 .eyebrow {
   margin-bottom: 8px;
-  color: #234a72;
+  color: #4a235a;
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.13em;
@@ -52,7 +52,7 @@
 .exam-stat-card,
 .exam-card,
 .exam-empty {
-  border: 1px solid #e2e8f0;
+  border: 1px solid #ddd7e5;
   border-radius: 16px !important;
   box-shadow: 0 5px 18px rgba(30, 41, 59, 0.045) !important;
 }
@@ -106,7 +106,7 @@
 }
 
 .exam-card:hover {
-  border-color: #b7cde0;
+  border-color: #c7b8d8;
   box-shadow: 0 10px 28px rgba(30, 64, 98, 0.1) !important;
 }
 
@@ -159,9 +159,9 @@
   gap: 12px;
   margin-top: 16px;
   padding: 12px 14px;
-  border: 1px solid #d6e5f1;
+  border: 1px solid #ddd7e5;
   border-radius: 12px;
-  background: linear-gradient(110deg, #f1f7fc, #f8fbfd);
+  background: linear-gradient(110deg, #f5f1f8, #faf8fc);
 }
 
 .exam-card--live .exam-session {
@@ -176,8 +176,8 @@
   height: 34px;
   place-items: center;
   border-radius: 10px;
-  background: #dcecf8;
-  color: #285980;
+  background: #efe6f4;
+  color: #4A235A;
 }
 
 .exam-card--live .exam-session-icon {
@@ -204,7 +204,7 @@
 
 .exam-session-time {
   margin-top: 2px !important;
-  color: #203c56;
+  color: #341840;
   font-size: 0.93rem !important;
   font-weight: 700 !important;
   overflow-wrap: anywhere;

@@ -18,6 +18,7 @@
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/exception/ApiException.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/exception/ApiExceptionHandler.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/ActorContext.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/EffectivePermissionResolver.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/SecurityConfiguration.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/TenantAuthorizationService.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/TenantContext.java

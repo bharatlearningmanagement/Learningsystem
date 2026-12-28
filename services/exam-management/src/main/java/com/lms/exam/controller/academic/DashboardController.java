@@ -73,14 +73,14 @@ public class DashboardController {
 
         out.put("role", extractPrimaryRole(auth));
         out.put("universityId", uniId);
-        out.put("draftExams", count("SELECT COUNT(*) FROM examinations WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId));
-        out.put("publishedExams", count("SELECT COUNT(*) FROM examinations WHERE organisation_id = ? AND status = 'PUBLISHED' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId));
+        out.put("draftExams", count("SELECT COUNT(*) FROM examinations WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId));
+        out.put("publishedExams", count("SELECT COUNT(*) FROM examinations WHERE organisation_id = ? AND status = 'PUBLISHED' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId));
         out.put("pendingApprovals", count("SELECT COUNT(*) FROM approval_workflows WHERE organisation_id = ? AND status IN ('PENDING', 'IN_REVIEW')", orgId));
-        out.put("departments", count("SELECT COUNT(*) FROM academic_departments WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId));
-        out.put("subjects", count("SELECT COUNT(*) FROM subjects WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId));
+        out.put("departments", count("SELECT COUNT(*) FROM academic_departments WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId));
+        out.put("subjects", count("SELECT COUNT(*) FROM subjects WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId));
         out.put("draftQuestions", count("SELECT COUNT(*) FROM question_bank_versions WHERE organisation_id = ? AND status = 'DRAFT'", orgId));
         out.put("publishedQuestions", count("SELECT COUNT(*) FROM question_bank_versions WHERE organisation_id = ? AND status = 'PUBLISHED'", orgId));
-        out.put("blueprintsPending", count("SELECT COUNT(*) FROM question_paper_blueprints WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId));
+        out.put("blueprintsPending", count("SELECT COUNT(*) FROM question_paper_blueprints WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId));
         return out;
     }
 
@@ -93,11 +93,11 @@ public class DashboardController {
         List<NextAction> actions = new ArrayList<>();
 
         long pendingApprovals = count("SELECT COUNT(*) FROM approval_workflows WHERE organisation_id = ? AND status IN ('PENDING', 'IN_REVIEW')", orgId);
-        long draftExams = count("SELECT COUNT(*) FROM examinations WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId);
+        long draftExams = count("SELECT COUNT(*) FROM examinations WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId);
         long draftQuestions = count("SELECT COUNT(*) FROM question_bank_versions WHERE organisation_id = ? AND status = 'DRAFT'", orgId);
-        long draftBlueprints = count("SELECT COUNT(*) FROM question_paper_blueprints WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId);
-        long activeDepts = count("SELECT COUNT(*) FROM academic_departments WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId);
-        long activeSubjects = count("SELECT COUNT(*) FROM subjects WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = ?)", orgId, uniId);
+        long draftBlueprints = count("SELECT COUNT(*) FROM question_paper_blueprints WHERE organisation_id = ? AND status = 'DRAFT' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId);
+        long activeDepts = count("SELECT COUNT(*) FROM academic_departments WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId);
+        long activeSubjects = count("SELECT COUNT(*) FROM subjects WHERE organisation_id = ? AND status = 'ACTIVE' AND (CAST(? AS UUID) IS NULL OR university_id = CAST(? AS UUID))", orgId, uniId, uniId);
 
         if ("CANDIDATE".equals(role) || "STUDENT".equals(role)) {
             actions.add(new NextAction(
@@ -181,8 +181,14 @@ public class DashboardController {
     }
 
     private String extractPrimaryRole(JwtAuthenticationToken auth) {
+        String claimRole = auth.getToken().getClaimAsString("role");
+        if (claimRole != null && !claimRole.isBlank()) {
+            return claimRole.trim().toUpperCase().replaceFirst("^ROLE_", "");
+        }
         return auth.getAuthorities().stream()
-                .map(a -> a.getAuthority().replaceFirst("^ROLE_", ""))
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(a -> a.startsWith("ROLE_"))
+                .map(a -> a.replaceFirst("^ROLE_", ""))
                 .findFirst()
                 .orElse("USER");
     }

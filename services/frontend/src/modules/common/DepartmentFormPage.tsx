@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
@@ -8,11 +8,15 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Step,
+  StepLabel,
+  Stepper,
   TextField,
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useTenantStore } from "../../shared/tenantStore";
+import PageGuideCard from "./PageGuideCard";
 
 type DepartmentOption = {
   id: string;
@@ -33,12 +37,15 @@ type DepartmentDetail = {
   version: number;
 };
 
+const STEPS = ["Basic Identity", "Classification & Hierarchy", "Review & Save"];
+
 export default function DepartmentFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
 
+  const [activeStep, setActiveStep] = useState(0);
   const [parentOptions, setParentOptions] = useState<DepartmentOption[]>([]);
   const [universityId, setUniversityId] = useState(activeUniversityId ?? "");
   const [code, setCode] = useState("");
@@ -58,12 +65,15 @@ export default function DepartmentFormPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    const params = { universityId: activeUniversityId || undefined, page: 0, size: 100 };
     api
-      .get<{ content: DepartmentOption[] }>("/v1/role-management/departments", {
-        params: { universityId: activeUniversityId || undefined, page: 0, size: 100 },
-      })
+      .get<{ content?: DepartmentOption[] } | DepartmentOption[]>("/v1/role-management/departments", { params })
+      .catch(() =>
+        api.get<{ content?: DepartmentOption[] } | DepartmentOption[]>("/v1/academic/departments", { params })
+      )
       .then(({ data }) => {
-        const list = (data?.content ?? []).filter((d) => !id || d.id !== id);
+        const raw = Array.isArray(data) ? data : data?.content ?? [];
+        const list = raw.filter((d) => !id || d.id !== id);
         setParentOptions(list);
       })
       .catch(() => setParentOptions([]));
@@ -89,31 +99,41 @@ export default function DepartmentFormPage() {
     }
   }, [id, isEdit, activeUniversityId]);
 
-  function validate() {
+  function validateStep(step: number): boolean {
     const next: Record<string, string> = {};
-    const trimmedCode = code.trim();
-    const trimmedName = name.trim();
-    const trimmedShort = shortName.trim();
-
-    if (!trimmedCode) next.code = "Department Code is required";
-    else if (trimmedCode.length > 20) next.code = "Department Code must be at most 20 characters";
-
-    if (!trimmedName) next.name = "Department Name is required";
-    else if (trimmedName.length > 150) next.name = "Department Name must be at most 150 characters";
-
-    if (trimmedShort.length > 50) next.shortName = "Short Name must be at most 50 characters";
-    if (!departmentType) next.departmentType = "Department Type is required";
-    if (!status) next.status = "Status is required";
-
+    if (step === 0) {
+      const trimmedCode = code.trim();
+      const trimmedName = name.trim();
+      const trimmedShort = shortName.trim();
+      if (!trimmedCode) next.code = "Department Code is required";
+      else if (trimmedCode.length > 20) next.code = "Department Code must be at most 20 characters";
+      if (!trimmedName) next.name = "Department Name is required";
+      else if (trimmedName.length > 150) next.name = "Department Name must be at most 150 characters";
+      if (trimmedShort.length > 50) next.shortName = "Short Name must be at most 50 characters";
+    }
+    if (step === 1) {
+      if (!departmentType) next.departmentType = "Department Type is required";
+      if (!status) next.status = "Status is required";
+    }
     setFieldErrors(next);
     return Object.keys(next).length === 0;
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleNext() {
+    setError(null);
+    if (!validateStep(activeStep)) return;
+    setActiveStep((prev) => Math.min(prev + 1, STEPS.length - 1));
+  }
+
+  function handleBack() {
+    setError(null);
+    setActiveStep((prev) => Math.max(prev - 1, 0));
+  }
+
+  async function handleSave() {
     setError(null);
     setSuccess(null);
-    if (!validate()) return;
+    if (!validateStep(0) || !validateStep(1)) return;
 
     setSubmitting(true);
     try {
@@ -168,128 +188,231 @@ export default function DepartmentFormPage() {
     );
   }
 
+  const selectedParent = parentOptions.find((d) => d.id === parentDepartmentId);
+
   return (
-    <Box sx={{ maxWidth: 760, mx: "auto", p: 2 }}>
+    <Box sx={{ maxWidth: 820, mx: "auto", p: 2 }}>
       <Button onClick={() => navigate("/admin/departments")} sx={{ mb: 2 }}>
         ← Back to Departments
       </Button>
-      <Paper sx={{ p: 3 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, mb: 3 }}>
+      <Box
+        sx={{
+          p: { xs: 2.5, sm: 3 },
+          mb: 2.5,
+          borderRadius: 4,
+          border: "1px solid #D9E6F1",
+          background: "linear-gradient(112deg, #E6F0F9, #F2F7FC 58%, #E6F4F1)",
+        }}
+      >
+        <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
+          University Configuration · Organisation Workspace
+        </Typography>
+        <Typography variant="h4" component="h1">
           {isEdit ? "Edit Department" : "Create Department"}
         </Typography>
+        <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+          Configure department master data, type, status, and optional parent hierarchy.
+        </Typography>
+      </Box>
+
+      <Box sx={{ mb: 2.5 }}>
+        <PageGuideCard
+          title="How Department Management Works"
+          purpose="Step 1: Enter Basic Identity → Step 2: Set Type, Status, and Parent Department → Step 3: Review & Save."
+          rules="Department codes must be unique within the active university. A department cannot be its own parent. Active departments immediately appear in academic and user assignment dropdowns."
+          approvers="University Admin / Exam Controller."
+        />
+      </Box>
+
+      <Paper sx={{ p: 3 }}>
+        <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 4 }}>
+          {STEPS.map((label, idx) => (
+            <Step key={label} completed={idx < activeStep}>
+              <StepLabel
+                onClick={() => {
+                  if (idx <= activeStep) setActiveStep(idx);
+                }}
+                sx={{ cursor: idx <= activeStep ? "pointer" : "default" }}
+              >
+                {label}
+              </StepLabel>
+            </Step>
+          ))}
+        </Stepper>
 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
 
-        <Stack component="form" onSubmit={handleSubmit} spacing={2.5} noValidate>
-          {isEdit && id && (
-            <TextField
-              label="Department ID"
-              value={id}
-              slotProps={{ input: { readOnly: true } }}
-              helperText="System-generated unique ID"
-            />
+        <Stack spacing={2.5}>
+          {activeStep === 0 && (
+            <Stack spacing={2}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Step 1: Basic Identity
+              </Typography>
+              {isEdit && id && (
+                <TextField
+                  label="Department ID"
+                  value={id}
+                  slotProps={{ input: { readOnly: true } }}
+                  helperText="System-generated unique ID"
+                />
+              )}
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  fullWidth
+                  label="Department Code"
+                  placeholder="E.g. CSE, MBA, ME"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  slotProps={{ htmlInput: { maxLength: 20 } }}
+                  error={Boolean(fieldErrors.code)}
+                  helperText={fieldErrors.code || "Max 20 characters"}
+                  required
+                />
+                <TextField
+                  fullWidth
+                  label="Short Name"
+                  placeholder="E.g. CSE"
+                  value={shortName}
+                  onChange={(e) => setShortName(e.target.value)}
+                  slotProps={{ htmlInput: { maxLength: 50 } }}
+                  error={Boolean(fieldErrors.shortName)}
+                  helperText={fieldErrors.shortName || "Optional, max 50 characters"}
+                />
+              </Stack>
+              <TextField
+                label="Department Name"
+                placeholder="E.g. Computer Science & Engineering"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                slotProps={{ htmlInput: { maxLength: 150 } }}
+                error={Boolean(fieldErrors.name)}
+                helperText={fieldErrors.name || "Max 150 characters"}
+                required
+              />
+              <TextField
+                label="Description"
+                placeholder="Department overview"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                multiline
+                minRows={3}
+              />
+            </Stack>
           )}
 
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField
-              fullWidth
-              label="Department Code"
-              placeholder="E.g. CSE, MBA, ME"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              slotProps={{ htmlInput: { maxLength: 20 } }}
-              error={Boolean(fieldErrors.code)}
-              helperText={fieldErrors.code || "Max 20 characters"}
-              required
-            />
-            <TextField
-              fullWidth
-              label="Short Name"
-              placeholder="E.g. CSE"
-              value={shortName}
-              onChange={(e) => setShortName(e.target.value)}
-              slotProps={{ htmlInput: { maxLength: 50 } }}
-              error={Boolean(fieldErrors.shortName)}
-              helperText={fieldErrors.shortName || "Optional, max 50 characters"}
-            />
-          </Stack>
+          {activeStep === 1 && (
+            <Stack spacing={2}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Step 2: Classification &amp; Hierarchy
+              </Typography>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Department Type"
+                  value={departmentType}
+                  onChange={(e) => setDepartmentType(e.target.value)}
+                  error={Boolean(fieldErrors.departmentType)}
+                  helperText={fieldErrors.departmentType}
+                  required
+                >
+                  <MenuItem value="ACADEMIC">Academic</MenuItem>
+                  <MenuItem value="ADMINISTRATIVE">Administrative</MenuItem>
+                  <MenuItem value="RESEARCH">Research</MenuItem>
+                </TextField>
 
-          <TextField
-            label="Department Name"
-            placeholder="E.g. Computer Science & Engineering"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            slotProps={{ htmlInput: { maxLength: 150 } }}
-            error={Boolean(fieldErrors.name)}
-            helperText={fieldErrors.name || "Max 150 characters"}
-            required
-          />
+                <TextField
+                  select
+                  fullWidth
+                  label="Status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  error={Boolean(fieldErrors.status)}
+                  helperText={fieldErrors.status}
+                  required
+                >
+                  <MenuItem value="ACTIVE">Active</MenuItem>
+                  <MenuItem value="INACTIVE">Inactive</MenuItem>
+                  <MenuItem value="SUSPENDED">Suspended</MenuItem>
+                </TextField>
+              </Stack>
 
-          <TextField
-            label="Description"
-            placeholder="Department overview"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            multiline
-            minRows={3}
-          />
+              <TextField
+                select
+                label="Parent Department"
+                value={parentDepartmentId}
+                onChange={(e) => setParentDepartmentId(e.target.value)}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  select: {
+                    displayEmpty: true,
+                    renderValue: (selected) => {
+                      if (!selected) return "None (Top-Level Department)";
+                      const match = parentOptions.find((d) => d.id === selected);
+                      return match ? `${match.code} — ${match.name}` : String(selected);
+                    },
+                  },
+                }}
+                helperText={
+                  parentOptions.length === 0
+                    ? "Optional — create a top-level department first to enable hierarchy"
+                    : "Optional — for hierarchical departments"
+                }
+              >
+                <MenuItem value="">None (Top-Level Department)</MenuItem>
+                {parentOptions.map((d) => (
+                  <MenuItem key={d.id} value={d.id}>
+                    {d.code} — {d.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Stack>
+          )}
 
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField
-              select
-              fullWidth
-              label="Department Type"
-              value={departmentType}
-              onChange={(e) => setDepartmentType(e.target.value)}
-              error={Boolean(fieldErrors.departmentType)}
-              helperText={fieldErrors.departmentType}
-              required
-            >
-              <MenuItem value="ACADEMIC">Academic</MenuItem>
-              <MenuItem value="ADMINISTRATIVE">Administrative</MenuItem>
-              <MenuItem value="RESEARCH">Research</MenuItem>
-            </TextField>
+          {activeStep === 2 && (
+            <Stack spacing={2}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Step 3: Review &amp; Save
+              </Typography>
+              <Paper variant="outlined" sx={{ p: 2, bgcolor: "action.hover" }}>
+                <Stack spacing={0.75}>
+                  <Typography variant="body2"><strong>Code:</strong> {code.trim().toUpperCase()}</Typography>
+                  <Typography variant="body2"><strong>Name:</strong> {name}</Typography>
+                  <Typography variant="body2"><strong>Short Name:</strong> {shortName || "—"}</Typography>
+                  <Typography variant="body2"><strong>Type:</strong> {departmentType}</Typography>
+                  <Typography variant="body2"><strong>Status:</strong> {status}</Typography>
+                  <Typography variant="body2">
+                    <strong>Parent Department:</strong>{" "}
+                    {selectedParent ? `${selectedParent.code} — ${selectedParent.name}` : "None (Top-Level)"}
+                  </Typography>
+                  <Typography variant="body2"><strong>Description:</strong> {description || "—"}</Typography>
+                </Stack>
+              </Paper>
+            </Stack>
+          )}
 
-            <TextField
-              select
-              fullWidth
-              label="Status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              error={Boolean(fieldErrors.status)}
-              helperText={fieldErrors.status}
-              required
-            >
-              <MenuItem value="ACTIVE">Active</MenuItem>
-              <MenuItem value="INACTIVE">Inactive</MenuItem>
-              <MenuItem value="SUSPENDED">Suspended</MenuItem>
-            </TextField>
-          </Stack>
-
-          <TextField
-            select
-            label="Parent Department"
-            value={parentDepartmentId}
-            onChange={(e) => setParentDepartmentId(e.target.value)}
-            helperText="Optional — for hierarchical departments"
-          >
-            <MenuItem value="">None (Top-Level Department)</MenuItem>
-            {parentOptions.map((d) => (
-              <MenuItem key={d.id} value={d.id}>
-                {d.code} — {d.name}
-              </MenuItem>
-            ))}
-          </TextField>
-
-          <Stack direction="row" spacing={2} sx={{ justifyContent: "flex-end" }}>
-            <Button onClick={() => navigate("/admin/departments")} disabled={submitting}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="contained" disabled={submitting}>
-              {submitting ? "Saving..." : isEdit ? "Update Department" : "Create Department"}
-            </Button>
-          </Stack>
+          <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", pt: 1 }}>
+            <Stack direction="row" spacing={1}>
+              <Button onClick={() => navigate("/admin/departments")} disabled={submitting}>
+                Cancel
+              </Button>
+              {activeStep > 0 && (
+                <Button variant="outlined" onClick={handleBack} disabled={submitting}>
+                  ← Previous
+                </Button>
+              )}
+            </Stack>
+            {activeStep < STEPS.length - 1 ? (
+              <Button variant="contained" onClick={handleNext} disabled={submitting}>
+                Next →
+              </Button>
+            ) : (
+              <Button variant="contained" onClick={() => void handleSave()} disabled={submitting}>
+                {submitting ? "Saving..." : isEdit ? "Update Department" : "Create Department"}
+              </Button>
+            )}
+          </Box>
         </Stack>
       </Paper>
     </Box>

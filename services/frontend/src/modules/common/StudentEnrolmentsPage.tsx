@@ -91,6 +91,9 @@ export default function StudentEnrolmentsPage() {
   const role = useAuthStore((s) => s.role);
   const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
   const canSelectUniversity = isPlatformOrMultiUniversityRole(role);
+  const canRenameUsers = role === "PLATFORM_SUPER_ADMIN" || role === "SUPER_ADMIN";
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
   const [enrolmentPage, setEnrolmentPage] = useState(0);
   const [enrolmentPageSize, setEnrolmentPageSize] = useState(10);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -101,6 +104,7 @@ export default function StudentEnrolmentsPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [targetSemesters, setTargetSemesters] = useState<Semester[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
+  const [studentDirectoryById, setStudentDirectoryById] = useState<Record<string, { fullName: string; email: string }>>({});
 
   // Cascading form: University -> Offering -> Structure + Session
   const [studentId, setStudentId] = useState("");
@@ -175,6 +179,11 @@ export default function StudentEnrolmentsPage() {
           });
         }
       }
+      const dirById: Record<string, { fullName: string; email: string }> = {};
+      for (const u of usersRes.data) {
+        dirById[u.id] = { fullName: u.fullName || u.email, email: u.email };
+      }
+      setStudentDirectoryById(dirById);
       setStudents(studentOpts);
       setEnrolments(eRes.data.content);
       setUniversities(uRes.data.content);
@@ -296,6 +305,39 @@ export default function StudentEnrolmentsPage() {
   const filteredOfferings = offerings.filter((o) => o.status === "ACTIVE" && (!universityId || o.universityId === universityId));
   const filteredStructures = structures.filter((s) => s.status === "ACTIVE" && (!offeringId || s.programmeOfferingId === offeringId));
   const filteredSessions = sessions.filter((s) => s.status === "ACTIVE" && (!universityId || s.universityId === universityId));
+
+  const saveRename = async (studentId: string) => {
+    const trimmed = renameValue.trim();
+    if (!trimmed) {
+      setError("Enter a valid full name.");
+      return;
+    }
+    setBusy(true); setError(""); setSuccess("");
+    try {
+      const { data } = await api.patch<{ id: string; fullName: string; email: string }>(
+        `/auth/admin/users/${studentId}`,
+        { fullName: trimmed }
+      );
+      setStudentDirectoryById((prev) => ({
+        ...prev,
+        [studentId]: { fullName: data.fullName || trimmed, email: data.email ?? prev[studentId]?.email ?? "" },
+      }));
+      setRenamingId(null);
+      setRenameValue("");
+      setSuccess(`Updated student name to "${data.fullName || trimmed}".`);
+    } catch (reason) {
+      setError((reason as ApiError).message || "Could not rename student.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const formatStudentHeading = (enr: StudentEnrolment) => {
+    const profile = studentDirectoryById[enr.studentId];
+    return profile?.fullName
+      ? `${profile.fullName} · ${enr.enrolmentCode}`
+      : enr.enrolmentCode;
+  };
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
@@ -426,19 +468,51 @@ export default function StudentEnrolmentsPage() {
                     sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
                     <Box>
                       <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                        <Typography sx={{ fontWeight: 700 }}>{enr.enrolmentCode}</Typography>
+                        <Typography sx={{ fontWeight: 700 }}>{formatStudentHeading(enr)}</Typography>
                         <Chip size="small" label={enr.enrolmentStatus}
                           color={enr.enrolmentStatus === "ACTIVE" ? "success" : "default"} />
                         <Chip size="small" label={`Year ${enr.currentAcademicYear} · ${enr.currentSemesterName}`} variant="outlined" />
                         {enr.backlogCount > 0 && <Chip size="small" color="warning" label={`${enr.backlogCount} backlogs`} />}
                       </Stack>
                       <Typography variant="body2" color="text.secondary">
+                        {studentDirectoryById[enr.studentId]?.email ? `${studentDirectoryById[enr.studentId].email} · ` : ""}
                         {enr.universityName} → {enr.departmentName} → {enr.programmeName}
                         {enr.specialisationName ? ` (${enr.specialisationName})` : ""} · Session {enr.admissionSessionCode}
                       </Typography>
                     </Box>
-                    <Button size="small" onClick={() => void inspect(enr)}>Progression</Button>
+                    <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+                      {canRenameUsers && (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          onClick={() => {
+                            setRenamingId(enr.studentId);
+                            setRenameValue(studentDirectoryById[enr.studentId]?.fullName ?? "");
+                          }}
+                        >
+                          Rename
+                        </Button>
+                      )}
+                      <Button size="small" onClick={() => void inspect(enr)}>Progression</Button>
+                    </Stack>
                   </Stack>
+                  {renamingId === enr.studentId && (
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1.5, alignItems: { sm: "center" } }}>
+                      <TextField
+                        size="small"
+                        label="Student full name"
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        fullWidth
+                      />
+                      <Button size="small" variant="contained" disabled={busy} onClick={() => void saveRename(enr.studentId)}>
+                        Save name
+                      </Button>
+                      <Button size="small" disabled={busy} onClick={() => { setRenamingId(null); setRenameValue(""); }}>
+                        Cancel
+                      </Button>
+                    </Stack>
+                  )}
                 </Box>
               ))}
               <PaginationBar
@@ -457,7 +531,7 @@ export default function StudentEnrolmentsPage() {
             <Stack spacing={2}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
                 sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
-                <Typography variant="h6">Progression & Status — {selected.enrolmentCode}</Typography>
+                <Typography variant="h6">Progression & Status — {formatStudentHeading(selected)}</Typography>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
                   <Button size="small" variant="outlined" disabled={busy}
                     onClick={() => void checkEligibility(selected)}>Check Eligibility</Button>

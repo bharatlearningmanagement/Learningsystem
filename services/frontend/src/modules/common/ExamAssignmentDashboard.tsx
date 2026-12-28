@@ -13,6 +13,11 @@ import {
   MenuItem,
   Select,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
   TextField,
   Tooltip,
   Typography,
@@ -74,20 +79,63 @@ export default function ExamAssignmentDashboard() {
   const [groupName, setGroupName] = useState("");
   const [editingGroupId, setEditingGroupId] = useState("");
   const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
+  const [assignedRows, setAssignedRows] = useState<
+    { id: string; examId: string; candidateId: string; status: string; maxAttempts: number; assignedAt: string }[]
+  >([]);
+  const [assignedLoading, setAssignedLoading] = useState(false);
+  const [assignedSearch, setAssignedSearch] = useState("");
+  const [assignedStatusFilter, setAssignedStatusFilter] = useState("ALL");
   const token = useAuthStore((state) => state.token);
   const activeUniversityId = useTenantStore((state) => state.activeUniversityId);
   const missingOrganisationClaim = !decodeToken(token ?? "")?.organisationId;
 
+  const loadAssigned = useCallback(async (targetExamId: string) => {
+    if (!targetExamId) {
+      setAssignedRows([]);
+      return;
+    }
+    setAssignedLoading(true);
+    try {
+      const { data } = await api.get<
+        { id: string; examId: string; candidateId: string; status: string; maxAttempts: number; assignedAt: string }[]
+      >(`/v1/exams/${targetExamId}/assignments`);
+      setAssignedRows(Array.isArray(data) ? data : []);
+    } catch {
+      setAssignedRows([]);
+    } finally {
+      setAssignedLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAssigned(examId);
+  }, [examId, loadAssigned]);
+
   const loadOptions = useCallback(async () => {
     try {
+      // Always resolve the active university tenant before loading students so we never leak other universities.
+      let effectiveUniversityId = activeUniversityId;
+      if (!effectiveUniversityId) {
+        try {
+          const myUnis = await api.get<{ universityId?: string; id?: string; isDefault?: boolean }[]>(
+            "/v1/tenant/my-universities"
+          );
+          const list = myUnis.data ?? [];
+          const picked = list.find((u) => u.isDefault) ?? list[0];
+          effectiveUniversityId = picked?.universityId ?? picked?.id ?? null;
+        } catch {
+          effectiveUniversityId = null;
+        }
+      }
+
       const [examResult, studentResult, groupResult, uniAssignResult] = await Promise.allSettled([
         api.get<ExamPage>("/v1/exams", {
           params: { status: "PUBLISHED", page: 0, size: 100, sort: "name", direction: "ASC" },
         }),
         api.get<Student[]>("/auth/students"),
         api.get<CandidateGroup[]>("/auth/groups"),
-        activeUniversityId
-          ? api.get<{ userId: string; status: string }[]>(`/v1/tenant/assignments/university/${activeUniversityId}`)
+        effectiveUniversityId
+          ? api.get<{ userId: string; status: string }[]>(`/v1/tenant/assignments/university/${effectiveUniversityId}`)
           : Promise.resolve({ data: null }),
       ]);
       setError("");
@@ -112,17 +160,14 @@ export default function ExamAssignmentDashboard() {
           uniAssignResult.status === "fulfilled" && Array.isArray(uniAssignResult.value.data)
             ? uniAssignResult.value.data
             : null;
-        if (uniRows) {
+        if (effectiveUniversityId && uniRows) {
           const allowedStudentIds = new Set(
             uniRows.filter((a) => a.status === "ACTIVE").map((a) => a.userId),
           );
           setStudents(rawStudents.filter((s) => allowedStudentIds.has(s.id)));
-        } else if (activeUniversityId) {
-          // Strict fail-closed: if tenant membership lookup failed while a university is active,
-          // do not leak students from other universities.
-          setStudents([]);
         } else {
-          setStudents(rawStudents);
+          // Strict fail-closed: NEVER show students from other universities when tenant scope is missing or lookup fails.
+          setStudents([]);
         }
       } else {
         const apiError = studentResult.reason as ApiError;
@@ -441,6 +486,120 @@ export default function ExamAssignmentDashboard() {
                       <Button onClick={() => setGroupDialogOpen(true)}>Manage groups</Button>
                     </Tooltip>
                   </Stack>
+                </Stack>
+              </Box>
+
+              {/* Assigned Students for selected examination */}
+              <Box sx={{ border: 1, borderColor: "divider", borderRadius: 3, p: { xs: 2, sm: 3 }, bgcolor: "background.paper" }}>
+                <Stack spacing={2}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box>
+                      <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                        Assigned Students
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {examId
+                          ? "Active students assigned to the selected examination (filtered to your university)."
+                          : "Select a published examination above to view assigned students."}
+                      </Typography>
+                    </Box>
+                    {examId && (
+                      <Button variant="outlined" size="small" onClick={() => void loadAssigned(examId)} disabled={assignedLoading}>
+                        Refresh list
+                      </Button>
+                    )}
+                  </Stack>
+
+                  {examId && (
+                    <>
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                        <TextField
+                          fullWidth
+                          size="small"
+                          label="Search by student name or email"
+                          value={assignedSearch}
+                          onChange={(e) => setAssignedSearch(e.target.value)}
+                        />
+                        <FormControl size="small" sx={{ minWidth: 180 }}>
+                          <InputLabel id="assigned-status-filter-label">Status</InputLabel>
+                          <Select
+                            labelId="assigned-status-filter-label"
+                            label="Status"
+                            value={assignedStatusFilter}
+                            onChange={(e) => setAssignedStatusFilter(e.target.value)}
+                          >
+                            <MenuItem value="ALL">All statuses</MenuItem>
+                            <MenuItem value="ASSIGNED">Assigned</MenuItem>
+                            <MenuItem value="COMPLETED">Completed</MenuItem>
+                            <MenuItem value="CANCELLED">Cancelled</MenuItem>
+                          </Select>
+                        </FormControl>
+                      </Stack>
+
+                      {(() => {
+                        const studentById = new Map(students.map((s) => [s.id, s]));
+                        const q = assignedSearch.trim().toLowerCase();
+                        const filtered = assignedRows
+                          .filter((row) => studentById.has(row.candidateId))
+                          .filter((row) => assignedStatusFilter === "ALL" || row.status === assignedStatusFilter)
+                          .filter((row) => {
+                            if (!q) return true;
+                            const st = studentById.get(row.candidateId);
+                            return Boolean(
+                              st?.fullName.toLowerCase().includes(q) || st?.email.toLowerCase().includes(q),
+                            );
+                          });
+
+                        if (assignedLoading) {
+                          return (
+                            <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
+                              <CircularProgress size={24} />
+                            </Box>
+                          );
+                        }
+                        if (filtered.length === 0) {
+                          return (
+                            <Alert severity="info">
+                              No assigned students match the selected examination and filters.
+                            </Alert>
+                          );
+                        }
+                        return (
+                          <Table size="small">
+                            <TableHead>
+                              <TableRow>
+                                <TableCell><strong>Student Name</strong></TableCell>
+                                <TableCell><strong>Email ID</strong></TableCell>
+                                <TableCell><strong>Status</strong></TableCell>
+                                <TableCell><strong>Max Attempts</strong></TableCell>
+                                <TableCell><strong>Assigned At</strong></TableCell>
+                              </TableRow>
+                            </TableHead>
+                            <TableBody>
+                              {filtered.map((row) => {
+                                const st = studentById.get(row.candidateId);
+                                return (
+                                  <TableRow key={row.id}>
+                                    <TableCell>{st?.fullName ?? row.candidateId}</TableCell>
+                                    <TableCell>{st?.email ?? "—"}</TableCell>
+                                    <TableCell>
+                                      <Chip
+                                        size="small"
+                                        label={row.status}
+                                        color={row.status === "ASSIGNED" ? "primary" : row.status === "COMPLETED" ? "success" : "default"}
+                                      />
+                                    </TableCell>
+                                    <TableCell>{row.maxAttempts}</TableCell>
+                                    <TableCell>{new Date(row.assignedAt).toLocaleString()}</TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        );
+                      })()}
+                    </>
+                  )}
                 </Stack>
               </Box>
             </Stack>

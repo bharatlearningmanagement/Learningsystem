@@ -28,6 +28,8 @@ public final class UserDtos {
             @Size(max = 120) String designation,
             @NotBlank @Size(min = 3, max = 100) String username,
             @NotBlank String loginMethod,
+            @Size(min = 8, max = 128) String temporaryPassword,
+            Boolean mustChangePassword,
             LocalDate accountExpiryDate,
             @NotBlank String userType,
             @NotBlank String roleScope,

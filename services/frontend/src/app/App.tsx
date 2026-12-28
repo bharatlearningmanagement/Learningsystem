@@ -41,9 +41,11 @@ export default function App() {
       </Route>
       <Route element={<ProtectedRoute allow={["DEPARTMENT", "DEPARTMENT_ADMIN", "FACULTY"]} />}>
        <Route element={<ManagementShell />}>
+         <Route path="/department/dashboard" element={<RoleDashboardPage />} />
          <Route path="/department/question-bank" element={<QuestionBankPage />} />
          <Route path="/department/departments" element={<DepartmentsPage />} />
          <Route path="/department/approvals" element={<ApprovalWorkflowsPage />} />
+         <Route path="/department/approvals/:id" element={<ApprovalDetailPage />} />
          <Route path="/department/profile" element={<ProfilePage />} />
          <Route path="/department/*" element={<ExamAssignmentDashboard />} />
        </Route>
@@ -103,7 +105,7 @@ export default function App() {
           <Route path="/admin/subjects" element={<SubjectsPage />} />
         </Route>
       </Route>
-      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN"]} />}>
+      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER"]} />}>
         <Route element={<ManagementShell />}>
           <Route path="/admin/departments" element={<DepartmentsPage />} />
           <Route path="/admin/departments/create" element={<DepartmentFormPage />} />

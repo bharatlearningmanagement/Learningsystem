@@ -1,6 +1,5 @@
 package com.lms.exam.role.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.exam.role.dto.UserDtos.SaveUserProfileRequest;
 import com.lms.exam.role.exception.ApiException;
 import org.junit.jupiter.api.Test;
@@ -16,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class UniversityUserServiceTest {
 
     private final UniversityUserService service =
-            new UniversityUserService(new JdbcTemplate(), new ObjectMapper());
+            new UniversityUserService(new JdbcTemplate());
 
     private SaveUserProfileRequest baseRequest(
             String loginMethod,
@@ -31,6 +30,7 @@ class UniversityUserServiceTest {
                 UUID.randomUUID(), "Asha", "K", "Sharma", null,
                 "asha.sharma@uni.edu", "+919876543210", "en",
                 "EMP-101", "Professor", "asha.sharma", loginMethod,
+                "Temp@12345", true,
                 null, "ACADEMIC", roleScope,
                 roleIds, roleIds == null || roleIds.isEmpty() ? null : roleIds.getFirst(),
                 deptIds, deptIds == null || deptIds.isEmpty() ? null : deptIds.getFirst(),

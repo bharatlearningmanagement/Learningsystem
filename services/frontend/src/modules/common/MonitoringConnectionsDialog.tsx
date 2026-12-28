@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useUserDirectory } from "../../shared/useUserDirectory";
 import PaginationBar, { paginate } from "./PaginationBar";
 
 type Session = {
@@ -16,6 +17,7 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
   examId: string; examName: string; onClose: () => void;
 }) {
   const [sessions, setSessions] = useState<Session[]>([]);
+  const { resolveActor } = useUserDirectory();
   const [selected, setSelected] = useState<Session | null>(null);
   const [interruptions, setInterruptions] = useState<Interruption[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
@@ -133,8 +135,15 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
                       Last heartbeat: {new Date(session.lastHeartbeatAt).toLocaleString()}
                     </Typography>
                   </Stack>
-                  <Typography variant="body2">Candidate: <code>{session.candidateId}</code></Typography>
-                  <Typography variant="body2">Attempt: <code>{session.attemptId}</code></Typography>
+                  {(() => {
+                    const candidate = resolveActor(session.candidateId);
+                    return (
+                      <Typography variant="body2">
+                        Candidate: <strong>{candidate?.name ?? session.candidateId.slice(0, 8)}</strong>
+                        {candidate?.email ? ` (${candidate.email})` : ""}
+                      </Typography>
+                    );
+                  })()}
                 </Box>
                 <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
                   <Button size="small" variant="outlined" onClick={() => { setSelected(session); setHistoryPage(0); setInterruptions([]); }}>

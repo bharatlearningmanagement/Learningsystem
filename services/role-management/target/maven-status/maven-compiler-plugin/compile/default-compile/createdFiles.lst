@@ -3,6 +3,8 @@ com/lms/exam/role/dto/UserDtos$PermissionPreviewResponse.class
 com/lms/exam/role/dto/UserDtos.class
 com/lms/exam/role/dto/UserDtos$UserAuditEventResponse.class
 com/lms/exam/role/dto/UserDtos$SaveUserProfileRequest.class
+com/lms/exam/role/security/EffectivePermissionResolver$AccessRequest.class
 com/lms/exam/role/controller/UniversityUserController.class
 com/lms/exam/role/dto/UserDtos$UserProfileResponse.class
 com/lms/exam/role/service/UniversityUserService.class
+com/lms/exam/role/security/EffectivePermissionResolver.class

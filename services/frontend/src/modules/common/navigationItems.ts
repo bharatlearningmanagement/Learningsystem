@@ -44,7 +44,9 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
 
   const items: PortalNavigationItem[] = [];
 
-  if (!isDept && role !== "CONSULTANT" && role !== "TEAMLEADER") {
+  if (isDept) {
+    items.push({ label: "Dashboard", path: "/department/dashboard" });
+  } else if (role !== "CONSULTANT" && role !== "TEAMLEADER") {
     items.push({ label: "Dashboard", path: "/admin/dashboard" });
   }
 
@@ -100,7 +102,18 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
     return items;
   }
 
-  // Platform, Multi-University & University Admins
+  // University Admin: Dashboard first (top-level), then Administration, Operations, Account
+  if (role === "UNIVERSITY_ADMIN") {
+    return [
+      { label: "Dashboard", path: "/admin/dashboard" },
+      { label: "Department Management", path: "/admin/departments", group: "Administration" },
+      { label: "User Management", path: "/admin/users/create", group: "Administration" },
+      { label: "Assigned Approvals", path: "/admin/approvals", group: "Operations" },
+      { label: "My Profile", path: "/admin/profile", group: "Account" },
+    ];
+  }
+
+  // Platform, Multi-University & Legacy Admin
   if (isPlatform || isMultiUni || isUniAdmin) {
     // Question & Paper group
     items.push({ label: "Question Bank", path: "/admin/question-bank", group: "Question & Paper" });

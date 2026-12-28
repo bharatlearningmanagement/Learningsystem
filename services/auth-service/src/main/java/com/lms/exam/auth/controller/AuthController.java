@@ -197,9 +197,16 @@ public class AuthController {
                 && !"PLATFORM_SUPER_ADMIN".equals(actorRole)
                 && !"MULTI_UNIVERSITY_ADMIN".equals(actorRole)
                 && !"UNIVERSITY_ADMIN".equals(actorRole)
-                && !"EXAM_CONTROLLER".equals(actorRole)) {
+                && !"EXAM_CONTROLLER".equals(actorRole)
+                && !"PROCTOR".equals(actorRole)
+                && !"INVIGILATOR".equals(actorRole)
+                && !"EXAMINER".equals(actorRole)
+                && !"EVALUATOR".equals(actorRole)
+                && !"DEPARTMENT_ADMIN".equals(actorRole)
+                && !"DEPARTMENT".equals(actorRole)
+                && !"FACULTY".equals(actorRole)) {
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
-                    "Only administrators can list managed accounts");
+                    "Only authorised staff can list managed accounts");
         }
         return users.findAll().stream()
                 .map(u -> new ManagedUserResponse(u.getId(), u.getFullName(), u.getEmail(), u.getRole().name(), u.isActive()))

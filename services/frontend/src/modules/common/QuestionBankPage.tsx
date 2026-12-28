@@ -152,7 +152,9 @@ export default function QuestionBankPage() {
       api.get<PageRes<StructureOpt>>("/v1/academic/structures", { params: { page: 0, size: 100 } }).catch(() => ({ data: { content: [] } })),
       api.get<PageRes<SubjectOpt>>("/v1/academic/subjects", { params: { page: 0, size: 100 } }).catch(() => ({ data: { content: [] } })),
     ]).then(([uRes, oRes, sRes, stRes, subRes]) => {
-      setUniversities(uRes.data.content.filter((u) => u.status === "ACTIVE"));
+      const activeUnis = uRes.data.content.filter((u) => u.status === "ACTIVE");
+      setUniversities(activeUnis);
+      setUniId((prev) => prev || activeUniversityId || activeUnis[0]?.id || "");
       setOfferings(oRes.data.content.filter((o) => o.status === "ACTIVE"));
       setSessions(sRes.data.content.filter((s) => s.status === "ACTIVE"));
       setStructures(stRes.data.content.filter((s) => s.status === "ACTIVE"));
@@ -541,7 +543,6 @@ export default function QuestionBankPage() {
                   <Stack key={index} direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
                     <TextField fullWidth required label={`Option ${index + 1}`} value={option.text}
                       slotProps={{ htmlInput: { maxLength: 4000 } }}
-                      disabled={form.questionType === "TRUE_FALSE"}
                       onChange={(e) => setForm({ ...form, options: form.options.map((item, i) => i === index ? { ...item, text: e.target.value } : item) })} />
                     <FormControlLabel
                       label={isSingleCorrectType(form.questionType) ? "Correct" : "Correct"}

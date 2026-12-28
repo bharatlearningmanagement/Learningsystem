@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Box,
+  Button,
   Chip,
   CircularProgress,
   Paper,
@@ -44,6 +46,7 @@ type SubjectMapping = {
 type PageRes<T> = { content: T[] };
 
 export default function StudentSubjectsTab() {
+  const navigate = useNavigate();
   const [enrolments, setEnrolments] = useState<StudentEnrolment[]>([]);
   const [subjectsByEnrolment, setSubjectsByEnrolment] = useState<Record<string, SubjectMapping[]>>({});
   const [loading, setLoading] = useState(true);
@@ -93,12 +96,18 @@ export default function StudentSubjectsTab() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <Typography variant="h4" component="h1">My Programme & Subjects</Typography>
-        <Typography color="text.secondary">
-          Live academic enrolment and subjects mapped to your current semester.
-        </Typography>
-      </Box>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+        <Box>
+          <Typography variant="h4" component="h1">My Programme &amp; Subjects</Typography>
+          <Typography color="text.secondary">
+            Live academic enrolment and subjects mapped to your current semester.
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+          <Button variant="outlined" onClick={() => navigate("/student/enrolment")}>View Enrolment</Button>
+          <Button variant="contained" onClick={() => navigate("/student/examination-management")}>Go to Examinations</Button>
+        </Stack>
+      </Stack>
       {enrolments.map((enr) => {
         const subjects = subjectsByEnrolment[enr.id] ?? [];
         return (

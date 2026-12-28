@@ -186,7 +186,7 @@ public class ExaminationReadinessService {
 
         if (candidateId != null) {
             long assigned = count(
-                    "SELECT COUNT(*) FROM exam_assignments WHERE exam_id = ? AND candidate_id = ? AND status = 'ACTIVE'",
+                    "SELECT COUNT(*) FROM exam_assignments WHERE exam_id = ? AND candidate_id = ? AND assignment_status = 'ASSIGNED'",
                     examId, candidateId);
             checks.add(assigned > 0
                     ? pass("STUDENT_ASSIGNED", "Student Eligibility", "Candidate has an active assignment for this examination.")

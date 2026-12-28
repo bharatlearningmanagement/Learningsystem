@@ -196,6 +196,8 @@ export default function ExamManagementDashboard() {
   const activeUniversityName = useTenantStore((state) => state.activeUniversityName);
   const { resolveActor } = useUserDirectory();
   const isAdmin = canApproveExams(role);
+  const isProctor = role === "PROCTOR" || role === "INVIGILATOR";
+  const canMonitor = isAdmin || isProctor;
   const canCreateCategory = isAdmin;
   const [incidentsExam, setIncidentsExam] = useState<Exam | null>(null);
   const [connectionsExam, setConnectionsExam] = useState<Exam | null>(null);
@@ -714,12 +716,18 @@ export default function ExamManagementDashboard() {
 
   const addPaperItem = async () => {
     if (!paperExam || !paperSnapshot || !paperSectionId || !questionVersionId.trim()) return;
+    const rawId = questionVersionId.trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(rawId)) {
+      setError("Please select a question from the Auto-Search dropdown (or click Use on a question below) or paste a valid published question version UUID.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
       await api.post(`/v1/exams/${paperExam.id}/paper/snapshots/${paperSnapshot.id}/items`, {
         sectionId: paperSectionId,
-        questionVersionId: questionVersionId.trim(),
+        questionVersionId: rawId,
         sequence: paperItems.filter((item) => item.sectionId === paperSectionId)
           .reduce((max, item) => Math.max(max, item.sequence), 0) + 1,
         difficulty: questionDifficulty || null,
@@ -988,27 +996,31 @@ export default function ExamManagementDashboard() {
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}
               sx={{ position: "relative", zIndex: 1, alignItems: { sm: "center" } }}>
               <Box sx={{ flexGrow: 1 }}>
-                <Chip size="small" label="ASSESSMENT WORKSPACE" sx={{
+                <Chip size="small" label={isProctor ? "PROCTORING WORKSPACE" : "ASSESSMENT WORKSPACE"} sx={{
                   mb: 1, bgcolor: "rgba(35,74,114,.09)", color: "primary.dark",
                   fontWeight: 750, letterSpacing: ".07em", fontSize: 10,
                 }} />
-                <Typography variant="h4" component="h1">Examinations</Typography>
+                <Typography variant="h4" component="h1">{isProctor ? "Live Examinations" : "Examinations"}</Typography>
                 <Typography color="text.secondary" sx={{ mt: 0.5, maxWidth: 520 }}>
-                  Build, review and publish secure assessments—all from one workspace.
+                  {isProctor
+                    ? "Monitor active candidates, review heartbeat connections, manage incidents, and enforce proctoring controls."
+                    : "Build, review and publish secure assessments—all from one workspace."}
                 </Typography>
               </Box>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-                <Tooltip title="Create and organize reusable examination categories">
-                  <Button variant="outlined" onClick={() => {
-                    setEditingCategoryId("");
-                    setCategoryForm({ code: "", name: "", description: "" });
-                    setCategoryOpen(true);
-                  }}>Manage categories</Button>
-                </Tooltip>
-                <Tooltip title="Start a new examination draft">
-                  <Button variant="contained" color="secondary" onClick={startCreate}>+ Create examination</Button>
-                </Tooltip>
-              </Stack>
+              {!isProctor && (
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                  <Tooltip title="Create and organize reusable examination categories">
+                    <Button variant="outlined" onClick={() => {
+                      setEditingCategoryId("");
+                      setCategoryForm({ code: "", name: "", description: "" });
+                      setCategoryOpen(true);
+                    }}>Manage categories</Button>
+                  </Tooltip>
+                  <Tooltip title="Start a new examination draft">
+                    <Button variant="contained" color="secondary" onClick={startCreate}>+ Create examination</Button>
+                  </Tooltip>
+                </Stack>
+              )}
             </Stack>
           </Box>
 
@@ -2227,10 +2239,12 @@ export default function ExamManagementDashboard() {
                     width: 30, height: 30, borderRadius: 2, display: "grid", placeItems: "center",
                     bgcolor: "secondary.light", color: "secondary.dark", fontWeight: 800,
                   }}>✦</Box>
-                  <Typography variant="h6">Create an examination in 6 steps</Typography>
+                  <Typography variant="h6">{isProctor ? "Live Proctoring Workflow" : "Create an examination in 6 steps"}</Typography>
                 </Stack>
                 <Typography variant="body2" color="text.secondary">
-                  Start with a draft, then complete each setup area before sending it for review.
+                  {isProctor
+                    ? "Select any published examination below and click Live Monitoring or Technical reports."
+                    : "Start with a draft, then complete each setup area before sending it for review."}
                 </Typography>
               </Box>
               <PageGuideCard
@@ -2563,14 +2577,24 @@ export default function ExamManagementDashboard() {
                             </Tooltip>
                           </>
                         )}
-                        {isAdmin && ["PUBLISHED", "CLOSED", "CANCELLED", "ARCHIVED"].includes(exam.status) && (
+                        {canMonitor && ["PUBLISHED", "CLOSED", "CANCELLED", "ARCHIVED"].includes(exam.status) && (
                           <>
-                            <Button size="small" sx={{ gridColumn: { lg: "3" } }}
-                              onClick={() => setResultsExam(exam)}>Submitted tests &amp; results</Button>
-                            <Button size="small" sx={{ gridColumn: { lg: "4" } }}
-                              onClick={() => setIncidentsExam(exam)}>Technical reports</Button>
-                            <Button size="small" sx={{ gridColumn: { lg: "5" } }}
-                              onClick={() => setConnectionsExam(exam)}>Connection status</Button>
+                            {isAdmin && (
+                              <Button size="small" sx={{ gridColumn: { lg: "3" } }}
+                                onClick={() => setResultsExam(exam)}>Submitted tests &amp; results</Button>
+                            )}
+                            <Button size="small" variant={isProctor ? "outlined" : "text"}
+                              sx={{ gridColumn: { lg: isProctor ? "3" : "4" } }}
+                              onClick={() => {
+                                setIncidentsExam(exam);
+                                window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+                              }}>Technical reports</Button>
+                            <Button size="small" variant={isProctor ? "contained" : "text"}
+                              sx={{ gridColumn: { lg: isProctor ? "4 / span 2" : "5" } }}
+                              onClick={() => {
+                                setConnectionsExam(exam);
+                                window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+                              }}>{isProctor ? "Live monitoring" : "Connection status"}</Button>
                           </>
                         )}
                         {exam.status === "APPROVED" && isAdmin && (() => {

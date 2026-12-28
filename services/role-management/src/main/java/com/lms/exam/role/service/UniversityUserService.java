@@ -1,7 +1,5 @@
 package com.lms.exam.role.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.exam.role.dto.UserDtos.PermissionPreviewResponse;
 import com.lms.exam.role.dto.UserDtos.SaveUserProfileRequest;
 import com.lms.exam.role.dto.UserDtos.UserAuditEventResponse;
@@ -33,11 +31,9 @@ public class UniversityUserService {
     private static final Set<String> ALLOWED_SCOPES = Set.of("UNIVERSITY", "DEPARTMENT", "EXAMINATION");
 
     private final JdbcTemplate jdbc;
-    private final ObjectMapper objectMapper;
 
-    public UniversityUserService(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+    public UniversityUserService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.objectMapper = objectMapper;
     }
 
     public UserProfileResponse saveDraft(UUID orgId, UUID actorId, SaveUserProfileRequest req) {
@@ -261,11 +257,13 @@ public class UniversityUserService {
     }
 
     private String toJson(List<UUID> ids) {
-        try {
-            return objectMapper.writeValueAsString(ids == null ? List.of() : ids);
-        } catch (JsonProcessingException e) {
-            return "[]";
+        if (ids == null || ids.isEmpty()) return "[]";
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append(ids.get(i)).append('"');
         }
+        return sb.append(']').toString();
     }
 
     private String trimOrNull(String v) {

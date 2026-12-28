@@ -1,6 +1,8 @@
 package com.lms.exam.tenantmanagement.service;
 
 
+
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.tenantmanagement.dto.TenantDtos.AssignedRoleSummary;
@@ -241,14 +243,10 @@ public class UserUniversityAssignmentService {
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.TENANT_ASSIGNMENT_STATUS, rs.getString("status")),
                 rs.getBoolean("is_default"),
                 roles,
-                toInstant(rs.getTimestamp("assigned_at")),
-                toInstant(rs.getTimestamp("suspended_at")),
-                toInstant(rs.getTimestamp("revoked_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("assigned_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("suspended_at")),
+                JdbcValueUtils.toInstant(rs.getTimestamp("revoked_at")),
                 rs.getString("reason")
         );
-    }
-
-    private Instant toInstant(Timestamp ts) {
-        return ts == null ? null : ts.toInstant();
     }
 }

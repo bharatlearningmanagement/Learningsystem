@@ -1,5 +1,7 @@
 package com.lms.exam.controller.academic;
 
+
+import com.lms.exam.util.RequestCorrelationUtils;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.bean.request.academic.AcademicMasterRequests.CreateDegreeRequest;
@@ -81,7 +83,7 @@ public class AcademicMasterController {
             @Valid @RequestBody CreateDepartmentRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         tenantAccess.requireUniversityMatch(req.universityId());
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createDepartment(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createDepartment(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/departments/{id}")
@@ -89,7 +91,7 @@ public class AcademicMasterController {
     public DepartmentResponse updateDepartment(
             @PathVariable UUID id, @Valid @RequestBody UpdateDepartmentRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateDepartment(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateDepartment(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/departments/{id}/status")
@@ -97,7 +99,7 @@ public class AcademicMasterController {
     public DepartmentResponse departmentStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setDepartmentStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
+        return service.setDepartmentStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 
     // ---- Programme Types
@@ -116,7 +118,7 @@ public class AcademicMasterController {
     public ResponseEntity<ProgrammeTypeResponse> createProgrammeType(
             @Valid @RequestBody CreateProgrammeTypeRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createProgrammeType(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createProgrammeType(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/programme-types/{id}")
@@ -124,7 +126,7 @@ public class AcademicMasterController {
     public ProgrammeTypeResponse updateProgrammeType(
             @PathVariable UUID id, @Valid @RequestBody UpdateProgrammeTypeRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateProgrammeType(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateProgrammeType(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/programme-types/{id}/status")
@@ -132,7 +134,7 @@ public class AcademicMasterController {
     public ProgrammeTypeResponse programmeTypeStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setProgrammeTypeStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
+        return service.setProgrammeTypeStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 
     // ---- Degrees
@@ -152,7 +154,7 @@ public class AcademicMasterController {
     public ResponseEntity<DegreeResponse> createDegree(
             @Valid @RequestBody CreateDegreeRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createDegree(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createDegree(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/degrees/{id}")
@@ -160,7 +162,7 @@ public class AcademicMasterController {
     public DegreeResponse updateDegree(
             @PathVariable UUID id, @Valid @RequestBody UpdateDegreeRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateDegree(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateDegree(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/degrees/{id}/status")
@@ -168,7 +170,7 @@ public class AcademicMasterController {
     public DegreeResponse degreeStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setDegreeStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
+        return service.setDegreeStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 
     // ---- Programmes
@@ -189,7 +191,7 @@ public class AcademicMasterController {
     public ResponseEntity<ProgrammeResponse> createProgramme(
             @Valid @RequestBody CreateProgrammeRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createProgramme(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createProgramme(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/programmes/{id}")
@@ -197,7 +199,7 @@ public class AcademicMasterController {
     public ProgrammeResponse updateProgramme(
             @PathVariable UUID id, @Valid @RequestBody UpdateProgrammeRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateProgramme(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateProgramme(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/programmes/{id}/status")
@@ -205,7 +207,7 @@ public class AcademicMasterController {
     public ProgrammeResponse programmeStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setProgrammeStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
+        return service.setProgrammeStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 
     // ---- Specialisations
@@ -224,7 +226,7 @@ public class AcademicMasterController {
     public ResponseEntity<SpecialisationResponse> createSpecialisation(
             @Valid @RequestBody CreateSpecialisationRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createSpecialisation(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createSpecialisation(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/specialisations/{id}")
@@ -232,7 +234,7 @@ public class AcademicMasterController {
     public SpecialisationResponse updateSpecialisation(
             @PathVariable UUID id, @Valid @RequestBody UpdateSpecialisationRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateSpecialisation(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateSpecialisation(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/specialisations/{id}/status")
@@ -240,7 +242,7 @@ public class AcademicMasterController {
     public SpecialisationResponse specialisationStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setSpecialisationStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
+        return service.setSpecialisationStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 
     // ---- Programme Offerings
@@ -273,7 +275,7 @@ public class AcademicMasterController {
     public ResponseEntity<OfferingResponse> createOffering(
             @Valid @RequestBody CreateOfferingRequest req, JwtAuthenticationToken auth, HttpServletRequest http) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                service.createOffering(actor.organisationId(auth), actor.userId(auth), corrId(http), req));
+                service.createOffering(actor.organisationId(auth), actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req));
     }
 
     @PutMapping("/programme-offerings/{id}")
@@ -281,7 +283,7 @@ public class AcademicMasterController {
     public OfferingResponse updateOffering(
             @PathVariable UUID id, @Valid @RequestBody UpdateOfferingRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateOffering(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        return service.updateOffering(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req);
     }
 
     @PostMapping("/programme-offerings/{id}/status")
@@ -289,11 +291,6 @@ public class AcademicMasterController {
     public OfferingResponse offeringStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setOfferingStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
-    }
-
-    private UUID corrId(HttpServletRequest request) {
-        Object attr = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
-        return attr instanceof UUID id ? id : null;
+        return service.setOfferingStatus(actor.organisationId(auth), id, actor.userId(auth), RequestCorrelationUtils.correlationIdOrNull(http), req.version(), req.status());
     }
 }

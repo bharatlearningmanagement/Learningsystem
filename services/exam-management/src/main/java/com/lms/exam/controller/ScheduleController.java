@@ -1,5 +1,7 @@
 package com.lms.exam.controller;
 
+
+import com.lms.exam.util.AuthRoleUtils;
 import com.lms.exam.api.mapper.ScheduleMapper;
 import com.lms.exam.bean.request.ScheduleRequest;
 import com.lms.exam.bean.response.ScheduleResponse;
@@ -43,7 +45,7 @@ public class ScheduleController {
             @PathVariable UUID examId, @Valid @RequestBody ScheduleRequest request,
             JwtAuthenticationToken authentication) {
         ExamSchedule schedule = service.create(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication), mapper.toCommand(request));
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(schedule));
     }
 
@@ -51,7 +53,7 @@ public class ScheduleController {
     @Operation(summary = "List examination schedules")
     public List<ScheduleResponse> list(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         return service.list(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication)).stream()
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication)).stream()
                 .map(mapper::toResponse).toList();
     }
 
@@ -60,7 +62,7 @@ public class ScheduleController {
     public ScheduleResponse get(
             @PathVariable UUID examId, @PathVariable UUID scheduleId, JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.get(actorContext.organisationId(authentication), examId, scheduleId,
-                actorContext.userId(authentication), isAdministrator(authentication)));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication)));
     }
 
     @PutMapping("/{scheduleId}")
@@ -69,19 +71,13 @@ public class ScheduleController {
             @PathVariable UUID examId, @PathVariable UUID scheduleId,
             @Valid @RequestBody ScheduleRequest request, JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.update(actorContext.organisationId(authentication), examId, scheduleId,
-                actorContext.userId(authentication), isAdministrator(authentication), mapper.toCommand(request)));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication), mapper.toCommand(request)));
     }
 
     @PostMapping("/{scheduleId}/cancel")
     public ScheduleResponse cancel(
             @PathVariable UUID examId, @PathVariable UUID scheduleId, JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.cancel(actorContext.organisationId(authentication), examId, scheduleId,
-                actorContext.userId(authentication), isAdministrator(authentication)));
-    }
-
-    private boolean isAdministrator(JwtAuthenticationToken authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(a.getAuthority())
-                        || a.getAuthority().equals("ROLE_SUPER_ADMIN"));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication)));
     }
 }

@@ -1,6 +1,10 @@
 package com.lms.exam.service.academic;
 
 
+
+
+import com.lms.exam.util.TextUtils;
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -92,7 +96,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     INSERT INTO academic_departments (id, organisation_id, university_id, code, name, description,
                         external_department_id, status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    """, id, orgId, req.universityId(), code, name, trimOrNull(req.description()),
+                    """, id, orgId, req.universityId(), code, name, TextUtils.trimOrNull(req.description()),
                     req.externalDepartmentId(), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A department with this code already exists in the selected university");
@@ -112,7 +116,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     UPDATE academic_departments SET code = ?, name = ?, description = ?,
                         external_department_id = ?, updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, code, name, trimOrNull(req.description()), req.externalDepartmentId(), actorId, orgId, id);
+                    """, code, name, TextUtils.trimOrNull(req.description()), req.externalDepartmentId(), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A department with this code already exists in the selected university");
         }
@@ -163,7 +167,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     INSERT INTO programme_types (id, organisation_id, code, name, description, is_integrated,
                         status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    """, id, orgId, code, name, trimOrNull(req.description()), req.isIntegrated(), actorId, actorId);
+                    """, id, orgId, code, name, TextUtils.trimOrNull(req.description()), req.isIntegrated(), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A programme type with this code already exists");
         }
@@ -182,7 +186,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     UPDATE programme_types SET code = ?, name = ?, description = ?, is_integrated = ?,
                         updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, code, name, trimOrNull(req.description()), req.isIntegrated(), actorId, orgId, id);
+                    """, code, name, TextUtils.trimOrNull(req.description()), req.isIntegrated(), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A programme type with this code already exists");
         }
@@ -230,7 +234,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     INSERT INTO degrees (id, organisation_id, code, name, degree_level, description,
                         status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    """, id, orgId, code, name, req.degreeLevel(), trimOrNull(req.description()), actorId, actorId);
+                    """, id, orgId, code, name, req.degreeLevel(), TextUtils.trimOrNull(req.description()), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A degree with this code already exists");
         }
@@ -249,7 +253,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     UPDATE degrees SET code = ?, name = ?, degree_level = ?, description = ?,
                         updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, code, name, req.degreeLevel(), trimOrNull(req.description()), actorId, orgId, id);
+                    """, code, name, req.degreeLevel(), TextUtils.trimOrNull(req.description()), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A degree with this code already exists");
         }
@@ -301,7 +305,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                         description, status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                     """, id, orgId, req.degreeId(), req.programmeTypeId(), code, name,
-                    trimOrNull(req.description()), actorId, actorId);
+                    TextUtils.trimOrNull(req.description()), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A programme with this code already exists");
         }
@@ -323,7 +327,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                         description = ?, updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
                     """, req.degreeId(), req.programmeTypeId(), code, name,
-                    trimOrNull(req.description()), actorId, orgId, id);
+                    TextUtils.trimOrNull(req.description()), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A programme with this code already exists");
         }
@@ -374,7 +378,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     INSERT INTO specialisations (id, organisation_id, code, name, description,
                         status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    """, id, orgId, code, name, trimOrNull(req.description()), actorId, actorId);
+                    """, id, orgId, code, name, TextUtils.trimOrNull(req.description()), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A specialisation with this code already exists");
         }
@@ -393,7 +397,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                     UPDATE specialisations SET code = ?, name = ?, description = ?,
                         updated_by = ?, version = version + 1
                     WHERE organisation_id = ? AND id = ?
-                    """, code, name, trimOrNull(req.description()), actorId, orgId, id);
+                    """, code, name, TextUtils.trimOrNull(req.description()), actorId, orgId, id);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict("A specialisation with this code already exists");
         }
@@ -455,7 +459,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                         programme_id, specialisation_id, effective_from, effective_to, status, created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
                     """, id, orgId, req.universityId(), req.departmentId(), req.programmeId(), req.specialisationId(),
-                    toSqlDate(req.effectiveFrom()), toSqlDate(req.effectiveTo()), actorId, actorId);
+                    JdbcValueUtils.toSqlDate(req.effectiveFrom()), JdbcValueUtils.toSqlDate(req.effectiveTo()), actorId, actorId);
         } catch (DuplicateKeyException ex) {
             throw ApiException.conflict(
                     "An active programme offering already exists for this university, department, programme, and specialisation");
@@ -473,7 +477,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 UPDATE programme_offerings SET effective_from = ?, effective_to = ?,
                     updated_by = ?, version = version + 1
                 WHERE organisation_id = ? AND id = ?
-                """, toSqlDate(req.effectiveFrom()), toSqlDate(req.effectiveTo()), actorId, orgId, id);
+                """, JdbcValueUtils.toSqlDate(req.effectiveFrom()), JdbcValueUtils.toSqlDate(req.effectiveTo()), actorId, orgId, id);
         OfferingResponse updated = getOffering(orgId, id);
         audit(orgId, "PROGRAMME_OFFERING", id, actorId, "UPDATED", current, updated, corrId);
         return updated;
@@ -658,7 +662,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 rs.getString("university_name"), rs.getString("code"), rs.getString("name"),
                 rs.getString("description"), rs.getObject("external_department_id", UUID.class),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private ProgrammeTypeResponse mapProgrammeType(ResultSet rs, int row) throws SQLException {
@@ -666,7 +670,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
                 rs.getString("description"), rs.getBoolean("is_integrated"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private DegreeResponse mapDegree(ResultSet rs, int row) throws SQLException {
@@ -674,7 +678,7 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.DEGREE_LEVEL, rs.getString("degree_level")), rs.getString("description"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private ProgrammeResponse mapProgramme(ResultSet rs, int row) throws SQLException {
@@ -686,14 +690,14 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 rs.getString("programme_type_name"), rs.getBoolean("is_integrated"),
                 rs.getString("code"), rs.getString("name"), rs.getString("description"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private SpecialisationResponse mapSpecialisation(ResultSet rs, int row) throws SQLException {
         return new SpecialisationResponse(
                 rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
                 rs.getString("description"), DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private OfferingResponse mapOffering(ResultSet rs, int row) throws SQLException {
@@ -705,13 +709,13 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
                 rs.getObject("programme_id", UUID.class), rs.getString("programme_code"), rs.getString("programme_name"),
                 rs.getObject("programme_type_id", UUID.class), rs.getString("programme_type_name"), rs.getBoolean("is_integrated"),
                 rs.getObject("specialisation_id", UUID.class), rs.getString("specialisation_code"), rs.getString("specialisation_name"),
-                toLocalDate(rs, "effective_from"), toLocalDate(rs, "effective_to"),
+                JdbcValueUtils.toLocalDate(rs, "effective_from"), JdbcValueUtils.toLocalDate(rs, "effective_to"),
                 DomainConfigurationProperties.current().requireValid(DomainConfigurationProperties.ACADEMIC_STATUS, rs.getString("status")),
-                toInstant(rs, "created_at"), toInstant(rs, "updated_at"), rs.getLong("version"));
+                JdbcValueUtils.toInstant(rs, "created_at"), JdbcValueUtils.toInstant(rs, "updated_at"), rs.getLong("version"));
     }
 
     private static void appendSearch(StringBuilder where, List<Object> params, String q, String codeCol, String nameCol) {
-        String trimmed = trimOrNull(q);
+        String trimmed = TextUtils.trimOrNull(q);
         if (trimmed != null) {
             String pattern = "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
             where.append(" AND (lower(").append(codeCol).append(") LIKE ? OR lower(").append(nameCol).append(") LIKE ?)");
@@ -740,23 +744,8 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
         if (trimmed.length() > max) throw ApiException.badRequest(label + " must not exceed " + max + " characters");
         return trimmed;
     }
-
-    private static String trimOrNull(String value) {
-        return (value == null || value.isBlank()) ? null : value.trim();
-    }
-
-    private static long paginate(int page, int size) {
+private static long paginate(int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw ApiException.badRequest("page must be >= 0 and size must be from 1 to 100");
         return (long) page * size;
-    }
-
-    private static Date toSqlDate(LocalDate d) { return d == null ? null : Date.valueOf(d); }
-    private static LocalDate toLocalDate(ResultSet rs, String col) throws SQLException {
-        Date d = rs.getDate(col);
-        return d == null ? null : d.toLocalDate();
-    }
-    private static Instant toInstant(ResultSet rs, String col) throws SQLException {
-        Timestamp ts = rs.getTimestamp(col);
-        return ts == null ? null : ts.toInstant();
     }
 }

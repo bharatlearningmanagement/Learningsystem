@@ -1,5 +1,7 @@
 package com.lms.exam.controller;
 
+
+import com.lms.exam.util.AuthRoleUtils;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.api.mapper.ExaminationMapper;
 import com.lms.exam.bean.request.CreateExamRequest;
@@ -88,7 +90,7 @@ public class ExaminationController {
             throw com.lms.exam.application.ApiException.badRequest("Unsupported sort field");
         }
         Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sort));
-        boolean administrator = isAdministrator(authentication) || isExamManager(authentication);
+        boolean administrator = AuthRoleUtils.isAdministrator(authentication) || AuthRoleUtils.isExamManager(authentication);
         return service.search(actorContext.organisationId(authentication), actorContext.userId(authentication),
                 administrator, status, categoryId, type, mode, q, pageable).map(mapper::toResponse);
     }
@@ -97,7 +99,7 @@ public class ExaminationController {
     @Operation(summary = "Get examination details")
     public ExamResponse get(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.get(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication)));
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication)));
     }
 
     @PutMapping("/{examId}")
@@ -109,7 +111,7 @@ public class ExaminationController {
             @Valid @RequestBody UpdateExamRequest request,
             JwtAuthenticationToken authentication) {
         return mapper.toResponse(service.update(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication),
+                actorContext.userId(authentication), AuthRoleUtils.isAdministrator(authentication),
                 expectedVersion, mapper.toUpdateCommand(request)));
     }
 
@@ -118,7 +120,7 @@ public class ExaminationController {
     @Operation(summary = "Remove a draft examination while retaining its records and audit history")
     public ResponseEntity<Void> delete(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         service.delete(actorContext.organisationId(authentication), examId, actorContext.userId(authentication),
-                isAdministrator(authentication));
+                AuthRoleUtils.isAdministrator(authentication));
         return ResponseEntity.noContent().build();
     }
 
@@ -196,33 +198,7 @@ public class ExaminationController {
         UUID correlationId = value instanceof UUID id ? id : UUID.randomUUID();
         return mapper.toResponse(service.transition(actorContext.organisationId(authentication), examId,
                 actorContext.userId(authentication), correlationId,
-                administratorRequired || isAdministrator(authentication),
+                administratorRequired || AuthRoleUtils.isAdministrator(authentication),
                 target, request == null ? null : request.reason()));
-    }
-
-    private boolean isAdministrator(JwtAuthenticationToken authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(authority -> Set.of(
-                        "ROLE_PLATFORM_SUPER_ADMIN",
-                        "ROLE_SUPER_ADMIN",
-                        "ROLE_MULTI_UNIVERSITY_ADMIN",
-                        "ROLE_UNIVERSITY_ADMIN",
-                        "ROLE_ADMIN",
-                        "ROLE_EXAM_CONTROLLER"
-                ).contains(authority.getAuthority()));
-    }
-
-    private boolean isExamManager(JwtAuthenticationToken authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(authority -> Set.of(
-                        "ROLE_DEPARTMENT",
-                        "ROLE_DEPARTMENT_ADMIN",
-                        "ROLE_FACULTY",
-                        "ROLE_PROCTOR",
-                        "ROLE_INVIGILATOR",
-                        "ROLE_EVALUATOR",
-                        "ROLE_CONSULTANT",
-                        "ROLE_TEAMLEADER"
-                ).contains(authority.getAuthority()));
     }
 }

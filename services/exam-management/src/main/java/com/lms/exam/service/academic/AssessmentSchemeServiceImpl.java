@@ -1,5 +1,7 @@
 package com.lms.exam.service.academic;
 
+
+import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.bean.request.academic.AssessmentSchemeRequests.CreateSchemeRequest;
 import com.lms.exam.bean.request.academic.AssessmentSchemeRequests.LinkExamAcademicRequest;
@@ -90,7 +92,7 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
                 nextVersion == null ? 1 : nextVersion,
                 req.maximumMarks(), req.passingMarks(), req.theoryMarks(), req.practicalMarks(),
                 req.internalMarks(), req.externalMarks(),
-                toSqlDate(req.effectiveFrom()), toSqlDate(req.effectiveTo()), actorId, actorId);
+                JdbcValueUtils.toSqlDate(req.effectiveFrom()), JdbcValueUtils.toSqlDate(req.effectiveTo()), actorId, actorId);
         return get(orgId, id);
     }
 
@@ -280,15 +282,15 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
                 rs.getBigDecimal("practical_marks"),
                 rs.getBigDecimal("internal_marks"),
                 rs.getBigDecimal("external_marks"),
-                toLocalDate(rs, "effective_from"),
-                toLocalDate(rs, "effective_to"),
+                JdbcValueUtils.toLocalDate(rs, "effective_from"),
+                JdbcValueUtils.toLocalDate(rs, "effective_to"),
                 rs.getString("status"),
                 rs.getObject("created_by", UUID.class),
                 rs.getObject("approved_by", UUID.class),
                 rs.getString("approval_comment"),
-                toInstant(rs, "approved_at"),
-                toInstant(rs, "created_at"),
-                toInstant(rs, "updated_at"),
+                JdbcValueUtils.toInstant(rs, "approved_at"),
+                JdbcValueUtils.toInstant(rs, "created_at"),
+                JdbcValueUtils.toInstant(rs, "updated_at"),
                 rs.getLong("version"));
     }
 
@@ -300,12 +302,5 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
     private static long paginate(int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw ApiException.badRequest("page must be >= 0 and size must be from 1 to 100");
         return (long) page * size;
-    }
-    private static Date toSqlDate(LocalDate d) { return d == null ? null : Date.valueOf(d); }
-    private static LocalDate toLocalDate(ResultSet rs, String col) throws SQLException {
-        Date d = rs.getDate(col); return d == null ? null : d.toLocalDate();
-    }
-    private static Instant toInstant(ResultSet rs, String col) throws SQLException {
-        Timestamp ts = rs.getTimestamp(col); return ts == null ? null : ts.toInstant();
     }
 }

@@ -1,5 +1,11 @@
 package com.lms.exam.controller;
 
+
+
+
+import com.lms.exam.util.RequestCorrelationUtils;
+import com.lms.exam.util.AssignmentResponseUtils;
+import com.lms.exam.util.AuthRoleUtils;
 import com.lms.exam.api.mapper.AssignmentMapper;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.bean.request.AssignmentRequest;
@@ -59,9 +65,9 @@ public class AssignmentController {
             @PathVariable UUID examId, @Valid @RequestBody AssignmentRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
         ExamAssignment assignment = service.assign(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication),
+                actorContext.userId(authentication), AuthRoleUtils.isAssignmentAdministrator(authentication),
                 request.candidateId(), request.maxAttempts(), authentication.getToken().getTokenValue(),
-                correlationId(servletRequest));
+                RequestCorrelationUtils.correlationId(servletRequest));
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(assignment));
     }
 
@@ -71,10 +77,10 @@ public class AssignmentController {
             @PathVariable UUID examId, @Valid @RequestBody BulkAssignmentRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
         var result = service.bulkAssign(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication),
+                actorContext.userId(authentication), AuthRoleUtils.isAssignmentAdministrator(authentication),
                 request.candidateIds(), request.maxAttempts(), authentication.getToken().getTokenValue(),
-                correlationId(servletRequest));
-        return ResponseEntity.ok(toBulkResponse(request.candidateIds().size(), result));
+                RequestCorrelationUtils.correlationId(servletRequest));
+        return ResponseEntity.ok(AssignmentResponseUtils.toBulkResponse(request.candidateIds().size(), result, mapper));
     }
 
     @PostMapping(value = "/bulk/csv", consumes = "multipart/form-data")
@@ -139,8 +145,8 @@ public class AssignmentController {
         List<AssignmentResponse> assigned = List.of();
         if (!candidates.isEmpty()) {
             var result = service.bulkAssign(actorContext.organisationId(authentication), examId,
-                    actorContext.userId(authentication), isAdministrator(authentication), candidates,
-                    maxAttempts, authentication.getToken().getTokenValue(), correlationId(servletRequest));
+                    actorContext.userId(authentication), AuthRoleUtils.isAssignmentAdministrator(authentication), candidates,
+                    maxAttempts, authentication.getToken().getTokenValue(), RequestCorrelationUtils.correlationId(servletRequest));
             assigned = result.assigned().stream().map(mapper::toResponse).toList();
             for (var rejected : result.rejected()) {
                 int index = candidates.indexOf(rejected.candidateId());
@@ -158,10 +164,10 @@ public class AssignmentController {
             @PathVariable UUID examId, @Valid @RequestBody GroupAssignmentRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
         var result = service.assignGroup(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication),
+                actorContext.userId(authentication), AuthRoleUtils.isAssignmentAdministrator(authentication),
                 request.groupId(), request.maxAttempts(), authentication.getToken().getTokenValue(),
-                correlationId(servletRequest));
-        return ResponseEntity.ok(toBulkResponse(result.assigned().size() + result.rejected().size(), result));
+                RequestCorrelationUtils.correlationId(servletRequest));
+        return ResponseEntity.ok(AssignmentResponseUtils.toBulkResponse(result.assigned().size() + result.rejected().size(), result, mapper));
     }
 
     @PostMapping("/{assignmentId}/cancel")
@@ -171,21 +177,15 @@ public class AssignmentController {
             @Valid @RequestBody(required = false) CancelAssignmentRequest request,
             JwtAuthenticationToken authentication, HttpServletRequest servletRequest) {
         ExamAssignment assignment = service.cancel(actorContext.organisationId(authentication), examId,
-                assignmentId, actorContext.userId(authentication), isAdministrator(authentication),
-                correlationId(servletRequest), request == null ? null : request.reason());
+                assignmentId, actorContext.userId(authentication), AuthRoleUtils.isAssignmentAdministrator(authentication),
+                RequestCorrelationUtils.correlationId(servletRequest), request == null ? null : request.reason());
         return mapper.toResponse(assignment);
     }
-
-    private UUID correlationId(HttpServletRequest request) {
-        Object value = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
-        return value instanceof UUID id ? id : UUID.randomUUID();
-    }
-
-    @GetMapping
+@GetMapping
     @Operation(summary = "List examination candidate assignments")
     public List<AssignmentResponse> list(@PathVariable UUID examId, JwtAuthenticationToken authentication) {
         return service.list(actorContext.organisationId(authentication), examId,
-                actorContext.userId(authentication), isAdministrator(authentication))
+                actorContext.userId(authentication), AuthRoleUtils.isAssignmentAdministrator(authentication))
                 .stream().map(mapper::toResponse).toList();
     }
 
@@ -201,32 +201,8 @@ public class AssignmentController {
                     "page must be >= 0 and size must be from 1 to 100");
         }
         return service.list(actorContext.organisationId(authentication), examId,
-                        actorContext.userId(authentication), isAdministrator(authentication),
+                        actorContext.userId(authentication), AuthRoleUtils.isAssignmentAdministrator(authentication),
                         PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "assignedAt")))
                 .map(mapper::toResponse);
-    }
-
-    private boolean isAdministrator(JwtAuthenticationToken authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || "ROLE_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()) || "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority()) || "ROLE_EXAM_CONTROLLER".equals(a.getAuthority())
-                        || a.getAuthority().equals("ROLE_SUPER_ADMIN")
-                        || a.getAuthority().equals("ROLE_DEPARTMENT")
-                        || a.getAuthority().equals("ROLE_DEPARTMENT_ADMIN")
-                        || a.getAuthority().equals("ROLE_FACULTY")
-                        || a.getAuthority().equals("ROLE_CONSULTANT")
-                        || a.getAuthority().equals("ROLE_TEAMLEADER"));
-    }
-
-    private BulkAssignmentResponse toBulkResponse(
-            int requestedCount, AssignmentService.BulkAssignmentResult result) {
-        return new BulkAssignmentResponse(
-                requestedCount,
-                result.assigned().size(),
-                result.rejected().size(),
-                result.assigned().stream().map(mapper::toResponse).toList(),
-                result.rejected().stream()
-                        .map(rejection -> new BulkAssignmentResponse.Rejection(
-                                rejection.candidateId(), rejection.reason()))
-                        .toList());
     }
 }

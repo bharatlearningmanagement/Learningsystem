@@ -1,5 +1,7 @@
 package com.lms.exam.controller.academic;
 
+
+import com.lms.exam.util.RequestCorrelationUtils;
 import com.lms.exam.api.CorrelationIdFilter;
 import com.lms.exam.application.ActorContext;
 import com.lms.exam.bean.request.academic.UniversityRequests.CreateUniversityRequest;
@@ -84,7 +86,7 @@ public class UniversityMasterController {
         UniversityResponse created = service.create(
                 actorContext.organisationId(authentication),
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -102,7 +104,7 @@ public class UniversityMasterController {
                 actorContext.organisationId(authentication),
                 universityId,
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request);
     }
 
@@ -118,7 +120,7 @@ public class UniversityMasterController {
                 actorContext.organisationId(authentication),
                 universityId,
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request.version());
     }
 
@@ -134,7 +136,7 @@ public class UniversityMasterController {
                 actorContext.organisationId(authentication),
                 universityId,
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request.version(),
                 request.status());
     }
@@ -160,7 +162,7 @@ public class UniversityMasterController {
                 actorContext.organisationId(authentication),
                 universityId,
                 actorContext.userId(authentication),
-                correlationId(httpRequest),
+                RequestCorrelationUtils.correlationId(httpRequest),
                 request);
     }
 
@@ -174,10 +176,5 @@ public class UniversityMasterController {
             JwtAuthenticationToken authentication) {
         tenantAccess.requireUniversityMatch(universityId);
         return service.auditLogs(actorContext.organisationId(authentication), universityId, page, size);
-    }
-
-    private UUID correlationId(HttpServletRequest request) {
-        Object attribute = request.getAttribute(CorrelationIdFilter.ATTRIBUTE_NAME);
-        return attribute instanceof UUID id ? id : null;
     }
 }

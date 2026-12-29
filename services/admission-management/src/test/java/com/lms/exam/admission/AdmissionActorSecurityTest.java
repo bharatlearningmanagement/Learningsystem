@@ -28,9 +28,21 @@ class AdmissionActorSecurityTest {
     void extractsHierarchyRolesProperly() {
         UUID uni = UUID.randomUUID();
         assertTrue(AdmissionActor.from(token(UUID.randomUUID(), "DEPARTMENT", uni), null).isDepartmentVerifier());
+        assertTrue(AdmissionActor.from(token(UUID.randomUUID(), "DEPARTMENT_ADMIN", uni), null).isDepartmentVerifier());
         assertTrue(AdmissionActor.from(token(UUID.randomUUID(), "CONSULTANT", uni), null).isConsultant());
         assertTrue(AdmissionActor.from(token(UUID.randomUUID(), "TEAMLEADER", uni), null).isTeamLeader());
         assertTrue(AdmissionActor.from(token(UUID.randomUUID(), "VENDOR", uni), null).isVendor());
+    }
+
+    @Test
+    void platformAndUniversityAdminsAreReadOnlyAndCannotActAsDepartmentVerifier() {
+        UUID uni = UUID.randomUUID();
+        for (String role : new String[]{"PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "UNIVERSITY_ADMIN", "ADMIN"}) {
+            AdmissionActor actor = AdmissionActor.from(token(UUID.randomUUID(), role, uni), null);
+            assertTrue(actor.isReadOnlyAdmin(), role + " must be read-only");
+            assertFalse(actor.isDepartmentVerifier(), role + " must NOT execute Step 7");
+            assertTrue(actor.canViewAllInUniversity(), role + " may view university applications");
+        }
     }
 
     @Test

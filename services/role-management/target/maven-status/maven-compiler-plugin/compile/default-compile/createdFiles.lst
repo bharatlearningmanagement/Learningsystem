@@ -1,8 +1,12 @@
 com/lms/exam/role/dto/UserDtos$PermissionPreviewRequest.class
+com/lms/exam/role/controller/UserHierarchyController$RegisterHierarchyRequest.class
+com/lms/exam/role/controller/UserHierarchyController$SetActiveRequest.class
+com/lms/exam/role/controller/UserHierarchyController$HierarchyChainResponse.class
 com/lms/exam/role/dto/UserDtos$PermissionPreviewResponse.class
 com/lms/exam/role/dto/UserDtos.class
 com/lms/exam/role/dto/UserDtos$UserAuditEventResponse.class
 com/lms/exam/role/dto/UserDtos$SaveUserProfileRequest.class
+com/lms/exam/role/controller/UserHierarchyController.class
 com/lms/exam/role/security/EffectivePermissionResolver$AccessRequest.class
 com/lms/exam/role/controller/UniversityUserController.class
 com/lms/exam/role/dto/UserDtos$UserProfileResponse.class

@@ -8,6 +8,7 @@
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/controller/TenantContextController.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/controller/TenantRbacController.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/controller/UniversityUserController.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/controller/UserHierarchyController.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/domain/AcademicStatus.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/domain/AssignmentStatus.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/domain/RoleScopeLevel.java

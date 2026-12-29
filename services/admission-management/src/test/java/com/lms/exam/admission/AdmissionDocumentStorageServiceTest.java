@@ -51,11 +51,13 @@ class AdmissionDocumentStorageServiceTest {
         UUID uni = UUID.randomUUID();
         UUID app = UUID.randomUUID();
         String key = local.buildTenantObjectKey(uni, app, "MARKSHEET", "sheet.pdf", 5);
-        byte[] payload = "HELLO".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] payload = "%PDF-1.4\n%test".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         local.storeBytes(key, payload);
         assertArrayEquals(payload, local.readBytes(key));
         local.deleteQuietly(key);
         assertThrows(AdmissionApiException.class, () -> local.readBytes(key));
         assertThrows(AdmissionApiException.class, () -> local.readBytes("../etc/passwd"));
+        assertThrows(AdmissionApiException.class, () ->
+                local.storeBytes(key, "FAKE".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 }

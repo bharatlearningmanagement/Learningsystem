@@ -55,6 +55,54 @@ type ReadinessResult = {
   recommendedNextAction: string;
 };
 
+type AdmissionDashboardSummary = {
+  totalApplications: number;
+  drafts: number;
+  submittedToTeamLeader: number;
+  correctionRequested: number;
+  forwardedToConsultant: number;
+  forwardedToDepartment: number;
+  approvedLockedForFee: number;
+  rejected: number;
+};
+
+type PendingAdmissionItem = {
+  id: string;
+  applicationRef: string;
+  enrollmentNumber: string | null;
+  applicantName: string;
+  applicantEmail: string;
+  currentStep: number;
+  status: string;
+  lockedForFeePayment: boolean;
+};
+
+function getAdmissionRoute(role: string | null): string | null {
+  switch (role) {
+    case "DEPARTMENT":
+    case "DEPARTMENT_ADMIN":
+      return "/department/admissions";
+    case "CONSULTANT":
+      return "/consultant/admissions";
+    case "TEAMLEADER":
+      return "/teamleader/admissions";
+    case "VENDOR":
+      return "/vendor/admissions";
+    case "PLATFORM_SUPER_ADMIN":
+    case "SUPER_ADMIN":
+    case "MULTI_UNIVERSITY_ADMIN":
+    case "UNIVERSITY_ADMIN":
+    case "ADMIN":
+      return "/admin/admissions";
+    default:
+      return null;
+  }
+}
+
+function formatAdmissionStatus(status: string): string {
+  return status.replace(/_/g, " ");
+}
+
 type KpiItem = {
   label: string;
   value: number;
@@ -113,27 +161,40 @@ export default function RoleDashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [actions, setActions] = useState<NextAction[]>([]);
   const [readiness, setReadiness] = useState<ReadinessResult | null>(null);
+  const [admissionSummary, setAdmissionSummary] = useState<AdmissionDashboardSummary | null>(null);
+  const [pendingAdmissions, setPendingAdmissions] = useState<PendingAdmissionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const admissionRoute = getAdmissionRoute(authRole);
 
   useEffect(() => {
     setLoading(true);
     setError("");
+    const loadAdmissions = Boolean(admissionRoute && activeUniversityId);
     Promise.all([
       api.get<DashboardSummary>("/v1/dashboard/summary"),
       api.get<NextAction[]>("/v1/dashboard/actions"),
       api.get<ReadinessResult>("/v1/dashboard/readiness/university").catch(() => ({ data: null })),
+      loadAdmissions
+        ? api.get<AdmissionDashboardSummary>("/v1/admissions/dashboard").catch(() => ({ data: null }))
+        : Promise.resolve({ data: null }),
+      loadAdmissions
+        ? api.get<PendingAdmissionItem[]>("/v1/admissions/verifications/pending").catch(() => ({ data: [] as PendingAdmissionItem[] }))
+        : Promise.resolve({ data: [] as PendingAdmissionItem[] }),
     ])
-      .then(([sRes, aRes, rRes]) => {
+      .then(([sRes, aRes, rRes, admRes, pendingRes]) => {
         setSummary(sRes.data);
         setActions(aRes.data);
         setReadiness(rRes.data);
+        setAdmissionSummary(admRes.data);
+        setPendingAdmissions(pendingRes.data ?? []);
       })
       .catch((reason) => {
         setError((reason as ApiError).message || "Dashboard data could not be loaded.");
       })
       .finally(() => setLoading(false));
-  }, [activeUniversityId]);
+  }, [activeUniversityId, admissionRoute]);
 
   const effectiveRole = authRole ?? summary?.role ?? null;
   const isProctorRole = effectiveRole === "PROCTOR" || effectiveRole === "INVIGILATOR";
@@ -361,6 +422,147 @@ export default function RoleDashboardPage() {
                   </Stack>
                 </CardContent>
               </Card>
+            )}
+
+            {/* Student Admission Overview (Steps 1–7) for authorised roles */}
+            {admissionRoute && admissionSummary && (
+              <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  spacing={1.5}
+                  sx={{ alignItems: { sm: "center" }, justifyContent: "space-between", mb: 2 }}
+                >
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                      Student Admissions Overview (Steps 1–7)
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Live admission pipeline for {activeUniversityName || "your university"}. Step 7 locks approved records for fee payment; academic enrolment is managed separately.
+                    </Typography>
+                  </Box>
+                  <Button
+                    variant="contained"
+                    color="secondary"
+                    onClick={() => navigate(admissionRoute)}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    Open Admissions →
+                  </Button>
+                </Stack>
+
+                <Box
+                  sx={{
+                    display: "grid",
+                    gap: 1.5,
+                    gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
+                    mb: 2.5,
+                  }}
+                >
+                  <Card variant="outlined" sx={{ borderRadius: 2.5, cursor: "pointer" }} onClick={() => navigate(admissionRoute)}>
+                    <CardContent sx={{ py: 1.75, "&:last-child": { pb: 1.75 } }}>
+                      <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>
+                        Total Applications
+                      </Typography>
+                      <Typography variant="h5" sx={{ fontWeight: 800 }}>
+                        {admissionSummary.totalApplications}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {admissionSummary.drafts} draft · {admissionSummary.correctionRequested} correction
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                  <Card variant="outlined" sx={{ borderRadius: 2.5, cursor: "pointer" }} onClick={() => navigate(admissionRoute)}>
+                    <CardContent sx={{ py: 1.75, "&:last-child": { pb: 1.75 } }}>
+                      <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>
+                        In Review (Steps 5–6)
+                      </Typography>
+                      <Typography variant="h5" sx={{ fontWeight: 800, color: "primary.main" }}>
+                        {admissionSummary.submittedToTeamLeader + admissionSummary.forwardedToConsultant}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {admissionSummary.submittedToTeamLeader} TL · {admissionSummary.forwardedToConsultant} Consultant
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                  <Card variant="outlined" sx={{ borderRadius: 2.5, cursor: "pointer" }} onClick={() => navigate(admissionRoute)}>
+                    <CardContent sx={{ py: 1.75, "&:last-child": { pb: 1.75 } }}>
+                      <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>
+                        Pending Dept Verify (Step 7)
+                      </Typography>
+                      <Typography
+                        variant="h5"
+                        sx={{
+                          fontWeight: 800,
+                          color: admissionSummary.forwardedToDepartment > 0 ? "warning.main" : "text.primary",
+                        }}
+                      >
+                        {admissionSummary.forwardedToDepartment}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Awaiting department decision
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                  <Card variant="outlined" sx={{ borderRadius: 2.5, cursor: "pointer" }} onClick={() => navigate(admissionRoute)}>
+                    <CardContent sx={{ py: 1.75, "&:last-child": { pb: 1.75 } }}>
+                      <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>
+                        Approved & Locked
+                      </Typography>
+                      <Typography variant="h5" sx={{ fontWeight: 800, color: "success.main" }}>
+                        {admissionSummary.approvedLockedForFee}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {admissionSummary.rejected} rejected · Ready for fee payment
+                      </Typography>
+                    </CardContent>
+                  </Card>
+                </Box>
+
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
+                  Awaiting Your Action ({pendingAdmissions.length})
+                </Typography>
+                {pendingAdmissions.length === 0 ? (
+                  <Alert severity="info" variant="outlined">
+                    No admission applications are currently awaiting your verification step.
+                  </Alert>
+                ) : (
+                  <Stack spacing={1}>
+                    {pendingAdmissions.slice(0, 5).map((item) => (
+                      <Box
+                        key={item.id}
+                        sx={{
+                          p: 1.5,
+                          border: 1,
+                          borderColor: "divider",
+                          borderRadius: 2,
+                          display: "flex",
+                          flexDirection: { xs: "column", sm: "row" },
+                          alignItems: { sm: "center" },
+                          justifyContent: "space-between",
+                          gap: 1,
+                        }}
+                      >
+                        <Box>
+                          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                              {item.applicantName}
+                            </Typography>
+                            <Chip size="small" label={item.applicationRef} variant="outlined" />
+                            <Chip size="small" color="primary" label={formatAdmissionStatus(item.status)} />
+                          </Stack>
+                          <Typography variant="caption" color="text.secondary">
+                            {item.applicantEmail} · Step {item.currentStep}/7
+                            {item.enrollmentNumber ? ` · Enrollment No.: ${item.enrollmentNumber}` : ""}
+                          </Typography>
+                        </Box>
+                        <Button size="small" variant="outlined" onClick={() => navigate(admissionRoute)} sx={{ flexShrink: 0 }}>
+                          Review
+                        </Button>
+                      </Box>
+                    ))}
+                  </Stack>
+                )}
+              </Paper>
             )}
 
             {/* Recommended Next Actions inside crisp white panel */}

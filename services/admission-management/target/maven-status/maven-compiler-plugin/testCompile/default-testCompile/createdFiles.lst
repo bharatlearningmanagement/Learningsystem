@@ -1,0 +1,3 @@
+com/lms/exam/admission/AdmissionDocumentStorageServiceTest.class
+com/lms/exam/admission/AdmissionActorSecurityTest.class
+com/lms/exam/admission/AdmissionWorkflowEngineTest.class

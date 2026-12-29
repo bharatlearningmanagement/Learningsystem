@@ -26,6 +26,7 @@ import RoleDashboardPage from "../modules/common/RoleDashboardPage";
 import PlatformAdminPage from "../modules/common/PlatformAdminPage";
 import MultiUniversityAdminPage from "../modules/common/MultiUniversityAdminPage";
 import TenantRbacPage from "../modules/common/TenantRbacPage";
+import AdmissionsPage from "../modules/common/AdmissionsPage";
 import QuestionPaperBlueprintPage from "../modules/common/QuestionPaperBlueprintPage";
 import ManagementShell from "../modules/common/ManagementShell";
 
@@ -42,6 +43,7 @@ export default function App() {
       <Route element={<ProtectedRoute allow={["DEPARTMENT", "DEPARTMENT_ADMIN", "FACULTY"]} />}>
        <Route element={<ManagementShell />}>
          <Route path="/department/dashboard" element={<RoleDashboardPage />} />
+         <Route path="/department/admissions" element={<AdmissionsPage />} />
          <Route path="/department/question-bank" element={<QuestionBankPage />} />
          <Route path="/department/departments" element={<DepartmentsPage />} />
          <Route path="/department/approvals" element={<ApprovalWorkflowsPage />} />
@@ -52,12 +54,23 @@ export default function App() {
       </Route>
       <Route element={<ProtectedRoute allow={["CONSULTANT"]} />}>
        <Route element={<ManagementShell />}>
+         <Route path="/consultant/admissions" element={<AdmissionsPage />} />
+         <Route path="/consultant/profile" element={<ProfilePage />} />
          <Route path="/consultant/*" element={<ExamAssignmentDashboard />} />
        </Route>
       </Route>
        <Route element={<ProtectedRoute allow={["TEAMLEADER"]} />}>
        <Route element={<ManagementShell />}>
+         <Route path="/teamleader/admissions" element={<AdmissionsPage />} />
+         <Route path="/teamleader/profile" element={<ProfilePage />} />
          <Route path="/teamleader/*" element={<ExamAssignmentDashboard />} />
+       </Route>
+      </Route>
+      <Route element={<ProtectedRoute allow={["VENDOR"]} />}>
+       <Route element={<ManagementShell />}>
+         <Route path="/vendor/admissions" element={<AdmissionsPage />} />
+         <Route path="/vendor/profile" element={<ProfilePage />} />
+         <Route path="/vendor/*" element={<Navigate to="/vendor/admissions" replace />} />
        </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN"]} />}>
@@ -107,6 +120,7 @@ export default function App() {
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER"]} />}>
         <Route element={<ManagementShell />}>
+          <Route path="/admin/admissions" element={<AdmissionsPage />} />
           <Route path="/admin/departments" element={<DepartmentsPage />} />
           <Route path="/admin/departments/create" element={<DepartmentFormPage />} />
           <Route path="/admin/departments/:id/edit" element={<DepartmentFormPage />} />

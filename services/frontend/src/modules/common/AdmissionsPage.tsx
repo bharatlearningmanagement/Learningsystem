@@ -456,7 +456,7 @@ export default function AdmissionsPage() {
           }}
         >
           <Typography variant="overline" sx={{ color: "#E9DFF0", letterSpacing: 1.4, fontWeight: 700 }}>
-            Admission Management · IIMT-CDOE (Steps 1–7)
+            Admission Management · Student Enrollment (Steps 1–7)
           </Typography>
           <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF", mt: 0.5 }}>
             {activeUniversityName || "Admission Workflow"}

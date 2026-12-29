@@ -117,12 +117,15 @@ public class DashboardController {
             return actions;
         }
 
+        String routePrefix = ("DEPARTMENT".equals(role) || "DEPARTMENT_ADMIN".equals(role) || "FACULTY".equals(role))
+                ? "/department" : "/admin";
+
         if (pendingApprovals > 0 && isApproverRole(role)) {
             actions.add(new NextAction(
                     "REVIEW_PENDING_APPROVALS",
                     "Review Pending Approvals (" + pendingApprovals + ")",
                     pendingApprovals + " workflow request(s) are awaiting independent review and approval.",
-                    "HIGH", 1, "APPROVAL", "/admin/approvals", true, List.of()));
+                    "HIGH", 1, "APPROVAL", routePrefix + "/approvals", true, List.of()));
         }
 
         if (draftBlueprints > 0 && isExamAdminRole(role)) {
@@ -138,7 +141,7 @@ public class DashboardController {
                     "COMPLETE_DRAFT_EXAMS",
                     "Complete Draft Examinations (" + draftExams + ")",
                     draftExams + " examination(s) are still in DRAFT. Complete sections, papers, schedule, and validate.",
-                    "MEDIUM", 3, "EXAMINATION", "/admin", true, List.of()));
+                    "MEDIUM", 3, "EXAMINATION", routePrefix, true, List.of()));
         }
 
         if (activeDepts == 0 && isConfigAdminRole(role)) {
@@ -146,7 +149,7 @@ public class DashboardController {
                     "CONFIGURE_DEPARTMENTS",
                     "Configure Departments",
                     "No active departments exist yet for this university.",
-                    "HIGH", 2, "DEPARTMENT", "/admin/departments", true,
+                    "HIGH", 2, "DEPARTMENT", routePrefix + "/departments", true,
                     List.of("At least one active department is required for academic offerings.")));
         }
 
@@ -164,7 +167,7 @@ public class DashboardController {
                     "REVIEW_DRAFT_QUESTIONS",
                     "Publish or Finalise Draft Questions (" + draftQuestions + ")",
                     draftQuestions + " draft question version(s) are ready for review and publication.",
-                    "MEDIUM", 5, "QUESTION", "/admin/question-bank", true, List.of()));
+                    "MEDIUM", 5, "QUESTION", routePrefix + "/question-bank", true, List.of()));
         }
 
         actions.sort(Comparator.comparingInt(NextAction::priorityRank));

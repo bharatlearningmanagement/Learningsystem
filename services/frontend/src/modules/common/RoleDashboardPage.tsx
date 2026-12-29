@@ -198,6 +198,8 @@ export default function RoleDashboardPage() {
 
   const effectiveRole = authRole ?? summary?.role ?? null;
   const isProctorRole = effectiveRole === "PROCTOR" || effectiveRole === "INVIGILATOR";
+  const isDeptRole = effectiveRole === "DEPARTMENT" || effectiveRole === "DEPARTMENT_ADMIN" || effectiveRole === "FACULTY";
+  const routePrefix = isDeptRole ? "/department" : "/admin";
   const workflow = getWorkflowConfig(effectiveRole);
 
   const kpis: KpiItem[] = summary
@@ -222,27 +224,27 @@ export default function RoleDashboardPage() {
             label: "Published Exams",
             value: summary.publishedExams,
             sub: `${summary.draftExams} draft examination${summary.draftExams === 1 ? "" : "s"}`,
-            route: "/admin",
+            route: routePrefix,
             accent: summary.publishedExams > 0 ? "success" : "default",
           },
           {
             label: "Pending Approvals",
             value: summary.pendingApprovals,
             sub: summary.pendingApprovals > 0 ? "Awaiting review" : "All caught up",
-            route: "/admin/approvals",
+            route: `${routePrefix}/approvals`,
             accent: summary.pendingApprovals > 0 ? "warning" : "default",
           },
           {
             label: "Active Departments",
             value: summary.departments,
             sub: `${summary.subjects} active subject${summary.subjects === 1 ? "" : "s"}`,
-            route: "/admin/departments",
+            route: `${routePrefix}/departments`,
           },
           {
             label: "Question Bank",
             value: summary.publishedQuestions,
             sub: `${summary.draftQuestions} draft · ${summary.blueprintsPending} draft blueprint${summary.blueprintsPending === 1 ? "" : "s"}`,
-            route: "/admin/question-bank",
+            route: `${routePrefix}/question-bank`,
           },
         ]
     : [];
@@ -625,7 +627,12 @@ export default function RoleDashboardPage() {
                         <Button
                           variant="contained"
                           disabled={!action.enabled}
-                          onClick={() => navigate(action.actionRoute)}
+                          onClick={() => {
+                            const target = isDeptRole && action.actionRoute.startsWith("/admin")
+                              ? action.actionRoute.replace(/^\/admin/, "/department")
+                              : action.actionRoute;
+                            navigate(target);
+                          }}
                           sx={{ flexShrink: 0 }}
                         >
                           Open →

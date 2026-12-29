@@ -36,7 +36,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'EXAMINER', 'EVALUATOR', 'DEPARTMENT_ADMIN')")
+@PreAuthorize("hasAnyRole('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'UNIVERSITY_ADMIN', 'ADMIN', 'EXAM_CONTROLLER', 'EXAMINER', 'EVALUATOR', 'DEPARTMENT_ADMIN', 'DEPARTMENT', 'FACULTY')")
 public class QuestionPaperBlueprintController {
     private final JdbcTemplate jdbc;
     private final ActorContext actor;

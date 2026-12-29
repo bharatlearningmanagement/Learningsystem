@@ -26,9 +26,9 @@ export function isRole(value: unknown): value is Role {
 export const ROLE_HOME: Record<Role, string> = {
   STUDENT: "/student",
   DEPARTMENT: "/department",
-  CONSULTANT: "/consultant",
-  TEAMLEADER: "/teamleader",
-  VENDOR: "/forbidden",
+  CONSULTANT: "/consultant/admissions",
+  TEAMLEADER: "/teamleader/admissions",
+  VENDOR: "/vendor/admissions",
   ADMIN: "/admin/dashboard",
   SUPER_ADMIN: "/admin/dashboard",
   PLATFORM_SUPER_ADMIN: "/admin/dashboard",

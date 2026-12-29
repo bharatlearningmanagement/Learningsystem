@@ -31,6 +31,10 @@ spring:
                 - Path=/api/exam/**
               filters:
                 - StripPrefix=1
+            - id: admission-management-service
+              uri: ${ADMISSION_MANAGEMENT_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/admissions,/api/v1/admissions/**
             - id: role-management-service
               uri: ${ROLE_MANAGEMENT_SERVICE_URL:http://localhost:8083}
               predicates:

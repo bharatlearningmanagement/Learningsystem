@@ -20,11 +20,34 @@ export function profilePathForRole(role: Role | null | undefined): string {
   if (role === "DEPARTMENT" || role === "DEPARTMENT_ADMIN" || role === "FACULTY") {
     return "/department/profile";
   }
+  if (role === "CONSULTANT") return "/consultant/profile";
+  if (role === "TEAMLEADER") return "/teamleader/profile";
+  if (role === "VENDOR") return "/vendor/profile";
   return "/admin/profile";
 }
 
 export function managementNavigation(role: Role): PortalNavigationItem[] {
-  if (role === "STUDENT" || role === "VENDOR") return [];
+  if (role === "STUDENT") return [];
+  if (role === "VENDOR") {
+    return [
+      { label: "Admissions", path: "/vendor/admissions" },
+      { label: "My Profile", path: "/vendor/profile" },
+    ];
+  }
+  if (role === "CONSULTANT") {
+    return [
+      { label: "Admissions", path: "/consultant/admissions" },
+      { label: "Examination assignments", path: "/consultant", exact: true },
+      { label: "My Profile", path: "/consultant/profile" },
+    ];
+  }
+  if (role === "TEAMLEADER") {
+    return [
+      { label: "Admissions", path: "/teamleader/admissions" },
+      { label: "Examination assignments", path: "/teamleader", exact: true },
+      { label: "My Profile", path: "/teamleader/profile" },
+    ];
+  }
 
   const isPlatform = role === "PLATFORM_SUPER_ADMIN" || role === "SUPER_ADMIN";
   const isMultiUni = role === "MULTI_UNIVERSITY_ADMIN";
@@ -34,19 +57,13 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
   const isProctor = role === "PROCTOR" || role === "INVIGILATOR";
   const isDept = role === "DEPARTMENT" || role === "DEPARTMENT_ADMIN" || role === "FACULTY";
 
-  const base = isDept
-    ? "/department"
-    : role === "CONSULTANT"
-      ? "/consultant"
-      : role === "TEAMLEADER"
-        ? "/teamleader"
-        : "/admin";
+  const base = isDept ? "/department" : "/admin";
 
   const items: PortalNavigationItem[] = [];
 
   if (isDept) {
     items.push({ label: "Dashboard", path: "/department/dashboard" });
-  } else if (role !== "CONSULTANT" && role !== "TEAMLEADER") {
+  } else {
     items.push({ label: "Dashboard", path: "/admin/dashboard" });
   }
 
@@ -61,7 +78,7 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
 
   // Primary home tab (top-level, ungrouped for fast access)
   items.push({
-    label: isDept || role === "CONSULTANT" || role === "TEAMLEADER"
+    label: isDept
       ? "Examination assignments"
       : isProctor
         ? "Live Examinations"
@@ -85,6 +102,7 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
 
   // Department / Faculty
   if (isDept) {
+    items.push({ label: "Admissions", path: "/department/admissions" });
     items.push({ label: "Question Bank", path: "/department/question-bank", group: "Department" });
     items.push({ label: "My departments", path: "/department/departments", group: "Department" });
     items.push({ label: "Approvals", path: "/department/approvals", group: "Department" });
@@ -106,9 +124,11 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
   if (role === "UNIVERSITY_ADMIN") {
     return [
       { label: "Dashboard", path: "/admin/dashboard" },
+      { label: "Admissions", path: "/admin/admissions" },
       { label: "Department Management", path: "/admin/departments", group: "Administration" },
       { label: "User Management", path: "/admin/users/create", group: "Administration" },
       { label: "Assigned Approvals", path: "/admin/approvals", group: "Operations" },
+      { label: "Student Enrolments", path: "/admin/student-enrolments", group: "Operations" },
       { label: "My Profile", path: "/admin/profile", group: "Account" },
     ];
   }
@@ -128,6 +148,7 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
     items.push({ label: "Marks & Timeframes", path: "/admin/assessment-schemes", group: "Academics" });
 
     // Students group
+    items.push({ label: "Admissions", path: "/admin/admissions", group: "Students" });
     items.push({ label: "Student Enrolments", path: "/admin/student-enrolments", group: "Students" });
 
     // Platform Super Admin & University Admin: Departments & Roles & RBAC (per university config)

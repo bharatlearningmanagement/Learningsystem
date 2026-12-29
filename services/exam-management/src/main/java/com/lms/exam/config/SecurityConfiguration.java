@@ -132,7 +132,7 @@ public class SecurityConfiguration {
                             "SUPER_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "DEPARTMENT_ADMIN",
                             "FACULTY", "EXAM_CONTROLLER", "EVALUATOR", "INVIGILATOR",
                             "EXAMINER", "PROCTOR", "CANDIDATE", "STUDENT",
-                            "DEPARTMENT", "CONSULTANT", "TEAMLEADER")
+                            "DEPARTMENT", "CONSULTANT", "TEAMLEADER", "VENDOR")
                             .contains(name)) {
                 if (name.equals("STUDENT")) name = "CANDIDATE";
                 authorities.add(new org.springframework.security.core.authority.SimpleGrantedAuthority(

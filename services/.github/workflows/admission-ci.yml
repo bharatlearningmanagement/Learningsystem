@@ -1,0 +1,47 @@
+name: Admission Management CI & Acceptance Gates
+
+on:
+  push:
+    paths:
+      - "admission-management/**"
+      - "api-gateway/**"
+      - "frontend/src/modules/common/AdmissionsPage.tsx"
+      - "docs/**"
+  pull_request:
+    paths:
+      - "admission-management/**"
+      - "api-gateway/**"
+      - "frontend/src/modules/common/AdmissionsPage.tsx"
+
+jobs:
+  admission-backend:
+    name: Gate 1-4 & 6 - Build, Migrations & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Verify no duplicate academic master tables in admission migrations
+        run: |
+          ! grep -iE "CREATE TABLE.*(universities|academic_departments|degrees|programmes|specialisations|academic_sessions)" admission-management/src/main/resources/db/migration/*.sql
+      - name: Compile and run unit tests (admission-management)
+        run: ./admission-management/mvnw -f admission-management/pom.xml test
+      - name: Run API Gateway route tests
+        run: sh api-gateway/mvnw -f api-gateway/pom.xml test
+
+  admission-frontend:
+    name: Frontend Build & No-Popup Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install and build frontend
+        run: npm --prefix frontend ci && npm --prefix frontend run build
+      - name: Enforce zero popup dialogs in Admission UI
+        run: |
+          ! grep -rnE '<Dialog|<Modal|window\.(alert|confirm|prompt)|[^a-zA-Z](alert|confirm|prompt)\(' frontend/src/modules/common/AdmissionsPage.tsx

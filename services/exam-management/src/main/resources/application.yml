@@ -102,7 +102,29 @@ outbox:
   poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:1000}
   max-attempts: ${OUTBOX_MAX_ATTEMPTS:8}
 
+emums:
+  notifications:
+    enabled: ${EMUMS_NOTIFICATIONS_ENABLED:true}
+    default-channel: ${EMUMS_NOTIFICATIONS_CHANNEL:IN_APP}
+
+document-verification:
+  max-file-bytes: ${DOCUMENT_VERIFICATION_MAX_BYTES:10485760}
+  clamav:
+    host: ${CLAMAV_HOST:}
+    port: ${CLAMAV_PORT:3310}
+    timeout-millis: ${CLAMAV_TIMEOUT_MILLIS:10000}
+
 proctoring:
+  heartbeat:
+    timeout: ${PROCTORING_HEARTBEAT_TIMEOUT:90s}
+  screenshot:
+    max-file-bytes: ${PROCTORING_SCREENSHOT_MAX_BYTES:5242880}
+  activity-detection:
+    cooldown-seconds: ${PROCTORING_ACTIVITY_COOLDOWN_SECONDS:60}
+  room-inspection:
+    max-file-bytes: ${PROCTORING_ROOM_INSPECTION_MAX_BYTES:52428800}
+  recording:
+    max-chunk-bytes: ${PROCTORING_RECORDING_MAX_CHUNK_BYTES:10485760}
   evidence:
     storage-type: ${PROCTORING_EVIDENCE_STORAGE_TYPE:filesystem}
     storage-path: ${PROCTORING_EVIDENCE_STORAGE_PATH:}

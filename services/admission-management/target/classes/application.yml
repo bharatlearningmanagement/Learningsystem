@@ -52,8 +52,12 @@ role-management:
   base-url: ${ROLE_MANAGEMENT_BASE_URL:http://localhost:8083}
 
 minio:
+  storage-type: ${MINIO_STORAGE_TYPE:filesystem}
   endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  access-key: ${MINIO_ACCESS_KEY:${MINIO_ROOT_USER:minioadmin}}
+  secret-key: ${MINIO_SECRET_KEY:${MINIO_ROOT_PASSWORD:minioadmin}}
   bucket: ${MINIO_BUCKET:emums-admission-documents}
+  presign-expiry-seconds: ${MINIO_PRESIGN_EXPIRY_SECONDS:300}
 
 external-http:
   connect-timeout: ${EXTERNAL_HTTP_CONNECT_TIMEOUT:2s}

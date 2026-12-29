@@ -16,6 +16,7 @@ import {
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../../shared/api";
+import { useTenantStore } from "../../../shared/tenantStore";
 
 type Institution = { id: string; name: string };
 type Course = { id: string; institutionId: string; name: string };
@@ -51,7 +52,7 @@ type Form = { institutionId: string; courseId: string; academicYear: string; sem
 
 const emptyForm = (): Form => ({ institutionId: "", courseId: "", academicYear: "2026-2027", semester: "1" });
 const pageSize = 50;
-const APPLICATION_STEPS = ["Select institution & course", "Save draft application", "Submit for review"];
+const APPLICATION_STEPS = ["Select course & term", "Save draft application", "Submit for review"];
 
 function statusColor(status: string): "default" | "success" | "warning" | "error" | "primary" {
   switch (status.toUpperCase()) {
@@ -73,6 +74,7 @@ function statusColor(status: string): "default" | "success" | "warning" | "error
 
 export default function EnrolmentTab() {
   const navigate = useNavigate();
+  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
   const [academicEnrolments, setAcademicEnrolments] = useState<AcademicEnrolment[]>([]);
   const [academicLoading, setAcademicLoading] = useState(true);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -126,15 +128,28 @@ export default function EnrolmentTab() {
     return () => { loadSequence.current++; };
   }, [load]);
 
+  const ownUniversityName = academicEnrolments[0]?.universityName || activeUniversityName || "";
+
   useEffect(() => {
     let active = true;
     setInstitutions([]);
     api.get<Institution[]>("/v1/enrollment-catalog/institutions", {
       params: { page: institutionPage, size: pageSize },
-    }).then(({ data }) => { if (active) setInstitutions(data); })
-      .catch((reason: ApiError) => { if (active) setError(reason.message || "Institutions could not be loaded."); });
+    }).then(({ data }) => {
+      if (!active) return;
+      const scoped = ownUniversityName
+        ? data.filter((item) => item.name.trim().toLowerCase() === ownUniversityName.trim().toLowerCase())
+        : data;
+      const effective = scoped.length > 0 ? scoped : data;
+      setInstitutions(effective);
+      if (!editing && effective.length > 0) {
+        setForm((prev) => (prev.institutionId ? prev : { ...prev, institutionId: effective[0].id }));
+      }
+    }).catch((reason: ApiError) => {
+      if (active) setError(reason.message || "Institution catalog could not be loaded.");
+    });
     return () => { active = false; };
-  }, [institutionPage]);
+  }, [institutionPage, ownUniversityName, editing]);
 
   useEffect(() => {
     let active = true;
@@ -158,7 +173,7 @@ export default function EnrolmentTab() {
   const save = async () => {
     if (!form.institutionId || !form.courseId || !/^\d{4}-\d{4}$/.test(form.academicYear)
       || !/^\d+$/.test(form.semester) || Number(form.semester) < 1 || Number(form.semester) > 30) {
-      setError("Select an institution and course, enter an academic year as YYYY-YYYY, and a semester from 1 to 30.");
+      setError("Select a course, enter an academic year as YYYY-YYYY, and a semester from 1 to 30.");
       return;
     }
     setBusy(true); setError(""); setSuccess("");
@@ -322,27 +337,12 @@ export default function EnrolmentTab() {
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField
               select
-              label="Institution"
-              value={form.institutionId}
-              required
-              fullWidth
-              onChange={(event) => {
-                setCoursePage(0); setCourses([]);
-                setForm({ ...form, institutionId: event.target.value, courseId: "" });
-              }}
-            >
-              {form.institutionId && !institutions.some((item) => item.id === form.institutionId) && (
-                <MenuItem value={form.institutionId}>Current institution</MenuItem>
-              )}
-              {institutions.map((item) => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
-            </TextField>
-            <TextField
-              select
               label="Course / Programme"
               value={form.courseId}
               required
               fullWidth
               disabled={!form.institutionId}
+              helperText={ownUniversityName ? `University: ${ownUniversityName}` : undefined}
               onChange={(event) => setForm({ ...form, courseId: event.target.value })}
             >
               {form.courseId && !courses.some((item) => item.id === form.courseId) && (
@@ -350,22 +350,6 @@ export default function EnrolmentTab() {
               )}
               {courses.map((item) => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
             </TextField>
-          </Stack>
-          {(institutionPage > 0 || institutions.length >= pageSize || coursePage > 0 || courses.length >= pageSize) && (
-            <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                <Button size="small" disabled={institutionPage === 0} onClick={() => setInstitutionPage(institutionPage - 1)}>Prev institutions</Button>
-                <Typography variant="caption">Page {institutionPage + 1}</Typography>
-                <Button size="small" disabled={institutions.length < pageSize} onClick={() => setInstitutionPage(institutionPage + 1)}>Next institutions</Button>
-              </Stack>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                <Button size="small" disabled={!form.institutionId || coursePage === 0} onClick={() => setCoursePage(coursePage - 1)}>Prev courses</Button>
-                <Typography variant="caption">Page {coursePage + 1}</Typography>
-                <Button size="small" disabled={!form.institutionId || courses.length < pageSize} onClick={() => setCoursePage(coursePage + 1)}>Next courses</Button>
-              </Stack>
-            </Stack>
-          )}
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField
               label="Academic year"
               placeholder="2026-2027"
@@ -374,6 +358,15 @@ export default function EnrolmentTab() {
               value={form.academicYear}
               onChange={(event) => setForm({ ...form, academicYear: event.target.value })}
             />
+          </Stack>
+          {(coursePage > 0 || courses.length >= pageSize) && (
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Button size="small" disabled={!form.institutionId || coursePage === 0} onClick={() => setCoursePage(coursePage - 1)}>Prev courses</Button>
+              <Typography variant="caption">Page {coursePage + 1}</Typography>
+              <Button size="small" disabled={!form.institutionId || courses.length < pageSize} onClick={() => setCoursePage(coursePage + 1)}>Next courses</Button>
+            </Stack>
+          )}
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField
               label="Semester"
               type="number"

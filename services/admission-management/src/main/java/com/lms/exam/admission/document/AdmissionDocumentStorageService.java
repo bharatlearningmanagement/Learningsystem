@@ -1,12 +1,16 @@
 package com.lms.exam.admission.document;
 
 import com.lms.exam.admission.exception.AdmissionApiException;
+import io.minio.*;
+import io.minio.http.Method;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -16,9 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Tenant-isolated document storage service.
+ * Tenant-isolated document storage service supporting both local filesystem and live MinIO S3.
  * Never stores binaries in PostgreSQL and never exposes permanent public URLs.
- * Writes real object bytes under a tenant-scoped storage root with rollback support on DB failure.
  */
 @Service
 public class AdmissionDocumentStorageService {
@@ -29,6 +32,9 @@ public class AdmissionDocumentStorageService {
     private final long maxBytes;
     private final Set<String> allowedExtensions;
     private final Path storageRoot;
+    private final boolean useMinio;
+    private final MinioClient minioClient;
+    private final int presignExpirySeconds;
 
     public AdmissionDocumentStorageService(
             @Value("${minio.endpoint}") String endpoint,
@@ -39,18 +45,36 @@ public class AdmissionDocumentStorageService {
                 System.getProperty("user.home") + "/.local/share/admission-management/documents");
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public AdmissionDocumentStorageService(
             @Value("${minio.endpoint}") String endpoint,
             @Value("${minio.bucket}") String bucket,
             @Value("${app.admission.max-document-size-bytes}") long maxBytes,
             @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv,
             @Value("${app.admission.document-storage-path:${user.home}/.local/share/admission-management/documents}") String rootPath) {
+        this(endpoint, bucket, maxBytes, allowedExtCsv, rootPath, "filesystem", "", "", 300);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AdmissionDocumentStorageService(
+            @Value("${minio.endpoint}") String endpoint,
+            @Value("${minio.bucket}") String bucket,
+            @Value("${app.admission.max-document-size-bytes}") long maxBytes,
+            @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv,
+            @Value("${app.admission.document-storage-path:${user.home}/.local/share/admission-management/documents}") String rootPath,
+            @Value("${minio.storage-type}") String storageType,
+            @Value("${minio.access-key}") String accessKey,
+            @Value("${minio.secret-key}") String secretKey,
+            @Value("${minio.presign-expiry-seconds}") int presignExpirySeconds) {
         this.endpoint = endpoint;
         this.bucket = bucket;
         this.maxBytes = maxBytes;
         this.allowedExtensions = Set.of(allowedExtCsv.toLowerCase(Locale.ROOT).split(","));
         this.storageRoot = Paths.get(rootPath).toAbsolutePath().normalize();
+        this.presignExpirySeconds = Math.min(Math.max(presignExpirySeconds, 60), 900);
+        this.useMinio = "minio".equalsIgnoreCase(storageType);
+        this.minioClient = this.useMinio
+                ? MinioClient.builder().endpoint(endpoint).credentials(accessKey, secretKey).build()
+                : null;
     }
 
     public String buildTenantObjectKey(UUID universityId, UUID applicationId, String documentType, String fileName, long sizeBytes) {
@@ -69,6 +93,23 @@ public class AdmissionDocumentStorageService {
 
     public void storeBytes(String objectKey, byte[] content) {
         validateMagicBytes(objectKey, content);
+        if (useMinio) {
+            try {
+                boolean exists = minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build());
+                if (!exists) {
+                    minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+                }
+                minioClient.putObject(PutObjectArgs.builder()
+                        .bucket(bucket)
+                        .object(objectKey)
+                        .stream(new ByteArrayInputStream(content), content.length, -1)
+                        .contentType(contentTypeFor(objectKey))
+                        .build());
+                return;
+            } catch (Exception ex) {
+                throw AdmissionApiException.conflict("Could not persist document to MinIO: " + ex.getMessage());
+            }
+        }
         Path target = resolveSafe(objectKey);
         try {
             Files.createDirectories(target.getParent());
@@ -97,6 +138,13 @@ public class AdmissionDocumentStorageService {
     }
 
     public byte[] readBytes(String objectKey) {
+        if (useMinio) {
+            try (InputStream is = minioClient.getObject(GetObjectArgs.builder().bucket(bucket).object(objectKey).build())) {
+                return is.readAllBytes();
+            } catch (Exception ex) {
+                throw AdmissionApiException.notFound("Stored document binary not found in MinIO: " + ex.getMessage());
+            }
+        }
         Path target = resolveSafe(objectKey);
         if (!Files.exists(target)) {
             throw AdmissionApiException.notFound("Stored document binary not found");
@@ -109,6 +157,14 @@ public class AdmissionDocumentStorageService {
     }
 
     public void deleteQuietly(String objectKey) {
+        if (useMinio) {
+            try {
+                minioClient.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(objectKey).build());
+            } catch (Exception ex) {
+                log.warn("Failed to rollback MinIO object {} ({})", objectKey, ex.getMessage());
+            }
+            return;
+        }
         try {
             Files.deleteIfExists(resolveSafe(objectKey));
         } catch (IOException ex) {
@@ -117,10 +173,32 @@ public class AdmissionDocumentStorageService {
     }
 
     public DownloadReference createDownloadReference(String objectKey, long ttlSeconds) {
-        Instant expiresAt = Instant.now().plusSeconds(Math.min(Math.max(ttlSeconds, 60), 900));
+        int safeTtl = (int) Math.min(Math.max(ttlSeconds, 60), presignExpirySeconds);
+        Instant expiresAt = Instant.now().plusSeconds(safeTtl);
+        if (useMinio) {
+            try {
+                String signed = minioClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+                        .method(Method.GET)
+                        .bucket(bucket)
+                        .object(objectKey)
+                        .expiry(safeTtl)
+                        .build());
+                return new DownloadReference(signed, expiresAt, bucket, objectKey);
+            } catch (Exception ex) {
+                log.warn("MinIO presign failed for {} ({})", objectKey, ex.getMessage());
+            }
+        }
         String token = UUID.randomUUID().toString();
         String url = endpoint + "/" + bucket + "/" + objectKey + "?expires=" + expiresAt.getEpochSecond() + "&ref=" + token;
         return new DownloadReference(url, expiresAt, bucket, objectKey);
+    }
+
+    private String contentTypeFor(String objectKey) {
+        String lower = objectKey.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        return "application/octet-stream";
     }
 
     private Path resolveSafe(String objectKey) {

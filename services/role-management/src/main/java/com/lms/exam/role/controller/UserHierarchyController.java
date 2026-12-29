@@ -7,6 +7,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,12 +27,18 @@ import java.util.*;
 @PreAuthorize("hasAnyRole('DEPARTMENT', 'DEPARTMENT_ADMIN', 'CONSULTANT', 'TEAMLEADER', 'VENDOR', 'UNIVERSITY_ADMIN', 'MULTI_UNIVERSITY_ADMIN', 'PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN', 'ADMIN')")
 public class UserHierarchyController {
 
+    private static final Logger log = LoggerFactory.getLogger(UserHierarchyController.class);
     private final JdbcTemplate jdbc;
     private final ActorContext actorContext;
+    private final ObjectProvider<StringRedisTemplate> redisProvider;
 
-    public UserHierarchyController(JdbcTemplate jdbc, ActorContext actorContext) {
+    public UserHierarchyController(
+            JdbcTemplate jdbc,
+            ActorContext actorContext,
+            ObjectProvider<StringRedisTemplate> redisProvider) {
         this.jdbc = jdbc;
         this.actorContext = actorContext;
+        this.redisProvider = redisProvider;
     }
 
     public record HierarchyChainResponse(
@@ -175,11 +185,34 @@ public class UserHierarchyController {
                 throw ApiException.conflict("Cannot deactivate the last active Department user for this university");
             }
         }
+        if (!req.active()) {
+            Integer activeChildren = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM role_management.user_hierarchy
+                    WHERE university_id = ? AND parent_user_id = ? AND active = TRUE
+                    """, Integer.class, uniId, targetUserId);
+            if (activeChildren != null && activeChildren > 0) {
+                throw ApiException.conflict("Cannot deactivate user with " + activeChildren
+                        + " active subordinate user(s). Reassign them first.");
+            }
+        }
 
         jdbc.update("""
                 UPDATE role_management.user_hierarchy SET active = ?, updated_at = ?
                 WHERE university_id = ? AND user_id = ?
                 """, req.active(), java.sql.Timestamp.from(Instant.now()), uniId, targetUserId);
+
+        boolean sessionEvicted = false;
+        if (!req.active()) {
+            StringRedisTemplate redis = redisProvider.getIfAvailable();
+            if (redis != null) {
+                try {
+                    Boolean deleted = redis.delete("session:" + targetUserId);
+                    sessionEvicted = Boolean.TRUE.equals(deleted);
+                } catch (Exception ex) {
+                    log.warn("Could not evict Redis session for deactivated user {} ({})", targetUserId, ex.getMessage());
+                }
+            }
+        }
 
         jdbc.update("""
                 INSERT INTO role_management.user_hierarchy_audit
@@ -192,6 +225,7 @@ public class UserHierarchyController {
         out.put("userId", targetUserId);
         out.put("active", req.active());
         out.put("universityId", uniId);
+        out.put("sessionEvicted", sessionEvicted);
         return out;
     }
 

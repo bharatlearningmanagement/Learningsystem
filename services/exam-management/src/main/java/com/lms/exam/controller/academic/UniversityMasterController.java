@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -52,14 +53,26 @@ public class UniversityMasterController {
     }
 
     @GetMapping
-    @Operation(summary = "List universities for the authenticated organisation")
+    @Operation(summary = "List universities for the authenticated organisation (scoped to active university for single-tenant roles)")
     public Page<UniversityResponse> list(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             JwtAuthenticationToken authentication) {
-        return service.list(actorContext.organisationId(authentication), status, q, page, size);
+        Page<UniversityResponse> all = service.list(actorContext.organisationId(authentication), status, q, page, size);
+        boolean isGlobal = authentication.getAuthorities().stream().anyMatch(a ->
+                "ROLE_PLATFORM_SUPER_ADMIN".equals(a.getAuthority())
+                        || "ROLE_SUPER_ADMIN".equals(a.getAuthority())
+                        || "ROLE_MULTI_UNIVERSITY_ADMIN".equals(a.getAuthority()));
+        UUID activeUniId = com.lms.exam.tenantmanagement.context.TenantContextHolder.currentUniversityId();
+        if (!isGlobal && activeUniId != null) {
+            List<UniversityResponse> filtered = all.getContent().stream()
+                    .filter(u -> activeUniId.equals(u.id()))
+                    .toList();
+            return new org.springframework.data.domain.PageImpl<>(filtered, all.getPageable(), filtered.size());
+        }
+        return all;
     }
 
     @GetMapping("/active-branding")
@@ -73,6 +86,7 @@ public class UniversityMasterController {
     @GetMapping("/{universityId}")
     @Operation(summary = "Get university master details")
     public UniversityResponse get(@PathVariable UUID universityId, JwtAuthenticationToken authentication) {
+        tenantAccess.requireUniversityMatch(universityId);
         return service.get(actorContext.organisationId(authentication), universityId);
     }
 

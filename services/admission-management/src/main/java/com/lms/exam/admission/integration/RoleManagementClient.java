@@ -20,8 +20,39 @@ public class RoleManagementClient {
 
     private final RestClient client;
 
-    public RoleManagementClient(@Value("${role-management.base-url:http://localhost:8083}") String baseUrl) {
+    public RoleManagementClient(@Value("${role-management.base-url}") String baseUrl) {
         this.client = RestClient.builder().baseUrl(baseUrl).build();
+    }
+
+    public record HierarchyChain(
+            java.util.UUID userId,
+            String roleCode,
+            java.util.UUID universityId,
+            java.util.UUID organisationId,
+            java.util.UUID vendorId,
+            java.util.UUID teamLeaderId,
+            java.util.UUID consultantId,
+            boolean active
+    ) {}
+
+    public HierarchyChain resolveHierarchyChain(String bearerToken, java.util.UUID universityId) {
+        try {
+            return client.get()
+                    .uri("/api/v1/role-management/hierarchy/resolve")
+                    .headers(h -> {
+                        if (bearerToken != null && !bearerToken.isBlank()) {
+                            h.set(HttpHeaders.AUTHORIZATION, bearerToken);
+                        }
+                        if (universityId != null) {
+                            h.set("X-Tenant-Id", universityId.toString());
+                        }
+                    })
+                    .retrieve()
+                    .body(HierarchyChain.class);
+        } catch (Exception ex) {
+            log.warn("Role-management hierarchy lookup failed ({})", ex.getMessage());
+            return null;
+        }
     }
 
     public List<String> fetchEffectivePermissions(String bearerToken) {

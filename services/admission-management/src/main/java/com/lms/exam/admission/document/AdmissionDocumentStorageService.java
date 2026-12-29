@@ -31,20 +31,20 @@ public class AdmissionDocumentStorageService {
     private final Path storageRoot;
 
     public AdmissionDocumentStorageService(
-            @Value("${minio.endpoint:http://localhost:9000}") String endpoint,
-            @Value("${minio.bucket:emums-admission-documents}") String bucket,
-            @Value("${app.admission.max-document-size-bytes:10485760}") long maxBytes,
-            @Value("${app.admission.allowed-document-extensions:pdf,jpg,jpeg,png}") String allowedExtCsv) {
+            @Value("${minio.endpoint}") String endpoint,
+            @Value("${minio.bucket}") String bucket,
+            @Value("${app.admission.max-document-size-bytes}") long maxBytes,
+            @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv) {
         this(endpoint, bucket, maxBytes, allowedExtCsv,
                 System.getProperty("user.home") + "/.local/share/admission-management/documents");
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdmissionDocumentStorageService(
-            @Value("${minio.endpoint:http://localhost:9000}") String endpoint,
-            @Value("${minio.bucket:emums-admission-documents}") String bucket,
-            @Value("${app.admission.max-document-size-bytes:10485760}") long maxBytes,
-            @Value("${app.admission.allowed-document-extensions:pdf,jpg,jpeg,png}") String allowedExtCsv,
+            @Value("${minio.endpoint}") String endpoint,
+            @Value("${minio.bucket}") String bucket,
+            @Value("${app.admission.max-document-size-bytes}") long maxBytes,
+            @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv,
             @Value("${app.admission.document-storage-path:${user.home}/.local/share/admission-management/documents}") String rootPath) {
         this.endpoint = endpoint;
         this.bucket = bucket;
@@ -68,12 +68,31 @@ public class AdmissionDocumentStorageService {
     }
 
     public void storeBytes(String objectKey, byte[] content) {
+        validateMagicBytes(objectKey, content);
         Path target = resolveSafe(objectKey);
         try {
             Files.createDirectories(target.getParent());
             Files.write(target, content);
         } catch (IOException ex) {
             throw AdmissionApiException.conflict("Could not persist document binary: " + ex.getMessage());
+        }
+    }
+
+    private void validateMagicBytes(String objectKey, byte[] content) {
+        if (content == null || content.length < 4) {
+            throw AdmissionApiException.badRequest("Uploaded file is empty or corrupted");
+        }
+        String lower = objectKey.toLowerCase(Locale.ROOT);
+        boolean valid = true;
+        if (lower.endsWith(".pdf")) {
+            valid = content[0] == '%' && content[1] == 'P' && content[2] == 'D' && content[3] == 'F';
+        } else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            valid = (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8 && (content[2] & 0xFF) == 0xFF;
+        } else if (lower.endsWith(".png")) {
+            valid = (content[0] & 0xFF) == 0x89 && content[1] == 'P' && content[2] == 'N' && content[3] == 'G';
+        }
+        if (!valid) {
+            throw AdmissionApiException.badRequest("File content does not match its declared extension (PDF/JPG/PNG)");
         }
     }
 

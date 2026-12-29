@@ -54,8 +54,8 @@ public class SecurityConfiguration {
     @ConditionalOnProperty(name = "app.jwt.mode", havingValue = "shared-secret", matchIfMissing = true)
     JwtDecoder jwtDecoder(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.issuer:auth-service}") String issuer,
-            @Value("${app.jwt.audience:examination-service}") String audience) {
+            @Value("${app.jwt.issuer}") String issuer,
+            @Value("${app.jwt.audience}") String audience) {
         byte[] key = secret.getBytes(StandardCharsets.UTF_8);
         if (key.length < 32) {
             throw new IllegalStateException("JWT_SECRET must be at least 32 characters");
@@ -72,7 +72,7 @@ public class SecurityConfiguration {
     JwtDecoder keycloakJwtDecoder(
             @Value("${app.jwt.keycloak.issuer}") String issuer,
             @Value("${app.jwt.keycloak.jwk-set-uri}") String jwkSetUri,
-            @Value("${app.jwt.audience:examination-service}") String audience) {
+            @Value("${app.jwt.audience}") String audience) {
         if (issuer.isBlank() || jwkSetUri.isBlank() || audience.isBlank()) {
             throw new IllegalStateException("Keycloak issuer, JWK set URI and JWT audience are required");
         }

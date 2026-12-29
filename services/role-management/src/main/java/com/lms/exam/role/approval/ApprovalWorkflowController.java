@@ -42,7 +42,7 @@ public class ApprovalWorkflowController {
     public ApprovalWorkflowController(
             JdbcTemplate jdbc,
             ActorContext actor,
-            @Value("${app.approval.rejection-reason-required:true}") boolean rejectionReasonRequired) {
+            @Value("${app.approval.rejection-reason-required}") boolean rejectionReasonRequired) {
         this.jdbc = jdbc;
         this.actor = actor;
         this.rejectionReasonRequired = rejectionReasonRequired;

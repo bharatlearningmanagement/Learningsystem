@@ -150,7 +150,6 @@ export default function AdmissionsPage() {
   const [viewMode, setViewMode] = useState<"ALL" | "PENDING">("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [showCreateForm, setShowCreateForm] = useState(false);
   const [selected, setSelected] = useState<ApplicationDetail | null>(null);
   const [wfStatus, setWfStatus] = useState<WorkflowStatus | null>(null);
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
@@ -191,7 +190,8 @@ export default function AdmissionsPage() {
   // Step 5/6/7 Comments
   const [comments, setComments] = useState("");
 
-  const isDept = ["DEPARTMENT", "DEPARTMENT_ADMIN", "UNIVERSITY_ADMIN", "MULTI_UNIVERSITY_ADMIN", "PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "ADMIN"].includes(role ?? "");
+  const isDept = ["DEPARTMENT", "DEPARTMENT_ADMIN"].includes(role ?? "");
+  const isReadOnlyAdmin = ["UNIVERSITY_ADMIN", "MULTI_UNIVERSITY_ADMIN", "PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "ADMIN"].includes(role ?? "");
   const isTL = role === "TEAMLEADER";
   const isConsultant = role === "CONSULTANT";
   const isVendor = role === "VENDOR";
@@ -435,7 +435,7 @@ export default function AdmissionsPage() {
 
   const canEdit = Boolean(
     selected
-    && (isVendor || isDept)
+    && isVendor
     && (selected.application.status === "DRAFT" || selected.application.status === "CORRECTION_REQUESTED")
   );
   const canUploadDoc = Boolean(
@@ -456,7 +456,7 @@ export default function AdmissionsPage() {
           }}
         >
           <Typography variant="overline" sx={{ color: "#E9DFF0", letterSpacing: 1.4, fontWeight: 700 }}>
-            Admission Management · IIMT-CDOE (Steps 1–7)
+            Admission Management · Student Enrollment (Steps 1–7)
           </Typography>
           <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF", mt: 0.5 }}>
             {activeUniversityName || "Admission Workflow"}
@@ -498,37 +498,35 @@ export default function AdmissionsPage() {
           </Stepper>
         </Paper>
 
-        {(isVendor || isDept) && (
+        {isVendor && (
           <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", mb: isVendor || showCreateForm ? 2 : 0 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", mb: 2 }}>
               <Typography variant="h6" sx={{ fontWeight: 700 }}>Step 1 — Create New Application</Typography>
-              {!isVendor && (
-                <Button size="small" variant="outlined" onClick={() => setShowCreateForm((v) => !v)}>
-                  {showCreateForm ? "Hide Form" : "New Application"}
-                </Button>
-              )}
             </Stack>
-            {(isVendor || showCreateForm) && (
-              <Stack spacing={2}>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                  <TextField fullWidth label="Student Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-                  <TextField fullWidth label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                  <TextField fullWidth label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                </Stack>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                  <TextField select fullWidth label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}>
-                    {programmes.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
-                  </TextField>
-                  <TextField select fullWidth label="Academic Session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)}>
-                    {sessions.map((s) => <MenuItem key={s.id} value={s.id}>{s.sessionCode}</MenuItem>)}
-                  </TextField>
-                  <Button variant="contained" disabled={busy} onClick={() => void createApplication()} sx={{ flexShrink: 0, px: 3 }}>
-                    Create Draft
-                  </Button>
-                </Stack>
+            <Stack spacing={2}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField fullWidth label="Student Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                <TextField fullWidth label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <TextField fullWidth label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
               </Stack>
-            )}
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                <TextField select fullWidth label="Programme" value={programmeId} onChange={(e) => setProgrammeId(e.target.value)}>
+                  {programmes.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+                </TextField>
+                <TextField select fullWidth label="Academic Session" value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)}>
+                  {sessions.map((s) => <MenuItem key={s.id} value={s.id}>{s.sessionCode}</MenuItem>)}
+                </TextField>
+                <Button variant="contained" disabled={busy} onClick={() => void createApplication()} sx={{ flexShrink: 0, px: 3 }}>
+                  Create Draft
+                </Button>
+              </Stack>
+            </Stack>
           </Paper>
+        )}
+        {isReadOnlyAdmin && (
+          <Alert severity="info" variant="outlined">
+            Read-only oversight view: workflow actions (Steps 1–7) are strictly restricted to Vendor, Team Leader, Consultant, and Department roles.
+          </Alert>
         )}
 
         {selected && (
@@ -629,7 +627,7 @@ export default function AdmissionsPage() {
                 </Stack>
               )}
 
-              {selected.application.status === "SUBMITTED_TO_TL" && (isTL || isDept) && (
+              {selected.application.status === "SUBMITTED_TO_TL" && isTL && (
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
                   <TextField fullWidth label="Team Leader comments (required for correction)" value={comments} onChange={(e) => setComments(e.target.value)} />
                   <Button variant="outlined" color="warning" disabled={busy} onClick={() => void runDecision("team-leader-review", "CORRECTION")}>Request Correction</Button>
@@ -637,7 +635,7 @@ export default function AdmissionsPage() {
                 </Stack>
               )}
 
-              {selected.application.status === "FORWARDED_TO_CONSULTANT" && (isConsultant || isDept) && (
+              {selected.application.status === "FORWARDED_TO_CONSULTANT" && isConsultant && (
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
                   <TextField fullWidth label="Consultant comments" value={comments} onChange={(e) => setComments(e.target.value)} />
                   <Button variant="outlined" color="warning" disabled={busy} onClick={() => void runDecision("consultant-review", "CORRECTION")}>Request Correction</Button>

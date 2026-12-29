@@ -48,6 +48,8 @@ server:
   port: ${SERVER_PORT:5050}
 
 app:
+  cors:
+    allowed-origin: ${CORS_ORIGIN:http://localhost:5173}
   jwt:
     mode: ${JWT_MODE:shared-secret}
     secret: ${JWT_SECRET:}

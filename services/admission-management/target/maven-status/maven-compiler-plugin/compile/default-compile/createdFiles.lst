@@ -6,6 +6,7 @@ com/lms/exam/admission/integration/AcademicMasterClient.class
 com/lms/exam/admission/dto/AdmissionDtos$UploadDocumentRequest.class
 com/lms/exam/admission/dto/AdmissionDtos$DocumentResponse.class
 com/lms/exam/admission/dto/AdmissionDtos$ApplicationDetailResponse.class
+com/lms/exam/admission/integration/RoleManagementClient$HierarchyChain.class
 com/lms/exam/admission/AdmissionManagementApplication.class
 com/lms/exam/admission/integration/RoleManagementClient$1.class
 com/lms/exam/admission/security/AdmissionActor.class

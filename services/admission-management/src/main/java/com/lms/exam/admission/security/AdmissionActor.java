@@ -15,12 +15,15 @@ public record AdmissionActor(
         UUID universityId
 ) {
     private static final Set<String> PLATFORM_ROLES = Set.of("PLATFORM_SUPER_ADMIN", "SUPER_ADMIN");
-    private static final Set<String> DEPARTMENT_ROLES = Set.of(
+    private static final Set<String> READ_ONLY_ADMIN_ROLES = Set.of(
             "PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN",
-            "UNIVERSITY_ADMIN", "ADMIN", "DEPARTMENT_ADMIN", "DEPARTMENT");
+            "UNIVERSITY_ADMIN", "ADMIN");
+    private static final Set<String> DEPARTMENT_ROLES = Set.of("DEPARTMENT_ADMIN", "DEPARTMENT");
 
     public boolean isPlatformAdmin() { return PLATFORM_ROLES.contains(role); }
+    public boolean isReadOnlyAdmin() { return READ_ONLY_ADMIN_ROLES.contains(role); }
     public boolean isDepartmentVerifier() { return DEPARTMENT_ROLES.contains(role); }
+    public boolean canViewAllInUniversity() { return isDepartmentVerifier() || isReadOnlyAdmin(); }
     public boolean isConsultant() { return "CONSULTANT".equals(role); }
     public boolean isTeamLeader() { return "TEAMLEADER".equals(role); }
     public boolean isVendor() { return "VENDOR".equals(role); }

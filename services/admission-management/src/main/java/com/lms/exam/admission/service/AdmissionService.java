@@ -5,6 +5,7 @@ import com.lms.exam.admission.dto.AdmissionDtos.*;
 import com.lms.exam.admission.entity.*;
 import com.lms.exam.admission.exception.AdmissionApiException;
 import com.lms.exam.admission.integration.AcademicMasterClient;
+import com.lms.exam.admission.integration.RoleManagementClient;
 import com.lms.exam.admission.notification.AdmissionNotificationService;
 import com.lms.exam.admission.repository.*;
 import com.lms.exam.admission.security.AdmissionActor;
@@ -30,10 +31,13 @@ public class AdmissionService {
     private final AdmissionAuditEventRepository audits;
     private final AdmissionWorkflowEngine workflow;
     private final AcademicMasterClient academicMasterClient;
+    private final RoleManagementClient roleManagementClient;
     private final AdmissionDocumentStorageService documentStorage;
     private final AdmissionNotificationService notificationService;
     private final long maxDocBytes;
     private final Set<String> allowedExtensions;
+    private final String applicationRefPrefix;
+    private final String workflowCode;
     private final String enrollmentPrefix;
 
     @Autowired
@@ -46,11 +50,14 @@ public class AdmissionService {
             AdmissionAuditEventRepository audits,
             AdmissionWorkflowEngine workflow,
             AcademicMasterClient academicMasterClient,
+            RoleManagementClient roleManagementClient,
             AdmissionDocumentStorageService documentStorage,
             AdmissionNotificationService notificationService,
-            @Value("${app.admission.max-document-size-bytes:10485760}") long maxDocBytes,
-            @Value("${app.admission.allowed-document-extensions:pdf,jpg,jpeg,png}") String allowedExtCsv,
-            @Value("${app.admission.enrollment-prefix:IIMT}") String enrollmentPrefix) {
+            @Value("${app.admission.max-document-size-bytes}") long maxDocBytes,
+            @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv,
+            @Value("${app.admission.application-ref-prefix}") String applicationRefPrefix,
+            @Value("${app.admission.workflow-code}") String workflowCode,
+            @Value("${app.admission.enrollment-prefix}") String enrollmentPrefix) {
         this.applications = applications;
         this.applicants = applicants;
         this.documents = documents;
@@ -59,27 +66,35 @@ public class AdmissionService {
         this.audits = audits;
         this.workflow = workflow;
         this.academicMasterClient = academicMasterClient;
+        this.roleManagementClient = roleManagementClient;
         this.documentStorage = documentStorage;
         this.notificationService = notificationService;
         this.maxDocBytes = maxDocBytes;
         this.allowedExtensions = Set.of(allowedExtCsv.toLowerCase(Locale.ROOT).split(","));
+        this.applicationRefPrefix = applicationRefPrefix;
+        this.workflowCode = workflowCode;
         this.enrollmentPrefix = enrollmentPrefix;
     }
 
-    /** Step 1: Vendor / Executive creates a new application (DRAFT). */
+    /** Step 1: Vendor / Executive ONLY creates a new application (DRAFT).
+     *  Hierarchy (consultantId, teamLeaderId, vendorId) is strictly derived server-side from role-management. */
     public ApplicationDetailResponse createApplication(
             AdmissionActor actor, CreateApplicationRequest req, String bearerToken, String correlationId) {
-        if (!actor.isVendor() && !actor.isTeamLeader() && !actor.isConsultant() && !actor.isDepartmentVerifier()) {
-            throw AdmissionApiException.forbidden("Not authorised to create admission applications");
+        if (!actor.isVendor()) {
+            throw AdmissionApiException.forbidden("Only VENDOR users may create new admission applications (Step 1)");
         }
         UUID uniId = requireTenant(actor);
+        var chain = roleManagementClient.resolveHierarchyChain(bearerToken, uniId);
+        if (chain == null || !chain.active() || chain.teamLeaderId() == null || chain.consultantId() == null) {
+            throw AdmissionApiException.forbidden("Vendor must be active and linked to a Team Leader and Consultant in role-management before creating applications");
+        }
         academicMasterClient.validateReferences(
                 uniId, req.departmentId(), req.degreeId(), req.programmeId(),
                 req.specialisationId(), req.academicSessionId(), bearerToken);
 
         Instant now = Instant.now();
         UUID appId = UUID.randomUUID();
-        String ref = "ADM-" + Year.now().getValue() + "-" + appId.toString().substring(0, 8).toUpperCase(Locale.ROOT);
+        String ref = applicationRefPrefix + "-" + Year.now().getValue() + "-" + appId.toString().substring(0, 8).toUpperCase(Locale.ROOT);
 
         AdmissionApplication app = new AdmissionApplication();
         app.setId(appId);
@@ -90,8 +105,9 @@ public class AdmissionService {
         app.setSpecialisationId(req.specialisationId());
         app.setAcademicSessionId(req.academicSessionId());
         app.setApplicationRef(ref);
-        app.setConsultantId(actor.isConsultant() ? actor.userId() : req.consultantId());
-        app.setTeamLeaderId(actor.isTeamLeader() ? actor.userId() : req.teamLeaderId());
+        // Never trust client-supplied consultantId / teamLeaderId — derive strictly from server hierarchy
+        app.setConsultantId(chain.consultantId());
+        app.setTeamLeaderId(chain.teamLeaderId());
         app.setVendorId(actor.userId());
         app.setCurrentStep(1);
         app.setStatus(AdmissionWorkflowEngine.DRAFT);
@@ -348,11 +364,11 @@ public class AdmissionService {
         return toDetail(app, applicant);
     }
 
-    /** Step 5: Team Leader Review — ask for correction OR forward to Consultant. */
+    /** Step 5: Team Leader Review ONLY — ask for correction OR forward to Consultant (no stage skipping). */
     public ApplicationDetailResponse teamLeaderReview(
             AdmissionActor actor, UUID appId, ReviewDecisionRequest req, String correlationId) {
-        if (!actor.isTeamLeader() && !actor.isDepartmentVerifier()) {
-            throw AdmissionApiException.forbidden("Only Team Leader or Department Admin can perform Step 5 review");
+        if (!actor.isTeamLeader()) {
+            throw AdmissionApiException.forbidden("Only the assigned Team Leader may perform Step 5 review");
         }
         AdmissionApplication app = loadAndAuthorize(actor, appId);
         checkVersion(app, req.version());
@@ -384,11 +400,11 @@ public class AdmissionService {
         return getDetail(actor, app.getId());
     }
 
-    /** Step 6: Consultant Review — verify details/eligibility & forward to Department (or request correction). */
+    /** Step 6: Consultant Review ONLY — verify details/eligibility & forward to Department (no stage skipping). */
     public ApplicationDetailResponse consultantReview(
             AdmissionActor actor, UUID appId, ReviewDecisionRequest req, String correlationId) {
-        if (!actor.isConsultant() && !actor.isDepartmentVerifier()) {
-            throw AdmissionApiException.forbidden("Only Consultant or Department Admin can perform Step 6 review");
+        if (!actor.isConsultant()) {
+            throw AdmissionApiException.forbidden("Only the assigned Consultant may perform Step 6 review");
         }
         AdmissionApplication app = loadAndAuthorize(actor, appId);
         checkVersion(app, req.version());
@@ -492,7 +508,7 @@ public class AdmissionService {
         UUID uniId = requireTenant(actor);
         String normalizedStatus = (status != null && !status.isBlank()) ? status.trim().toUpperCase(Locale.ROOT) : null;
         List<AdmissionApplication> list;
-        if (actor.isDepartmentVerifier()) {
+        if (actor.canViewAllInUniversity()) {
             list = normalizedStatus != null
                     ? applications.findByUniversityIdAndStatusOrderByUpdatedAtAsc(uniId, normalizedStatus)
                     : applications.findByUniversityIdOrderByCreatedAtDesc(uniId);
@@ -505,7 +521,7 @@ public class AdmissionService {
         } else {
             throw AdmissionApiException.forbidden("Not authorised to view admission applications");
         }
-        if (normalizedStatus != null && !actor.isDepartmentVerifier()) {
+        if (normalizedStatus != null && !actor.canViewAllInUniversity()) {
             list = list.stream().filter(a -> normalizedStatus.equals(a.getStatus())).toList();
         }
         return list.stream().map(this::toSummary).toList();
@@ -532,20 +548,21 @@ public class AdmissionService {
         List<String> next = new ArrayList<>();
         switch (app.getStatus()) {
             case AdmissionWorkflowEngine.DRAFT, AdmissionWorkflowEngine.CORRECTION_REQUESTED -> {
-                if (actor.isVendor() || actor.isDepartmentVerifier()) {
+                if (actor.isVendor() && actor.userId().equals(app.getVendorId())) {
                     next.add("UPDATE_DETAILS");
                     next.add("UPLOAD_DOCUMENT");
                     next.add("SUBMIT_TO_TL");
                 }
             }
             case AdmissionWorkflowEngine.SUBMITTED_TO_TL -> {
-                if (actor.isTeamLeader() || actor.isDepartmentVerifier()) {
+                if (actor.isTeamLeader() && actor.userId().equals(app.getTeamLeaderId())) {
                     next.add("TL_REQUEST_CORRECTION");
                     next.add("TL_FORWARD_TO_CONSULTANT");
                 }
             }
             case AdmissionWorkflowEngine.FORWARDED_TO_CONSULTANT -> {
-                if (actor.isConsultant() || actor.isDepartmentVerifier()) {
+                if (actor.isConsultant() && actor.userId().equals(app.getConsultantId())) {
+                    next.add("UPLOAD_DOCUMENT");
                     next.add("CONSULTANT_REQUEST_CORRECTION");
                     next.add("CONSULTANT_FORWARD_TO_DEPARTMENT");
                 }
@@ -562,7 +579,7 @@ public class AdmissionService {
         }
         return new WorkflowStatusResponse(
                 app.getId(),
-                "IIMT_CDOE_ADMISSION",
+                workflowCode,
                 app.getWorkflowVersion(),
                 app.getCurrentStep(),
                 7,
@@ -581,6 +598,8 @@ public class AdmissionService {
         if (actor.isDepartmentVerifier()) {
             list = applications.findByUniversityIdAndStatusOrderByUpdatedAtAsc(
                     uniId, AdmissionWorkflowEngine.FORWARDED_TO_DEPARTMENT);
+        } else if (actor.isReadOnlyAdmin()) {
+            list = List.of();
         } else if (actor.isConsultant()) {
             list = applications.findByUniversityIdAndConsultantIdOrderByCreatedAtDesc(uniId, actor.userId())
                     .stream()
@@ -675,7 +694,7 @@ public class AdmissionService {
         AdmissionApplication app = applications.findByIdAndUniversityId(appId, uniId)
                 .orElseThrow(() -> AdmissionApiException.notFound("Admission application not found"));
 
-        if (actor.isDepartmentVerifier()) return app;
+        if (actor.canViewAllInUniversity()) return app;
         if (actor.isConsultant() && actor.userId().equals(app.getConsultantId())) return app;
         if (actor.isTeamLeader() && actor.userId().equals(app.getTeamLeaderId())) return app;
         if (actor.isVendor() && actor.userId().equals(app.getVendorId())) return app;
@@ -684,9 +703,8 @@ public class AdmissionService {
     }
 
     private void ensureVendorOrAdmin(AdmissionActor actor, AdmissionApplication app) {
-        if (actor.isDepartmentVerifier()) return;
         if (actor.isVendor() && actor.userId().equals(app.getVendorId())) return;
-        throw AdmissionApiException.forbidden("Only the owning Vendor/Executive or Department Admin can modify this application");
+        throw AdmissionApiException.forbidden("Only the owning Vendor/Executive can modify or submit this application (Steps 1-4)");
     }
 
     private void checkVersion(AdmissionApplication app, long expectedVersion) {

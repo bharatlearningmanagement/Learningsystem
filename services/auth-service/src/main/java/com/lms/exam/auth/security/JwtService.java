@@ -22,8 +22,8 @@ public class JwtService {
     public JwtService(@Value("${app.jwt.secret}") String secret,
                       @Value("${app.jwt.expiry-minutes}") long expiryMinutes,
                       @Value("${app.default-organisation-id}") UUID defaultOrganisationId,
-                      @Value("${app.jwt.issuer:auth-service}") String issuer,
-                      @Value("${app.jwt.audience:examination-service}") String audience) {
+                      @Value("${app.jwt.issuer}") String issuer,
+                      @Value("${app.jwt.audience}") String audience) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expiryMinutes = expiryMinutes;
         this.defaultOrganisationId = defaultOrganisationId;

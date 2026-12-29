@@ -32,7 +32,7 @@ public class MinioEvidenceStorageService implements EvidenceStorageService {
     private final int presignExpirySeconds;
 
     public MinioEvidenceStorageService(
-            @Value("${proctoring.evidence.minio.endpoint:http://localhost:9000}") String endpoint,
+            @Value("${proctoring.evidence.minio.endpoint}") String endpoint,
             @Value("${proctoring.evidence.minio.access-key}") String accessKey,
             @Value("${proctoring.evidence.minio.secret-key}") String secretKey,
             @Value("${proctoring.evidence.minio.bucket:exam-proctoring-evidence}") String bucket,

@@ -15,7 +15,7 @@ public class ProctoringWebSocketConfig implements WebSocketConfigurer {
 
     public ProctoringWebSocketConfig(
             ProctoringSignalingHandler signalingHandler,
-            @Value("${app.cors.allowed-origin:http://localhost:5173}") String allowedOrigin) {
+            @Value("${app.cors.allowed-origin}") String allowedOrigin) {
         this.signalingHandler = signalingHandler;
         this.allowedOrigin = allowedOrigin;
     }
@@ -23,6 +23,6 @@ public class ProctoringWebSocketConfig implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(signalingHandler, "/ws/proctoring/signaling")
-                .setAllowedOriginPatterns(allowedOrigin, "http://localhost:*");
+                .setAllowedOriginPatterns(allowedOrigin);
     }
 }

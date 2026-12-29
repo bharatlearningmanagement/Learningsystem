@@ -36,6 +36,8 @@ public class AdmissionService {
     private final AdmissionNotificationService notificationService;
     private final long maxDocBytes;
     private final Set<String> allowedExtensions;
+    private final String applicationRefPrefix;
+    private final String workflowCode;
     private final String enrollmentPrefix;
 
     @Autowired
@@ -51,9 +53,11 @@ public class AdmissionService {
             RoleManagementClient roleManagementClient,
             AdmissionDocumentStorageService documentStorage,
             AdmissionNotificationService notificationService,
-            @Value("${app.admission.max-document-size-bytes:10485760}") long maxDocBytes,
-            @Value("${app.admission.allowed-document-extensions:pdf,jpg,jpeg,png}") String allowedExtCsv,
-            @Value("${app.admission.enrollment-prefix:IIMT}") String enrollmentPrefix) {
+            @Value("${app.admission.max-document-size-bytes}") long maxDocBytes,
+            @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv,
+            @Value("${app.admission.application-ref-prefix}") String applicationRefPrefix,
+            @Value("${app.admission.workflow-code}") String workflowCode,
+            @Value("${app.admission.enrollment-prefix}") String enrollmentPrefix) {
         this.applications = applications;
         this.applicants = applicants;
         this.documents = documents;
@@ -67,6 +71,8 @@ public class AdmissionService {
         this.notificationService = notificationService;
         this.maxDocBytes = maxDocBytes;
         this.allowedExtensions = Set.of(allowedExtCsv.toLowerCase(Locale.ROOT).split(","));
+        this.applicationRefPrefix = applicationRefPrefix;
+        this.workflowCode = workflowCode;
         this.enrollmentPrefix = enrollmentPrefix;
     }
 
@@ -88,7 +94,7 @@ public class AdmissionService {
 
         Instant now = Instant.now();
         UUID appId = UUID.randomUUID();
-        String ref = "ADM-" + Year.now().getValue() + "-" + appId.toString().substring(0, 8).toUpperCase(Locale.ROOT);
+        String ref = applicationRefPrefix + "-" + Year.now().getValue() + "-" + appId.toString().substring(0, 8).toUpperCase(Locale.ROOT);
 
         AdmissionApplication app = new AdmissionApplication();
         app.setId(appId);
@@ -573,7 +579,7 @@ public class AdmissionService {
         }
         return new WorkflowStatusResponse(
                 app.getId(),
-                "IIMT_CDOE_ADMISSION",
+                workflowCode,
                 app.getWorkflowVersion(),
                 app.getCurrentStep(),
                 7,

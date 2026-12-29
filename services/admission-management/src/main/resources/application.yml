@@ -37,9 +37,12 @@ app:
       issuer: ${KEYCLOAK_ISSUER:}
       jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:}
   admission:
-    workflow-version: 1
+    workflow-code: ${ADMISSION_WORKFLOW_CODE:STUDENT_ENROLLMENT_ADMISSION}
+    workflow-version: ${ADMISSION_WORKFLOW_VERSION:1}
+    strict-master-validation: ${ADMISSION_STRICT_MASTER_VALIDATION:false}
     max-document-size-bytes: ${ADMISSION_MAX_DOC_BYTES:10485760}
-    allowed-document-extensions: pdf,jpg,jpeg,png
+    allowed-document-extensions: ${ADMISSION_ALLOWED_DOC_EXTENSIONS:pdf,jpg,jpeg,png}
+    application-ref-prefix: ${ADMISSION_REF_PREFIX:ADM}
     enrollment-prefix: ${ADMISSION_ENROLLMENT_PREFIX:IIMT}
 
 exam-management:

@@ -20,7 +20,7 @@ public class RoleManagementClient {
     private final RestClient restClient;
 
     public RoleManagementClient(
-            @Value("${role-management.base-url:http://localhost:8083}") String baseUrl) {
+            @Value("${role-management.base-url}") String baseUrl) {
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
                 .build();

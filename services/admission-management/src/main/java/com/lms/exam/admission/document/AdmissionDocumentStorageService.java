@@ -31,20 +31,20 @@ public class AdmissionDocumentStorageService {
     private final Path storageRoot;
 
     public AdmissionDocumentStorageService(
-            @Value("${minio.endpoint:http://localhost:9000}") String endpoint,
-            @Value("${minio.bucket:emums-admission-documents}") String bucket,
-            @Value("${app.admission.max-document-size-bytes:10485760}") long maxBytes,
-            @Value("${app.admission.allowed-document-extensions:pdf,jpg,jpeg,png}") String allowedExtCsv) {
+            @Value("${minio.endpoint}") String endpoint,
+            @Value("${minio.bucket}") String bucket,
+            @Value("${app.admission.max-document-size-bytes}") long maxBytes,
+            @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv) {
         this(endpoint, bucket, maxBytes, allowedExtCsv,
                 System.getProperty("user.home") + "/.local/share/admission-management/documents");
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AdmissionDocumentStorageService(
-            @Value("${minio.endpoint:http://localhost:9000}") String endpoint,
-            @Value("${minio.bucket:emums-admission-documents}") String bucket,
-            @Value("${app.admission.max-document-size-bytes:10485760}") long maxBytes,
-            @Value("${app.admission.allowed-document-extensions:pdf,jpg,jpeg,png}") String allowedExtCsv,
+            @Value("${minio.endpoint}") String endpoint,
+            @Value("${minio.bucket}") String bucket,
+            @Value("${app.admission.max-document-size-bytes}") long maxBytes,
+            @Value("${app.admission.allowed-document-extensions}") String allowedExtCsv,
             @Value("${app.admission.document-storage-path:${user.home}/.local/share/admission-management/documents}") String rootPath) {
         this.endpoint = endpoint;
         this.bucket = bucket;

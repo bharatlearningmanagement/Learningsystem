@@ -24,9 +24,9 @@ public class AcademicMasterClient {
     private final boolean strictValidation;
 
     public AcademicMasterClient(
-            @Value("${exam-management.base-url:http://localhost:5050}") String examBaseUrl,
-            @Value("${role-management.base-url:http://localhost:8083}") String roleBaseUrl,
-            @Value("${app.admission.strict-master-validation:false}") boolean strictValidation) {
+            @Value("${exam-management.base-url}") String examBaseUrl,
+            @Value("${role-management.base-url}") String roleBaseUrl,
+            @Value("${app.admission.strict-master-validation}") boolean strictValidation) {
         this.examClient = RestClient.builder().baseUrl(examBaseUrl).build();
         this.roleClient = RestClient.builder().baseUrl(roleBaseUrl).build();
         this.strictValidation = strictValidation;

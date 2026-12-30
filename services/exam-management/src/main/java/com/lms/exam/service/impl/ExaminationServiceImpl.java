@@ -1,6 +1,7 @@
 package com.lms.exam.service.impl;
 
 import com.lms.exam.application.ApiException;
+import com.lms.exam.query.sql.JdbcUnifiedQueryBuilder;
 import com.lms.exam.service.ExaminationService;
 import com.lms.exam.service.ExamLifecyclePolicy;
 import com.lms.exam.service.ExamAccessPolicy;
@@ -184,10 +185,10 @@ public class ExaminationServiceImpl implements ExaminationService {
                     builder.equal(root.get("mode"), mode));
         }
         if (query != null && !query.isBlank()) {
-            String pattern = "%" + query.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+            String pattern = "%" + JdbcUnifiedQueryBuilder.escapeLike(query.trim().toLowerCase(java.util.Locale.ROOT)) + "%";
             specification = specification.and((root, criteria, builder) ->
-                    builder.or(builder.like(builder.lower(root.get("name")), pattern),
-                            builder.like(builder.lower(root.get("code")), pattern)));
+                    builder.or(builder.like(builder.lower(root.get("name")), pattern, '\\'),
+                            builder.like(builder.lower(root.get("code")), pattern, '\\')));
         }
         return examinations.findAll(specification, pageable);
     }

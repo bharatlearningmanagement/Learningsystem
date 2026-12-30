@@ -3,6 +3,7 @@ package com.lms.exam.service.academic;
 
 
 
+import com.lms.exam.query.sql.JdbcUnifiedQueryBuilder;
 import com.lms.exam.util.TextUtils;
 import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
@@ -127,8 +128,8 @@ public class SubjectMasterServiceImpl implements SubjectMasterService {
         if (status != null) { where.append(" AND s.status = ?"); params.add(status); }
         String trimmed = TextUtils.trimOrNull(q);
         if (trimmed != null) {
-            String pat = "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
-            where.append(" AND (lower(s.subject_code) LIKE ? OR lower(s.subject_name) LIKE ?)");
+            String pat = "%" + JdbcUnifiedQueryBuilder.escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+            where.append(" AND (lower(s.subject_code) LIKE ? ESCAPE '\\' OR lower(s.subject_name) LIKE ? ESCAPE '\\')");
             params.add(pat); params.add(pat);
         }
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM subjects s" + where, Long.class, params.toArray());

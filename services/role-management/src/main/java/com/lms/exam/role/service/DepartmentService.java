@@ -1,5 +1,6 @@
 package com.lms.exam.role.service;
 
+import com.lms.exam.query.sql.JdbcUnifiedQueryBuilder;
 import com.lms.exam.role.domain.AcademicStatus;
 import com.lms.exam.role.dto.DepartmentDtos.CreateDepartmentRequest;
 import com.lms.exam.role.dto.DepartmentDtos.DepartmentResponse;
@@ -118,8 +119,8 @@ public class DepartmentService {
             params.add(status.name());
         }
         if (q != null && !q.isBlank()) {
-            String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
-            where.append(" AND (lower(d.code) LIKE ? OR lower(d.name) LIKE ?)");
+            String pattern = "%" + JdbcUnifiedQueryBuilder.escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
+            where.append(" AND (lower(d.code) LIKE ? ESCAPE '\\' OR lower(d.name) LIKE ? ESCAPE '\\')");
             params.add(pattern);
             params.add(pattern);
         }

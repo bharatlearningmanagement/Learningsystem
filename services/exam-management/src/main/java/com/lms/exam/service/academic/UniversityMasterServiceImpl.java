@@ -3,6 +3,7 @@ package com.lms.exam.service.academic;
 
 
 
+import com.lms.exam.query.sql.JdbcUnifiedQueryBuilder;
 import com.lms.exam.util.TextUtils;
 import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
@@ -178,8 +179,8 @@ public class UniversityMasterServiceImpl implements UniversityMasterService {
         }
         String trimmedQuery = TextUtils.trimOrNull(query);
         if (trimmedQuery != null) {
-            String pattern = "%" + trimmedQuery.toLowerCase(Locale.ROOT) + "%";
-            where.append(" AND (lower(code) LIKE ? OR lower(name) LIKE ? OR lower(COALESCE(short_name, '')) LIKE ?)");
+            String pattern = "%" + JdbcUnifiedQueryBuilder.escapeLike(trimmedQuery.toLowerCase(Locale.ROOT)) + "%";
+            where.append(" AND (lower(code) LIKE ? ESCAPE '\\' OR lower(name) LIKE ? ESCAPE '\\' OR lower(COALESCE(short_name, '')) LIKE ? ESCAPE '\\')");
             params.add(pattern);
             params.add(pattern);
             params.add(pattern);

@@ -27,3 +27,8 @@ for port in 8080 8081 8083 8084 5050; do
   code=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:${port}/actuator/env" || echo "000")
   echo "  localhost:${port}/actuator/env -> HTTP ${code}"
 done
+
+# Standardized Maven unit-test filter (includes api-gateway *Tests.java plural classes):
+#   mvn -f <module>/pom.xml test -Dtest='!*IntegrationTest,*Test,*Tests' -Dsurefire.failIfNoSpecifiedTests=false
+echo "=== Recommended Unit Test Filter (QA-02) ==="
+echo "  mvn -f <module>/pom.xml test -Dtest='!*IntegrationTest,*Test,*Tests' -Dsurefire.failIfNoSpecifiedTests=false"

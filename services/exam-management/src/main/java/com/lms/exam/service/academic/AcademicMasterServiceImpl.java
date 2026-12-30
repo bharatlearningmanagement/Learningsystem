@@ -3,6 +3,7 @@ package com.lms.exam.service.academic;
 
 
 
+import com.lms.exam.query.sql.JdbcUnifiedQueryBuilder;
 import com.lms.exam.util.TextUtils;
 import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
@@ -717,8 +718,8 @@ public class AcademicMasterServiceImpl implements AcademicMasterService {
     private static void appendSearch(StringBuilder where, List<Object> params, String q, String codeCol, String nameCol) {
         String trimmed = TextUtils.trimOrNull(q);
         if (trimmed != null) {
-            String pattern = "%" + trimmed.toLowerCase(Locale.ROOT) + "%";
-            where.append(" AND (lower(").append(codeCol).append(") LIKE ? OR lower(").append(nameCol).append(") LIKE ?)");
+            String pattern = "%" + JdbcUnifiedQueryBuilder.escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+            where.append(" AND (lower(").append(codeCol).append(") LIKE ? ESCAPE '\\' OR lower(").append(nameCol).append(") LIKE ? ESCAPE '\\')");
             params.add(pattern);
             params.add(pattern);
         }

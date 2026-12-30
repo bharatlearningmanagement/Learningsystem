@@ -173,6 +173,205 @@
   animation: coreAmbientGlow 10s ease-in-out infinite;
 }
 
+/* Hushwave-inspired cinematic login hero motion */
+@keyframes iimtuProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes iimtuHudReveal {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(14px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes iimtuKenBurnsDrift {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes iimtuSpotlightBreath {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes iimtuMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes iimtuLightSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.16;
+  }
+  65% {
+    opacity: 0.08;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes iimtuPulseDot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.55;
+  }
+}
+
+@keyframes iimtuOrbDriftA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.1);
+  }
+}
+
+@keyframes iimtuOrbDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-22px, 16px, 0) scale(1.08);
+  }
+}
+
+@keyframes iimtuGradientShift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes iimtuBorderGlow {
+  0%, 100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.iimtu-hud-in {
+  animation: iimtuHudReveal 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.iimtu-progress-bar {
+  transform-origin: left center;
+  animation: iimtuProgressFill 6000ms linear both;
+}
+
+.iimtu-ken-burns {
+  animation: iimtuKenBurnsDrift 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.iimtu-spotlight {
+  animation: iimtuSpotlightBreath 7s ease-in-out infinite;
+}
+
+.iimtu-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: iimtuMarquee 26s linear infinite;
+  will-change: transform;
+}
+
+.iimtu-marquee-wrap:hover .iimtu-marquee-track,
+.iimtu-marquee-track.is-paused {
+  animation-play-state: paused;
+}
+
+.iimtu-light-sweep {
+  animation: iimtuLightSweep 9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.iimtu-live-dot {
+  animation: iimtuPulseDot 2.1s ease-in-out infinite;
+}
+
+.iimtu-orb-a {
+  animation: iimtuOrbDriftA 12s ease-in-out infinite;
+  will-change: transform;
+}
+
+.iimtu-orb-b {
+  animation: iimtuOrbDriftB 15s ease-in-out infinite;
+  will-change: transform;
+}
+
+.iimtu-gradient-text {
+  background: linear-gradient(110deg, #FF3B5C 0%, #FF7A59 42%, #F4A22E 75%, #FF3B5C 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: iimtuGradientShift 6s ease-in-out infinite;
+}
+
+.iimtu-shimmer-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.iimtu-shimmer-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  transform: translate3d(-160%, 0, 0) skewX(-20deg);
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.iimtu-shimmer-btn:hover::after {
+  transform: translate3d(280%, 0, 0) skewX(-20deg);
+}
+
+.iimtu-accent-line {
+  animation: iimtuBorderGlow 3.6s ease-in-out infinite;
+}
+
 /* Tabular numerals for crisp KPI counters & tables */
 .MuiTableCell-root,
 .MuiTypography-h4,
@@ -215,8 +414,23 @@
   .core-float-a,
   .core-float-b,
   .core-line-flow,
-  .emums-ambient-glow {
+  .emums-ambient-glow,
+  .iimtu-hud-in,
+  .iimtu-progress-bar,
+  .iimtu-ken-burns,
+  .iimtu-spotlight,
+  .iimtu-marquee-track,
+  .iimtu-light-sweep,
+  .iimtu-live-dot,
+  .iimtu-orb-a,
+  .iimtu-orb-b,
+  .iimtu-gradient-text,
+  .iimtu-accent-line {
     animation: none !important;
+  }
+
+  .iimtu-shimmer-btn::after {
+    display: none;
   }
 
   * {

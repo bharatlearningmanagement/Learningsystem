@@ -51,7 +51,13 @@ export default function IimtuTopBar({
   return (
     <>
       {/* Top IIMT University Announcements Bar (matching iimtu.edu.in) */}
-      <Box sx={{ bgcolor: "#18181B", color: "#FFFFFF", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+      <Box
+        sx={{
+          background: "linear-gradient(90deg, #09090B 0%, #1C1013 50%, #09090B 100%)",
+          color: "#FFFFFF",
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+        }}
+      >
         <Container
           maxWidth="lg"
           sx={{
@@ -72,6 +78,11 @@ export default function IimtuTopBar({
             >
               ‹
             </IconButton>
+            <Box
+              aria-hidden="true"
+              className="iimtu-live-dot"
+              sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: "#EF2E24", flexShrink: 0, boxShadow: "0 0 8px #EF2E24" }}
+            />
             <Chip
               size="small"
               label={current.tag}
@@ -79,7 +90,8 @@ export default function IimtuTopBar({
                 height: 20,
                 fontSize: "0.66rem",
                 fontWeight: 800,
-                bgcolor: "#C8102E",
+                letterSpacing: "0.04em",
+                background: "linear-gradient(135deg, #C8102E 0%, #991B1B 100%)",
                 color: "#FFFFFF",
                 borderRadius: 999,
                 flexShrink: 0,

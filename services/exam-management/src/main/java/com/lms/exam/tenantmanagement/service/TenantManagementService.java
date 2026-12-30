@@ -3,6 +3,7 @@ package com.lms.exam.tenantmanagement.service;
 
 
 
+import com.lms.exam.query.sql.JdbcUnifiedQueryBuilder;
 import com.lms.exam.util.TextUtils;
 import com.lms.exam.util.JdbcValueUtils;
 import com.lms.exam.config.DomainConfigurationProperties;
@@ -144,8 +145,8 @@ public class TenantManagementService {
             params.add(status);
         }
         if (query != null && !query.isBlank()) {
-            sql.append(" AND (lower(u.name) LIKE ? OR lower(u.code) LIKE ? OR lower(u.tenant_key) LIKE ?)");
-            String like = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
+            sql.append(" AND (lower(u.name) LIKE ? ESCAPE '\\' OR lower(u.code) LIKE ? ESCAPE '\\' OR lower(u.tenant_key) LIKE ? ESCAPE '\\')");
+            String like = "%" + JdbcUnifiedQueryBuilder.escapeLike(query.trim().toLowerCase(Locale.ROOT)) + "%";
             params.add(like);
             params.add(like);
             params.add(like);

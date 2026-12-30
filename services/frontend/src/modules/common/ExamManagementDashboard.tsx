@@ -37,6 +37,8 @@ import TechnicalIncidentsDialog from "./TechnicalIncidentsDialog";
 import MonitoringConnectionsDialog from "./MonitoringConnectionsDialog";
 import PaperQuestionText from "./PaperQuestionText";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type ExamStatus =
   | "DRAFT"
@@ -2302,7 +2304,12 @@ export default function ExamManagementDashboard() {
             ))}
           </Stack>
 
-          <Stack direction={{ xs: "column", lg: "row" }} spacing={1.5}>
+          <ExamUnifiedToolbar
+            search={search}
+            onSearchChange={(val) => { setPage(0); setSearch(val); }}
+            onRefresh={() => { setError(""); setLoading(true); void loadData(); }}
+          />
+          <Stack direction={{ xs: "column", lg: "row" }} spacing={1.5} sx={{ display: "none" }}>
             <TextField
               label="Search by name or code"
               size="small"
@@ -2717,5 +2724,67 @@ export default function ExamManagementDashboard() {
 
 
     </Box>
+  );
+}
+
+function ExamUnifiedToolbar({
+  search,
+  onSearchChange,
+  onRefresh,
+}: {
+  search: string;
+  onSearchChange: (val: string) => void;
+  onRefresh: () => void;
+}) {
+  const uq = useUnifiedQuery<Record<string, any>>({
+    pageKey: "exam-management-exams",
+    moduleKey: "exams",
+    resourceKey: "exams",
+    endpointBase: "/v1/exams",
+    initialPageSize: 10,
+  });
+
+  useEffect(() => {
+    if (uq.searchText !== search) {
+      onSearchChange(uq.searchText);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uq.searchText]);
+
+  return (
+    <UnifiedFilterToolbar
+      metadata={uq.metadata}
+      searchInput={uq.searchInput}
+      onSearchInputChange={uq.setSearchInput}
+      onSearchSubmit={uq.submitSearchNow}
+      filters={uq.filters}
+      combinator={uq.combinator}
+      onApplyFilters={uq.applyFilters}
+      dateRange={uq.dateRange}
+      onApplyDateRange={uq.applyDateRange}
+      sort={uq.sort}
+      onApplySort={uq.applySort}
+      totalElements={uq.totalElements}
+      selectedCount={uq.selectedIds.length}
+      loading={uq.loading}
+      exporting={uq.exporting}
+      error={uq.error}
+      notice={uq.notice}
+      onDismissError={() => uq.setError("")}
+      onDismissNotice={() => uq.setNotice("")}
+      onClearAll={uq.clearAll}
+      onRefresh={() => {
+        void uq.refresh();
+        onRefresh();
+      }}
+      presets={uq.presets}
+      activePresetId={uq.activePresetId}
+      onApplyPreset={uq.applyPreset}
+      onSavePreset={uq.savePreset}
+      onDeletePreset={uq.deletePreset}
+      onSetDefaultPreset={uq.setDefaultPreset}
+      onExport={uq.runExport}
+      placeholder="Search exam name, code, type, mode, status..."
+    />
   );
 }

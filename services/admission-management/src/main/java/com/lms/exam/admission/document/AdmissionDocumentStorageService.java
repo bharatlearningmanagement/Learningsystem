@@ -91,6 +91,37 @@ public class AdmissionDocumentStorageService {
                 + documentType.trim().toLowerCase(Locale.ROOT) + "/" + UUID.randomUUID() + "_" + sanitized;
     }
 
+    public String storeExportBytes(UUID universityId, UUID jobId, String fileName, String contentType, byte[] content) {
+        String safeUni = universityId == null ? "global" : universityId.toString();
+        String sanitized = fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+        String objectKey = "tenants/" + safeUni + "/exports/" + jobId + "_" + sanitized;
+        if (useMinio) {
+            try {
+                boolean exists = minioClient.bucketExists(BucketExistsArgs.builder().bucket(bucket).build());
+                if (!exists) {
+                    minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
+                }
+                minioClient.putObject(PutObjectArgs.builder()
+                        .bucket(bucket)
+                        .object(objectKey)
+                        .stream(new ByteArrayInputStream(content), content.length, -1)
+                        .contentType(contentType)
+                        .build());
+                return objectKey;
+            } catch (Exception ex) {
+                throw AdmissionApiException.conflict("Could not persist export file to MinIO: " + ex.getMessage());
+            }
+        }
+        Path target = resolveSafe(objectKey);
+        try {
+            Files.createDirectories(target.getParent());
+            Files.write(target, content);
+            return objectKey;
+        } catch (IOException ex) {
+            throw AdmissionApiException.conflict("Could not persist export file: " + ex.getMessage());
+        }
+    }
+
     public void storeBytes(String objectKey, byte[] content) {
         validateMagicBytes(objectKey, content);
         if (useMinio) {

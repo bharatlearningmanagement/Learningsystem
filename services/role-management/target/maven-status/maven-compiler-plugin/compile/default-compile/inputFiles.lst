@@ -18,6 +18,11 @@
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/dto/UserDtos.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/exception/ApiException.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/exception/ApiExceptionHandler.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/query/RoleExportStorageService.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/query/RoleQueryProperties.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/query/RoleQuerySchemas.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/query/RoleSecurityQueryHelper.java
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/query/RoleUnifiedQueryEngine.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/ActorContext.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/EffectivePermissionResolver.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/main/java/com/lms/exam/role/security/SecurityConfiguration.java

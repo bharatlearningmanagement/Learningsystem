@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Card, Chip, Container, MenuItem, Stack, Step, StepLabel, Stepper,
+  Alert, Box, Button, Card, Checkbox, Chip, Container, MenuItem, Stack, Step, StepLabel, Stepper,
   Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { canApproveExams } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
-import PaginationBar, { paginate } from "./PaginationBar";
+import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
 import ApprovalActionDialog from "./ApprovalActionDialog";
 import RecordOwnershipDetails from "./RecordOwnershipDetails";
 import { useUserDirectory } from "../../shared/useUserDirectory";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type SectionDraft = {
   sectionName: string;
@@ -73,9 +75,15 @@ export default function QuestionPaperBlueprintPage() {
   const { resolveActor } = useUserDirectory();
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [blueprints, setBlueprints] = useState<BlueprintView[]>([]);
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
   const [code, setCode] = useState("");
+
+  const uq = useUnifiedQuery<BlueprintView>({
+    pageKey: "question-paper-blueprints",
+    moduleKey: "question-bank",
+    resourceKey: "question-paper-blueprints",
+    endpointBase: "/v1/question-paper-blueprints",
+    initialPageSize: 10,
+  });
   const [title, setTitle] = useState("");
   const [maxMarks, setMaxMarks] = useState("100");
   const [duration, setDuration] = useState("120");
@@ -281,63 +289,114 @@ export default function QuestionPaperBlueprintPage() {
           </Stack>
         </Card>
 
-        <Card variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Blueprint</TableCell>
-                <TableCell>Version</TableCell>
-                <TableCell>Marks</TableCell>
-                <TableCell>Sections</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell>Approver / Next Step</TableCell>
-                <TableCell align="right">Action</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginate(blueprints, page, pageSize).map((bp) => (
-                <TableRow key={bp.id}>
-                  <TableCell>
-                    <Typography sx={{ fontWeight: 600 }}>{bp.title}</Typography>
-                    <Typography variant="caption" color="text.secondary">{bp.blueprintCode}</Typography>
+        <Stack spacing={2}>
+          <UnifiedFilterToolbar
+            metadata={uq.metadata}
+            searchInput={uq.searchInput}
+            onSearchInputChange={uq.setSearchInput}
+            onSearchSubmit={uq.submitSearchNow}
+            filters={uq.filters}
+            combinator={uq.combinator}
+            onApplyFilters={uq.applyFilters}
+            dateRange={uq.dateRange}
+            onApplyDateRange={uq.applyDateRange}
+            sort={uq.sort}
+            onApplySort={uq.applySort}
+            totalElements={uq.totalElements}
+            selectedCount={uq.selectedIds.length}
+            loading={uq.loading}
+            exporting={uq.exporting}
+            error={uq.error}
+            notice={uq.notice}
+            onDismissError={() => uq.setError("")}
+            onDismissNotice={() => uq.setNotice("")}
+            onClearAll={uq.clearAll}
+            onRefresh={() => {
+              void uq.refresh();
+              void load();
+            }}
+            presets={uq.presets}
+            activePresetId={uq.activePresetId}
+            onApplyPreset={uq.applyPreset}
+            onSavePreset={uq.savePreset}
+            onDeletePreset={uq.deletePreset}
+            onSetDefaultPreset={uq.setDefaultPreset}
+            onExport={uq.runExport}
+            placeholder="Search blueprint title, code, status..."
+          />
+          <Card variant="outlined">
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={uq.rows.length > 0 && uq.rows.every((bp) => uq.selectedIds.includes(bp.id))}
+                      onChange={() => uq.toggleSelectAllOnPage(uq.rows.map((bp) => bp.id))}
+                    />
                   </TableCell>
-                  <TableCell>v{bp.blueprintVersion}</TableCell>
-                  <TableCell>{bp.totalAttemptableMarks} / {bp.maximumMarks}</TableCell>
-                  <TableCell>{bp.sections.length}</TableCell>
-                  <TableCell>
-                    <Chip size="small" label={bp.status} color={bp.status === "APPROVED" ? "success" : "default"} />
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="caption" color="text.secondary">
-                      {bp.status === "DRAFT"
-                        ? "Approve by: Exam Controller or University Admin"
-                        : "Locked & immutable · Ready for Question Paper"}
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right">
-                    {bp.status === "DRAFT" && canApprove && (
-                      <Button size="small" variant="contained" disabled={busy} onClick={() => setApproveTarget(bp)}>
-                        Approve
-                      </Button>
-                    )}
-                    {bp.status === "DRAFT" && !canApprove && (
-                      <Typography variant="caption" color="text.secondary">
-                        Awaiting approver
-                      </Typography>
-                    )}
-                  </TableCell>
+                  <TableCell>Blueprint</TableCell>
+                  <TableCell>Version</TableCell>
+                  <TableCell>Marks</TableCell>
+                  <TableCell>Sections</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell>Approver / Next Step</TableCell>
+                  <TableCell align="right">Action</TableCell>
                 </TableRow>
-              ))}
-              {blueprints.length === 0 && (
-                <TableRow><TableCell colSpan={7} align="center">No blueprints created yet.</TableCell></TableRow>
-              )}
-            </TableBody>
-          </Table>
-          <Box sx={{ px: 2, pb: 1.5 }}>
-            <PaginationBar totalItems={blueprints.length} page={page} pageSize={pageSize}
-              onPageChange={setPage} onPageSizeChange={setPageSize} />
-          </Box>
-        </Card>
+              </TableHead>
+              <TableBody>
+                {uq.rows.map((bp) => {
+                  const full = blueprints.find((x) => x.id === bp.id);
+                  const secCount = Array.isArray(bp.sections) ? bp.sections.length : full?.sections.length ?? 0;
+                  const attemptMarks = bp.totalAttemptableMarks ?? full?.totalAttemptableMarks ?? bp.maximumMarks;
+                  return (
+                    <TableRow key={bp.id} hover selected={uq.selectedIds.includes(bp.id)}>
+                      <TableCell padding="checkbox">
+                        <Checkbox size="small" checked={uq.selectedIds.includes(bp.id)} onChange={() => uq.toggleSelectId(bp.id)} />
+                      </TableCell>
+                      <TableCell>
+                        <Typography sx={{ fontWeight: 600 }}>{bp.title}</Typography>
+                        <Typography variant="caption" color="text.secondary">{bp.blueprintCode}</Typography>
+                      </TableCell>
+                      <TableCell>v{bp.blueprintVersion}</TableCell>
+                      <TableCell>{attemptMarks} / {bp.maximumMarks}</TableCell>
+                      <TableCell>{secCount}</TableCell>
+                      <TableCell>
+                        <Chip size="small" label={bp.status} color={bp.status === "APPROVED" ? "success" : "default"} />
+                      </TableCell>
+                      <TableCell>
+                        <Typography variant="caption" color="text.secondary">
+                          {bp.status === "DRAFT"
+                            ? "Approve by: Exam Controller or University Admin"
+                            : "Locked & immutable · Ready for Question Paper"}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        {bp.status === "DRAFT" && canApprove && (
+                          <Button size="small" variant="contained" disabled={busy} onClick={() => setApproveTarget(full ?? bp)}>
+                            Approve
+                          </Button>
+                        )}
+                        {bp.status === "DRAFT" && !canApprove && (
+                          <Typography variant="caption" color="text.secondary">
+                            Awaiting approver
+                          </Typography>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {uq.rows.length === 0 && !uq.loading && (
+                  <TableRow><TableCell colSpan={8} align="center">No blueprints match the current search and filter criteria.</TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              <PaginationBar totalItems={uq.totalElements} page={uq.page} pageSize={uq.size}
+                onPageChange={uq.setPage} onPageSizeChange={uq.setSize} pageSizeOptions={[10, 20, 50, 100]} />
+            </Box>
+          </Card>
+        </Stack>
       </Stack>
       <ApprovalActionDialog
         open={Boolean(approveTarget)}

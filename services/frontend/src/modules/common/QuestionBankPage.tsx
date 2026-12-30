@@ -7,9 +7,11 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { canApproveExams } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
-import PaginationBar, { paginate } from "./PaginationBar";
+import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
 import ApprovalActionDialog from "./ApprovalActionDialog";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type Difficulty = "EASY" | "MEDIUM" | "HARD";
 type QuestionType =
@@ -101,10 +103,16 @@ export default function QuestionBankPage() {
   const admin = canApproveExams(role);
 
   const [status, setStatus] = useState<Status>("PUBLISHED");
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
-  const [items, setItems] = useState<Question[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [, setItems] = useState<Question[]>([]);
+  const [, setLoading] = useState(false);
+
+  const uq = useUnifiedQuery<Record<string, any>>({
+    pageKey: "question-bank-versions",
+    moduleKey: "question-bank",
+    resourceKey: "question-bank-versions",
+    endpointBase: "/v1/question-bank/versions",
+    initialPageSize: 10,
+  });
   const [busy, setBusy] = useState(false);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [error, setError] = useState("");
@@ -112,10 +120,9 @@ export default function QuestionBankPage() {
   const [form, setForm] = useState<Form>(emptyForm);
   const [revisionOf, setRevisionOf] = useState<Version | null>(null);
   const [selected, setSelected] = useState<Version | null>(null);
-  const [subjectFilter, setSubjectFilter] = useState("");
-  const [subject, setSubject] = useState("");
-  const [difficulty, setDifficulty] = useState("");
-  const [type, setType] = useState("");
+  const [subject] = useState("");
+  const [difficulty] = useState("");
+  const [type] = useState("");
   const loadSequence = useRef(0);
 
   // Academic master cascading dropdown state
@@ -244,8 +251,8 @@ export default function QuestionBankPage() {
         });
         setRevisionOf(null); setForm(emptyForm());
         setSuccess(`Draft ${form.questionType.replaceAll("_", " ")} question saved.`);
-        if (status === "DRAFT" && page === 0) await load();
-        else { setPage(0); setStatus("DRAFT"); }
+        if (status === "DRAFT" && uq.page === 0) await Promise.all([load(), uq.refresh()]);
+        else { uq.setPage(0); setStatus("DRAFT"); void uq.refresh(); }
       } catch (reason) {
         setError((reason as ApiError).message || "Question could not be saved.");
       } finally { setBusy(false); }
@@ -267,8 +274,8 @@ export default function QuestionBankPage() {
       const { data } = await api.post<Version>(path, { ...form, questionType: apiChoiceType, subjectName: form.subjectName.trim() });
       setSelected(data); setRevisionOf(null); setForm(emptyForm());
       setSuccess(`Draft version ${data.versionNumber} saved.`);
-      if (status === "DRAFT" && page === 0) await load();
-      else { setPage(0); setStatus("DRAFT"); }
+      if (status === "DRAFT" && uq.page === 0) await Promise.all([load(), uq.refresh()]);
+      else { uq.setPage(0); setStatus("DRAFT"); void uq.refresh(); }
     } catch (reason) {
       setError((reason as ApiError).message || "Question could not be saved.");
     } finally { setBusy(false); }
@@ -356,62 +363,105 @@ export default function QuestionBankPage() {
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 
         <Box component="section" aria-labelledby="questions-heading" sx={sectionSx}>
-          <Typography id="questions-heading" variant="h6">Question versions ({items.length})</Typography>
-          <Stack direction={{ xs: "column", md: "row" }} spacing={1} sx={{ my: 2 }}>
-            <TextField select size="small" label="Status" value={status}
-              onChange={(e) => { setStatus(e.target.value as Status); setPage(0); }} sx={{ minWidth: 140 }}>
-              <MenuItem value="PUBLISHED">Published</MenuItem>
-              <MenuItem value="DRAFT">Draft</MenuItem>
-            </TextField>
-            <TextField size="small" label="Subject name" value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} />
-            <Button variant="outlined" onClick={() => { setPage(0); setSubject(subjectFilter.trim()); setError(""); }}>
-              Apply
-            </Button>
-            <TextField select size="small" label="Difficulty" value={difficulty}
-              onChange={(e) => { setPage(0); setDifficulty(e.target.value); }} sx={{ minWidth: 140 }}>
-              <MenuItem value="">All</MenuItem>
-              {["EASY", "MEDIUM", "HARD"].map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
-            </TextField>
-            <TextField select size="small" label="Type" value={type}
-              onChange={(e) => { setPage(0); setType(e.target.value); }} sx={{ minWidth: 170 }}>
-              <MenuItem value="">All</MenuItem>
-              {QUESTION_TYPE_OPTIONS.map((opt) => (
-                <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-
-          {loading ? <CircularProgress aria-label="Loading questions" /> : items.length === 0 ? (
-            <Typography color="text.secondary">No question versions match these filters.</Typography>
-          ) : (
-            <Stack spacing={1.25}>
-              {paginate(items, page, pageSize).map((item) => (
-                <Box key={item.questionVersionId} sx={{ border: 1, borderColor: "divider", borderRadius: 2.5, p: 2, bgcolor: "#F8FAFC", overflowWrap: "anywhere" }}>
-                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
-                    <Box sx={{ flexGrow: 1 }}>
-                      <Typography sx={{ fontWeight: 600 }}>{item.text}</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {item.difficulty} · {item.questionType.replaceAll("_", " ")} · Subject: {item.subjectName ?? item.subjectId}
-                      </Typography>
-                    </Box>
-                    <Chip label={item.status} size="small" color={item.status === "PUBLISHED" ? "success" : "default"} />
-                    <Button size="small" variant="outlined" disabled={busy} onClick={() => void openVersion(item.questionVersionId)}>
-                      View
-                    </Button>
-                  </Stack>
-                </Box>
-              ))}
+          <Stack spacing={2}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+              <Typography id="questions-heading" variant="h6">Question versions ({uq.totalElements})</Typography>
+              {uq.rows.length > 0 && (
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => uq.toggleSelectAllOnPage(uq.rows.map((r) => String(r.id ?? r.questionVersionId)))}
+                >
+                  {uq.rows.every((r) => uq.selectedIds.includes(String(r.id ?? r.questionVersionId)))
+                    ? "Unselect page"
+                    : "Select page"}
+                </Button>
+              )}
             </Stack>
-          )}
 
-          <PaginationBar
-            totalItems={items.length}
-            page={page}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-            pageSizeOptions={[5, 10, 20, 50]}
-          />
+            <UnifiedFilterToolbar
+              metadata={uq.metadata}
+              searchInput={uq.searchInput}
+              onSearchInputChange={uq.setSearchInput}
+              onSearchSubmit={uq.submitSearchNow}
+              filters={uq.filters}
+              combinator={uq.combinator}
+              onApplyFilters={uq.applyFilters}
+              dateRange={uq.dateRange}
+              onApplyDateRange={uq.applyDateRange}
+              sort={uq.sort}
+              onApplySort={uq.applySort}
+              totalElements={uq.totalElements}
+              selectedCount={uq.selectedIds.length}
+              loading={uq.loading}
+              exporting={uq.exporting}
+              error={uq.error}
+              notice={uq.notice}
+              onDismissError={() => uq.setError("")}
+              onDismissNotice={() => uq.setNotice("")}
+              onClearAll={uq.clearAll}
+              onRefresh={() => {
+                void uq.refresh();
+                void load();
+              }}
+              presets={uq.presets}
+              activePresetId={uq.activePresetId}
+              onApplyPreset={uq.applyPreset}
+              onSavePreset={uq.savePreset}
+              onDeletePreset={uq.deletePreset}
+              onSetDefaultPreset={uq.setDefaultPreset}
+              onExport={uq.runExport}
+              placeholder="Search question text, subject, type, difficulty..."
+            />
+
+            {uq.loading ? (
+              <Box sx={{ py: 3, display: "flex", justifyContent: "center" }}>
+                <CircularProgress aria-label="Loading questions" />
+              </Box>
+            ) : uq.rows.length === 0 ? (
+              <Typography color="text.secondary">No question versions match the current search and filter criteria.</Typography>
+            ) : (
+              <Stack spacing={1.25}>
+                {uq.rows.map((item) => {
+                  const rowId = String(item.id ?? item.questionVersionId);
+                  const text = String(item.questionText ?? item.text ?? "");
+                  const qType = String(item.questionType ?? "");
+                  const subjectLabel = String(item.subjectName ?? item.subjectId ?? "—");
+                  return (
+                    <Box key={rowId} sx={{ border: 1, borderColor: uq.selectedIds.includes(rowId) ? "primary.main" : "divider", borderRadius: 2.5, p: 2, bgcolor: "#F8FAFC", overflowWrap: "anywhere" }}>
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
+                        <Checkbox
+                          size="small"
+                          checked={uq.selectedIds.includes(rowId)}
+                          onChange={() => uq.toggleSelectId(rowId)}
+                          slotProps={{ input: { "aria-label": `Select question ${rowId}` } }}
+                        />
+                        <Box sx={{ flexGrow: 1 }}>
+                          <Typography sx={{ fontWeight: 600 }}>{text}</Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            {item.difficulty} · {qType.replaceAll("_", " ")} · Subject: {subjectLabel}
+                          </Typography>
+                        </Box>
+                        <Chip label={String(item.status)} size="small" color={item.status === "PUBLISHED" ? "success" : "default"} />
+                        <Button size="small" variant="outlined" disabled={busy} onClick={() => void openVersion(rowId)}>
+                          View
+                        </Button>
+                      </Stack>
+                    </Box>
+                  );
+                })}
+              </Stack>
+            )}
+
+            <PaginationBar
+              totalItems={uq.totalElements}
+              page={uq.page}
+              pageSize={uq.size}
+              onPageChange={uq.setPage}
+              onPageSizeChange={uq.setSize}
+              pageSizeOptions={[10, 20, 50, 100]}
+            />
+          </Stack>
         </Box>
 
         {selected && (

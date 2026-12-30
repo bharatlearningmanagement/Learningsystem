@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -20,8 +21,11 @@ import { canTransitionWorkflow, roleDisplayLabel } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import { useUserDirectory } from "../../shared/useUserDirectory";
 import PageGuideCard from "./PageGuideCard";
+import PaginationBar from "./PaginationBar";
 import RecordOwnershipDetails from "./RecordOwnershipDetails";
 import WorkflowTimeline, { type WorkflowTimelineStep } from "./WorkflowTimeline";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type Workflow = {
   id: string;
@@ -100,6 +104,14 @@ export default function ApprovalWorkflowsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const uq = useUnifiedQuery<Workflow>({
+    pageKey: "academic-approvals",
+    moduleKey: "approvals",
+    resourceKey: "academic-approvals",
+    endpointBase: "/v1/academic/approvals",
+    initialPageSize: 20,
+  });
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -148,7 +160,7 @@ export default function ApprovalWorkflowsPage() {
       setSubmitEntityId("");
       setSubmitRemarks("");
       setSuccess("Submitted for multi-stage approval.");
-      await load();
+      await Promise.all([load(), uq.refresh()]);
     } catch (reason) {
       setError((reason as ApiError).message || "Could not submit workflow.");
     } finally {
@@ -176,7 +188,7 @@ export default function ApprovalWorkflowsPage() {
         remarks: remarks.trim() || null,
       });
       setSuccess(`Workflow moved to ${data.currentStage.replaceAll("_", " ")} (${data.status}).`);
-      await load();
+      await Promise.all([load(), uq.refresh()]);
       await inspect(data);
     } catch (reason) {
       setError((reason as ApiError).message || "Could not transition workflow.");
@@ -196,21 +208,6 @@ export default function ApprovalWorkflowsPage() {
     }),
     [workflows, currentUserId],
   );
-
-  const visibleWorkflows = useMemo(() => {
-    switch (tab) {
-      case "approvals":
-        return workflows.filter((w) => ["PENDING", "IN_REVIEW"].includes(w.status));
-      case "submissions":
-        return workflows.filter((w) => currentUserId && w.submittedBy === currentUserId);
-      case "returned":
-        return workflows.filter((w) => ["RETURNED", "CHANGES_REQUESTED"].includes(w.status));
-      case "history":
-        return workflows.filter((w) =>
-          ["APPROVED", "REJECTED", "CANCELLED", "WITHDRAWN"].includes(w.status),
-        );
-    }
-  }, [workflows, tab, currentUserId]);
 
   const selectedTimelineSteps: WorkflowTimelineStep[] = useMemo(() => {
     if (!selected) return [];
@@ -370,68 +367,125 @@ export default function ApprovalWorkflowsPage() {
                 </MenuItem>
               ))}
             </TextField>
-            <Button size="small" onClick={() => void load()} disabled={loading}>
+            <Button size="small" onClick={() => { void load(); void uq.refresh(); }} disabled={loading}>
               Refresh
             </Button>
           </Stack>
 
-          {loading ? (
-            <CircularProgress size={28} />
-          ) : visibleWorkflows.length === 0 ? (
-            <Typography color="text.secondary">No records in this view.</Typography>
+          <Box sx={{ mb: 2 }}>
+            <UnifiedFilterToolbar
+              metadata={uq.metadata}
+              searchInput={uq.searchInput}
+              onSearchInputChange={uq.setSearchInput}
+              onSearchSubmit={uq.submitSearchNow}
+              filters={uq.filters}
+              combinator={uq.combinator}
+              onApplyFilters={uq.applyFilters}
+              dateRange={uq.dateRange}
+              onApplyDateRange={uq.applyDateRange}
+              sort={uq.sort}
+              onApplySort={uq.applySort}
+              totalElements={uq.totalElements}
+              selectedCount={uq.selectedIds.length}
+              loading={uq.loading}
+              exporting={uq.exporting}
+              error={uq.error}
+              notice={uq.notice}
+              onDismissError={() => uq.setError("")}
+              onDismissNotice={() => uq.setNotice("")}
+              onClearAll={uq.clearAll}
+              onRefresh={() => {
+                void uq.refresh();
+                void load();
+              }}
+              presets={uq.presets}
+              activePresetId={uq.activePresetId}
+              onApplyPreset={uq.applyPreset}
+              onSavePreset={uq.savePreset}
+              onDeletePreset={uq.deletePreset}
+              onSetDefaultPreset={uq.setDefaultPreset}
+              onExport={uq.runExport}
+              placeholder="Search approval type, stage, status, entity ID..."
+            />
+          </Box>
+
+          {uq.loading ? (
+            <Box sx={{ py: 3, display: "flex", justifyContent: "center" }}>
+              <CircularProgress size={28} />
+            </Box>
+          ) : uq.rows.length === 0 ? (
+            <Typography color="text.secondary">No approval workflows match the current search and filter criteria.</Typography>
           ) : (
-            <Stack spacing={1.25}>
-              {visibleWorkflows.map((wf) => {
-                const submitter = resolveActor(wf.submittedBy);
-                return (
-                  <Box
-                    key={wf.id}
-                    sx={{
-                      p: 1.75,
-                      border: 1,
-                      borderRadius: 2,
-                      borderColor: selected?.id === wf.id ? "primary.main" : "divider",
-                    }}
-                  >
-                    <Stack
-                      direction={{ xs: "column", sm: "row" }}
-                      spacing={1}
-                      sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+            <>
+              <Stack spacing={1.25}>
+                {uq.rows.map((wf) => {
+                  const submitter = resolveActor(wf.submittedBy);
+                  return (
+                    <Box
+                      key={wf.id}
+                      sx={{
+                        p: 1.75,
+                        border: 1,
+                        borderRadius: 2,
+                        borderColor: selected?.id === wf.id || uq.selectedIds.includes(wf.id) ? "primary.main" : "divider",
+                      }}
                     >
-                      <Box sx={{ overflowWrap: "anywhere" }}>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5 }}>
-                          <Chip size="small" label={wf.entityType} variant="outlined" />
-                          <Chip size="small" color="info" label={wf.currentStage.replaceAll("_", " ")} />
-                          <Chip
+                      <Stack
+                        direction={{ xs: "column", sm: "row" }}
+                        spacing={1}
+                        sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+                      >
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", minWidth: 0 }}>
+                          <Checkbox
                             size="small"
-                            label={wf.status}
-                            color={
-                              wf.status === "APPROVED"
-                                ? "success"
-                                : wf.status === "REJECTED" || wf.status === "RETURNED"
-                                  ? "error"
-                                  : "warning"
-                            }
+                            checked={uq.selectedIds.includes(wf.id)}
+                            onChange={() => uq.toggleSelectId(wf.id)}
+                            slotProps={{ input: { "aria-label": `Select workflow ${wf.entityId}` } }}
                           />
+                          <Box sx={{ overflowWrap: "anywhere" }}>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5 }}>
+                              <Chip size="small" label={wf.entityType} variant="outlined" />
+                              <Chip size="small" color="info" label={wf.currentStage.replaceAll("_", " ")} />
+                              <Chip
+                                size="small"
+                                label={wf.status}
+                                color={
+                                  wf.status === "APPROVED"
+                                    ? "success"
+                                    : wf.status === "REJECTED" || wf.status === "RETURNED"
+                                      ? "error"
+                                      : "warning"
+                                }
+                              />
+                            </Stack>
+                            <Typography variant="body2">
+                              Submitted by <strong>{submitter?.name ?? wf.submittedBy}</strong>
+                              {submitter?.roleLabel && submitter.roleLabel !== "—" ? ` (${submitter.roleLabel})` : ""}
+                              {" · "}
+                              {new Date(wf.submittedAt).toLocaleString()}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              Pending with: <strong>{pendingWithLabel(wf.currentStage, wf.status)}</strong> · Ref: {wf.entityId}
+                            </Typography>
+                          </Box>
                         </Stack>
-                        <Typography variant="body2">
-                          Submitted by <strong>{submitter?.name ?? wf.submittedBy}</strong>
-                          {submitter?.roleLabel && submitter.roleLabel !== "—" ? ` (${submitter.roleLabel})` : ""}
-                          {" · "}
-                          {new Date(wf.submittedAt).toLocaleString()}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          Pending with: <strong>{pendingWithLabel(wf.currentStage, wf.status)}</strong> · Ref: {wf.entityId}
-                        </Typography>
-                      </Box>
-                      <Button size="small" variant="outlined" onClick={() => void inspect(wf)}>
-                        View details &amp; timeline
-                      </Button>
-                    </Stack>
-                  </Box>
-                );
-              })}
-            </Stack>
+                        <Button size="small" variant="outlined" onClick={() => void inspect(wf)}>
+                          View details &amp; timeline
+                        </Button>
+                      </Stack>
+                    </Box>
+                  );
+                })}
+              </Stack>
+              <PaginationBar
+                totalItems={uq.totalElements}
+                page={uq.page}
+                pageSize={uq.size}
+                onPageChange={uq.setPage}
+                onPageSizeChange={uq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
+            </>
           )}
         </Paper>
 

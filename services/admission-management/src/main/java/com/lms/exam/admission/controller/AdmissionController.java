@@ -1,11 +1,15 @@
 package com.lms.exam.admission.controller;
 
 import com.lms.exam.admission.dto.AdmissionDtos.*;
+import com.lms.exam.admission.query.AdmissionUnifiedQueryService;
 import com.lms.exam.admission.security.AdmissionActor;
 import com.lms.exam.admission.service.AdmissionService;
+import com.lms.exam.query.metadata.ResolvedFilterMetadataResponse;
+import com.lms.exam.query.model.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -21,9 +25,83 @@ import java.util.UUID;
 public class AdmissionController {
 
     private final AdmissionService service;
+    private final AdmissionUnifiedQueryService queryService;
 
-    public AdmissionController(AdmissionService service) {
+    public AdmissionController(AdmissionService service, AdmissionUnifiedQueryService queryService) {
         this.service = service;
+        this.queryService = queryService;
+    }
+
+    @GetMapping("/metadata")
+    @Operation(summary = "Return role-authorised filter & export metadata for Admission Applications")
+    public ResolvedFilterMetadataResponse metadata(
+            JwtAuthenticationToken auth,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        return queryService.metadata(AdmissionActor.from(auth, tenantId));
+    }
+
+    @PostMapping("/query")
+    @Operation(summary = "Execute Unified Search + Field Filters + Date Range + Sort + Pagination query")
+    public UnifiedQueryResponse<AdmissionUnifiedQueryService.AdmissionQueryRow> unifiedQuery(
+            @RequestBody(required = false) UnifiedQueryRequest request,
+            @RequestParam(defaultValue = "false") boolean pendingOnly,
+            JwtAuthenticationToken auth,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        return queryService.query(AdmissionActor.from(auth, tenantId), request, pendingOnly);
+    }
+
+    @PostMapping("/count")
+    @Operation(summary = "Count records matching Unified Query conditions")
+    public CountResponse unifiedCount(
+            @RequestBody(required = false) UnifiedQueryRequest request,
+            @RequestParam(defaultValue = "false") boolean pendingOnly,
+            JwtAuthenticationToken auth,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        return queryService.count(AdmissionActor.from(auth, tenantId), request, pendingOnly);
+    }
+
+    @PostMapping("/exports")
+    @Operation(summary = "Export filtered, current-page, selected, or authorised admissions as CSV/XLSX/PDF")
+    public ResponseEntity<?> unifiedExport(
+            @RequestBody ExportRequest request,
+            @RequestParam(defaultValue = "false") boolean pendingOnly,
+            JwtAuthenticationToken auth,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        var outcome = queryService.executeExport(AdmissionActor.from(auth, tenantId), request, pendingOnly);
+        if (outcome.async()) {
+            return ResponseEntity.accepted().body(outcome.job());
+        }
+        var res = outcome.syncResult();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + res.fileName().replace("\"", "_") + "\"")
+                .header(HttpHeaders.CONTENT_TYPE, res.contentType())
+                .header("X-Export-Query-Digest", res.queryDigest())
+                .header("X-Export-Record-Count", String.valueOf(res.recordCount()))
+                .body(res.content());
+    }
+
+    @GetMapping("/exports/jobs/{jobId}")
+    @Operation(summary = "Inspect export job status and download availability")
+    public ExportJobView exportJobStatus(
+            @PathVariable UUID jobId,
+            JwtAuthenticationToken auth,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        return queryService.getExportJob(AdmissionActor.from(auth, tenantId), jobId);
+    }
+
+    @GetMapping("/exports/jobs/{jobId}/download")
+    @Operation(summary = "Download completed export job artifact")
+    public ResponseEntity<byte[]> downloadExportJob(
+            @PathVariable UUID jobId,
+            JwtAuthenticationToken auth,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        var payload = queryService.downloadExportJob(AdmissionActor.from(auth, tenantId), jobId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + payload.fileName().replace("\"", "_") + "\"")
+                .header(HttpHeaders.CONTENT_TYPE, payload.contentType())
+                .header("X-Export-Query-Digest", payload.queryDigest())
+                .header("X-Export-Record-Count", String.valueOf(payload.totalRecords()))
+                .body(payload.content());
     }
 
     @GetMapping("/dashboard")

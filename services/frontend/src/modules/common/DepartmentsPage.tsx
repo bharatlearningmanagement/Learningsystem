@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -24,8 +25,10 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { IIMTU_NAME, iimtuDisplayName } from "../../shared/brandConfig";
 import { useTenantStore } from "../../shared/tenantStore";
-import PaginationBar, { paginate } from "./PaginationBar";
+import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type AcademicStatus = "ACTIVE" | "INACTIVE";
 
@@ -69,13 +72,19 @@ export default function DepartmentsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [activeTab, setActiveTab] = useState<string>("all");
   const [deptFilterId, setDeptFilterId] = useState<string>("");
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const uq = useUnifiedQuery<Department>({
+    pageKey: "admin-departments",
+    moduleKey: "role-management",
+    resourceKey: "departments",
+    endpointBase: "/v1/departments",
+    initialPageSize: 10,
+  });
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -125,7 +134,7 @@ export default function DepartmentsPage() {
         status: nextStatus,
       });
       setSuccess(`Department "${dept.name}" marked ${nextStatus}.`);
-      await loadAll();
+      await Promise.all([loadAll(), uq.refresh()]);
     } catch (reason) {
       setError((reason as ApiError).message || "Department status could not be updated.");
     } finally {
@@ -202,7 +211,14 @@ export default function DepartmentsPage() {
                 const id = e.target.value;
                 setDeptFilterId(id);
                 setActiveTab(id || "all");
-                setPage(0);
+                if (id) {
+                  const chosen = departments.find((d) => d.id === id);
+                  if (chosen) {
+                    uq.upsertQuickFilter("code", "EQUALS", chosen.code);
+                  }
+                } else {
+                  uq.upsertQuickFilter("code", "EQUALS", "");
+                }
               }}
             >
               <MenuItem value="">All Departments ({departments.length})</MenuItem>
@@ -233,14 +249,53 @@ export default function DepartmentsPage() {
             ))}
           </Tabs>
 
-          {loading ? (
+          {activeTab === "all" && (
+            <Box sx={{ mb: 2.5 }}>
+              <UnifiedFilterToolbar
+                metadata={uq.metadata}
+                searchInput={uq.searchInput}
+                onSearchInputChange={uq.setSearchInput}
+                onSearchSubmit={uq.submitSearchNow}
+                filters={uq.filters}
+                combinator={uq.combinator}
+                onApplyFilters={uq.applyFilters}
+                dateRange={uq.dateRange}
+                onApplyDateRange={uq.applyDateRange}
+                sort={uq.sort}
+                onApplySort={uq.applySort}
+                totalElements={uq.totalElements}
+                selectedCount={uq.selectedIds.length}
+                loading={uq.loading}
+                exporting={uq.exporting}
+                error={uq.error}
+                notice={uq.notice}
+                onDismissError={() => uq.setError("")}
+                onDismissNotice={() => uq.setNotice("")}
+                onClearAll={uq.clearAll}
+                onRefresh={() => {
+                  void uq.refresh();
+                  void loadAll();
+                }}
+                presets={uq.presets}
+                activePresetId={uq.activePresetId}
+                onApplyPreset={uq.applyPreset}
+                onSavePreset={uq.savePreset}
+                onDeletePreset={uq.deletePreset}
+                onSetDefaultPreset={uq.setDefaultPreset}
+                onExport={uq.runExport}
+                placeholder="Search department name, code, email..."
+              />
+            </Box>
+          )}
+
+          {loading || (activeTab === "all" && uq.loading) ? (
             <Box sx={{ py: 4, display: "flex", justifyContent: "center" }}>
               <CircularProgress aria-label="Loading departments" />
             </Box>
           ) : activeTab === "all" ? (
-            filteredDepts.length === 0 ? (
+            uq.rows.length === 0 ? (
               <Alert severity="info">
-                No departments configured yet. Click <strong>+ New Department</strong> to create your first department.
+                No departments match the current search and filter criteria.
               </Alert>
             ) : (
               <>
@@ -248,6 +303,14 @@ export default function DepartmentsPage() {
                   <Table size="small">
                     <TableHead>
                       <TableRow>
+                        <TableCell padding="checkbox">
+                          <Checkbox
+                            size="small"
+                            checked={uq.rows.length > 0 && uq.rows.every((d) => uq.selectedIds.includes(d.id))}
+                            onChange={() => uq.toggleSelectAllOnPage(uq.rows.map((d) => d.id))}
+                            slotProps={{ input: { "aria-label": "Select all departments on page" } }}
+                          />
+                        </TableCell>
                         <TableCell><strong>Department Name</strong></TableCell>
                         <TableCell><strong>Code</strong></TableCell>
                         <TableCell><strong>University</strong></TableCell>
@@ -257,8 +320,16 @@ export default function DepartmentsPage() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {paginate(filteredDepts, page, pageSize).map((dept) => (
-                        <TableRow key={dept.id} hover>
+                      {uq.rows.map((dept) => (
+                        <TableRow key={dept.id} hover selected={uq.selectedIds.includes(dept.id)}>
+                          <TableCell padding="checkbox">
+                            <Checkbox
+                              size="small"
+                              checked={uq.selectedIds.includes(dept.id)}
+                              onChange={() => uq.toggleSelectId(dept.id)}
+                              slotProps={{ input: { "aria-label": `Select ${dept.name}` } }}
+                            />
+                          </TableCell>
                           <TableCell>
                             <Typography variant="body2" sx={{ fontWeight: 700 }}>{dept.name}</Typography>
                           </TableCell>
@@ -300,12 +371,12 @@ export default function DepartmentsPage() {
                   </Table>
                 </Box>
                 <PaginationBar
-                  totalItems={filteredDepts.length}
-                  page={page}
-                  pageSize={pageSize}
-                  onPageChange={setPage}
-                  onPageSizeChange={setPageSize}
-                  pageSizeOptions={[5, 10, 20, 50]}
+                  totalItems={uq.totalElements}
+                  page={uq.page}
+                  pageSize={uq.size}
+                  onPageChange={uq.setPage}
+                  onPageSizeChange={uq.setSize}
+                  pageSizeOptions={[10, 20, 50, 100]}
                 />
               </>
             )

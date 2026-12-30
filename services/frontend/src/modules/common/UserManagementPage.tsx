@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -11,6 +12,8 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   Table,
   TableBody,
   TableCell,
@@ -26,6 +29,8 @@ import { isRoleVisibleInHierarchy, roleDisplayLabel } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type AuthUser = {
   id: string;
@@ -76,6 +81,7 @@ export default function UserManagementPage() {
     role === "PLATFORM_SUPER_ADMIN" ||
     role === "MULTI_UNIVERSITY_ADMIN";
 
+  const [tab, setTab] = useState<"assignments" | "profiles">("assignments");
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [profiles, setProfiles] = useState<RoleUserProfile[]>([]);
   const [assignments, setAssignments] = useState<UniAssignment[]>([]);
@@ -86,6 +92,15 @@ export default function UserManagementPage() {
   const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const profileUq = useUnifiedQuery<Record<string, any>>({
+    pageKey: "admin-user-profiles",
+    moduleKey: "role-management",
+    resourceKey: "users",
+    endpointBase: "/v1/users",
+    initialPageSize: 10,
+    enabled: tab === "profiles",
+  });
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -255,6 +270,115 @@ export default function UserManagementPage() {
         {directoryWarning && <Alert severity="warning" onClose={() => setDirectoryWarning("")}>{directoryWarning}</Alert>}
 
         <Paper sx={sectionSx}>
+          <Tabs
+            value={tab}
+            onChange={(_, v) => setTab(v)}
+            sx={{ borderBottom: 1, borderColor: "divider", mb: 2.5 }}
+          >
+            <Tab value="assignments" label={`Auth & Role Assignments (${staffRows.length})`} />
+            <Tab value="profiles" label={`User Profiles Directory (${profileUq.totalElements})`} />
+          </Tabs>
+
+          {tab === "profiles" ? (
+            <Stack spacing={2}>
+              <UnifiedFilterToolbar
+                metadata={profileUq.metadata}
+                searchInput={profileUq.searchInput}
+                onSearchInputChange={profileUq.setSearchInput}
+                onSearchSubmit={profileUq.submitSearchNow}
+                filters={profileUq.filters}
+                combinator={profileUq.combinator}
+                onApplyFilters={profileUq.applyFilters}
+                dateRange={profileUq.dateRange}
+                onApplyDateRange={profileUq.applyDateRange}
+                sort={profileUq.sort}
+                onApplySort={profileUq.applySort}
+                totalElements={profileUq.totalElements}
+                selectedCount={profileUq.selectedIds.length}
+                loading={profileUq.loading}
+                exporting={profileUq.exporting}
+                error={profileUq.error}
+                notice={profileUq.notice}
+                onDismissError={() => profileUq.setError("")}
+                onDismissNotice={() => profileUq.setNotice("")}
+                onClearAll={profileUq.clearAll}
+                onRefresh={() => void profileUq.refresh()}
+                presets={profileUq.presets}
+                activePresetId={profileUq.activePresetId}
+                onApplyPreset={profileUq.applyPreset}
+                onSavePreset={profileUq.savePreset}
+                onDeletePreset={profileUq.deletePreset}
+                onSetDefaultPreset={profileUq.setDefaultPreset}
+                onExport={profileUq.runExport}
+                placeholder="Search username, full name, email, employee ID..."
+              />
+              {profileUq.loading ? (
+                <Box sx={{ py: 4, display: "flex", justifyContent: "center" }}>
+                  <CircularProgress aria-label="Loading user profiles" />
+                </Box>
+              ) : profileUq.rows.length === 0 ? (
+                <Alert severity="info">No user profiles match the current search and filter criteria.</Alert>
+              ) : (
+                <>
+                  <Box sx={{ overflowX: "auto" }}>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell padding="checkbox">
+                            <Checkbox
+                              size="small"
+                              checked={profileUq.rows.length > 0 && profileUq.rows.every((r) => profileUq.selectedIds.includes(String(r.id)))}
+                              onChange={() => profileUq.toggleSelectAllOnPage(profileUq.rows.map((r) => String(r.id)))}
+                              slotProps={{ input: { "aria-label": "Select all profiles on page" } }}
+                            />
+                          </TableCell>
+                          <TableCell><strong>Full Name</strong></TableCell>
+                          <TableCell><strong>Username</strong></TableCell>
+                          <TableCell><strong>Email ID</strong></TableCell>
+                          <TableCell><strong>Department</strong></TableCell>
+                          <TableCell><strong>Role</strong></TableCell>
+                          <TableCell><strong>Status</strong></TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {profileUq.rows.map((r) => (
+                          <TableRow key={String(r.id)} hover selected={profileUq.selectedIds.includes(String(r.id))}>
+                            <TableCell padding="checkbox">
+                              <Checkbox
+                                size="small"
+                                checked={profileUq.selectedIds.includes(String(r.id))}
+                                onChange={() => profileUq.toggleSelectId(String(r.id))}
+                                slotProps={{ input: { "aria-label": `Select ${r.displayName || r.username}` } }}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Typography variant="body2" sx={{ fontWeight: 700 }}>{r.displayName || "—"}</Typography>
+                            </TableCell>
+                            <TableCell>{r.username || "—"}</TableCell>
+                            <TableCell>{r.officialEmail ? <code>{r.officialEmail}</code> : "—"}</TableCell>
+                            <TableCell>{r.departmentName || "—"}</TableCell>
+                            <TableCell>{r.roleName || r.roleCode || "—"}</TableCell>
+                            <TableCell>
+                              <Chip size="small" color={r.activationStatus === "ACTIVE" ? "success" : "default"} label={r.activationStatus || r.approvalStatus || "—"} />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Box>
+                  <PaginationBar
+                    totalItems={profileUq.totalElements}
+                    page={profileUq.page}
+                    pageSize={profileUq.size}
+                    onPageChange={profileUq.setPage}
+                    onPageSizeChange={profileUq.setSize}
+                    pageSizeOptions={[10, 20, 50, 100]}
+                  />
+                </>
+              )}
+            </Stack>
+          ) : (
+            <>
           <Stack
             direction={{ xs: "column", sm: "row" }}
             spacing={1.5}
@@ -380,6 +504,8 @@ export default function UserManagementPage() {
                 onPageSizeChange={setPageSize}
                 pageSizeOptions={[5, 10, 20, 50]}
               />
+            </>
+          )}
             </>
           )}
         </Paper>

@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -21,6 +22,9 @@ import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PageGuideCard from "./PageGuideCard";
+import PaginationBar from "./PaginationBar";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type SubjectType = "THEORY" | "PRACTICAL" | "LABORATORY" | "PROJECT" | "VIVA" | "ELECTIVE";
 type AcademicStatus = "ACTIVE" | "INACTIVE";
@@ -87,7 +91,7 @@ export default function SubjectsPage() {
   const [universities, setUniversities] = useState<University[]>([]);
   const [structures, setStructures] = useState<Structure[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [mappings, setMappings] = useState<Mapping[]>([]);
+  const [, setMappings] = useState<Mapping[]>([]);
 
   const [subjectForm, setSubjectForm] = useState({
     universityId: "",
@@ -113,6 +117,23 @@ export default function SubjectsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const subjectsUq = useUnifiedQuery<Subject>({
+    pageKey: "academic-subjects",
+    moduleKey: "academic",
+    resourceKey: "academic-subjects",
+    endpointBase: "/v1/academic/subjects",
+    initialPageSize: 10,
+    enabled: tab === "subjects",
+  });
+  const mappingsUq = useUnifiedQuery<Mapping>({
+    pageKey: "academic-programme-subject-mappings",
+    moduleKey: "academic",
+    resourceKey: "academic-programme-subject-mappings",
+    endpointBase: "/v1/academic/programme-subject-mappings",
+    initialPageSize: 10,
+    enabled: tab === "mappings",
+  });
 
   useEffect(() => {
     if (!canSelectUniversity && activeUniversityId) {
@@ -276,28 +297,78 @@ export default function SubjectsPage() {
                   Add subject
                 </Button>
               </Stack>
-              {subjects.map((sub) => (
-                <Box key={sub.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+              <UnifiedFilterToolbar
+                metadata={subjectsUq.metadata}
+                searchInput={subjectsUq.searchInput}
+                onSearchInputChange={subjectsUq.setSearchInput}
+                onSearchSubmit={subjectsUq.submitSearchNow}
+                filters={subjectsUq.filters}
+                combinator={subjectsUq.combinator}
+                onApplyFilters={subjectsUq.applyFilters}
+                dateRange={subjectsUq.dateRange}
+                onApplyDateRange={subjectsUq.applyDateRange}
+                sort={subjectsUq.sort}
+                onApplySort={subjectsUq.applySort}
+                totalElements={subjectsUq.totalElements}
+                selectedCount={subjectsUq.selectedIds.length}
+                loading={subjectsUq.loading}
+                exporting={subjectsUq.exporting}
+                error={subjectsUq.error}
+                notice={subjectsUq.notice}
+                onDismissError={() => subjectsUq.setError("")}
+                onDismissNotice={() => subjectsUq.setNotice("")}
+                onClearAll={subjectsUq.clearAll}
+                onRefresh={() => void subjectsUq.refresh()}
+                presets={subjectsUq.presets}
+                activePresetId={subjectsUq.activePresetId}
+                onApplyPreset={subjectsUq.applyPreset}
+                onSavePreset={subjectsUq.savePreset}
+                onDeletePreset={subjectsUq.deletePreset}
+                onSetDefaultPreset={subjectsUq.setDefaultPreset}
+                onExport={subjectsUq.runExport}
+                placeholder="Search subject code, name, type, status..."
+              />
+              {subjectsUq.rows.map((sub) => (
+                <Box key={sub.id} sx={{ p: 1.75, border: 1, borderColor: subjectsUq.selectedIds.includes(sub.id) ? "primary.main" : "divider", borderRadius: 2 }}>
                   <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-                    <Box>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                        <Typography sx={{ fontWeight: 700 }}>{sub.subjectName} ({sub.subjectCode})</Typography>
-                        <Chip size="small" label={sub.subjectType} variant="outlined" />
-                        <Chip size="small" label={`${sub.defaultCredits} credits`} />
-                      </Stack>
-                      <Typography variant="body2" color="text.secondary">{sub.universityName}</Typography>
-                    </Box>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Checkbox
+                        size="small"
+                        checked={subjectsUq.selectedIds.includes(sub.id)}
+                        onChange={() => subjectsUq.toggleSelectId(sub.id)}
+                        slotProps={{ input: { "aria-label": `Select ${sub.subjectCode}` } }}
+                      />
+                      <Box>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                          <Typography sx={{ fontWeight: 700 }}>{sub.subjectName} ({sub.subjectCode})</Typography>
+                          <Chip size="small" label={sub.subjectType} variant="outlined" />
+                          <Chip size="small" label={`${sub.defaultCredits} credits`} />
+                        </Stack>
+                        <Typography variant="body2" color="text.secondary">{sub.universityName}</Typography>
+                      </Box>
+                    </Stack>
                     <Button size="small" disabled={busy} onClick={() => void mutate(
                       () => api.post(`/v1/academic/subjects/${sub.id}/status`, {
                         version: sub.version, status: sub.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
                       }).then(() => undefined),
                       "Subject status updated."
-                    )}>
+                    ).then(() => void subjectsUq.refresh())}>
                       {sub.status === "ACTIVE" ? "Deactivate" : "Activate"}
                     </Button>
                   </Stack>
                 </Box>
               ))}
+              {subjectsUq.rows.length === 0 && !subjectsUq.loading && (
+                <Typography color="text.secondary">No subjects match the current search and filter criteria.</Typography>
+              )}
+              <PaginationBar
+                totalItems={subjectsUq.totalElements}
+                page={subjectsUq.page}
+                pageSize={subjectsUq.size}
+                onPageChange={subjectsUq.setPage}
+                onPageSizeChange={subjectsUq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
             </Stack>
           ) : (
             <Stack spacing={2.5}>
@@ -362,37 +433,87 @@ export default function SubjectsPage() {
                 </Button>
               </Stack>
 
-              {mappings.length === 0 ? (
-                <Typography color="text.secondary">No subject mappings created yet.</Typography>
+              <UnifiedFilterToolbar
+                metadata={mappingsUq.metadata}
+                searchInput={mappingsUq.searchInput}
+                onSearchInputChange={mappingsUq.setSearchInput}
+                onSearchSubmit={mappingsUq.submitSearchNow}
+                filters={mappingsUq.filters}
+                combinator={mappingsUq.combinator}
+                onApplyFilters={mappingsUq.applyFilters}
+                dateRange={mappingsUq.dateRange}
+                onApplyDateRange={mappingsUq.applyDateRange}
+                sort={mappingsUq.sort}
+                onApplySort={mappingsUq.applySort}
+                totalElements={mappingsUq.totalElements}
+                selectedCount={mappingsUq.selectedIds.length}
+                loading={mappingsUq.loading}
+                exporting={mappingsUq.exporting}
+                error={mappingsUq.error}
+                notice={mappingsUq.notice}
+                onDismissError={() => mappingsUq.setError("")}
+                onDismissNotice={() => mappingsUq.setNotice("")}
+                onClearAll={mappingsUq.clearAll}
+                onRefresh={() => void mappingsUq.refresh()}
+                presets={mappingsUq.presets}
+                activePresetId={mappingsUq.activePresetId}
+                onApplyPreset={mappingsUq.applyPreset}
+                onSavePreset={mappingsUq.savePreset}
+                onDeletePreset={mappingsUq.deletePreset}
+                onSetDefaultPreset={mappingsUq.setDefaultPreset}
+                onExport={mappingsUq.runExport}
+                placeholder="Search programme, semester, subject code/name..."
+              />
+
+              {mappingsUq.rows.length === 0 && !mappingsUq.loading ? (
+                <Typography color="text.secondary">No subject mappings match the current search and filter criteria.</Typography>
               ) : (
-                mappings.map((m) => (
-                  <Box key={m.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
-                      <Box>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                          <Typography sx={{ fontWeight: 700 }}>
-                            {m.subjectName} ({m.effectiveSubjectCode})
-                          </Typography>
-                          <Chip size="small" label={m.isMandatory ? "Mandatory" : "Elective"}
-                            color={m.isMandatory ? "primary" : "default"} />
-                          <Chip size="small" label={`${m.credits} cr`} variant="outlined" />
-                          {m.phaseName && <Chip size="small" color="info" label={m.phaseName} />}
+                <>
+                  {mappingsUq.rows.map((m) => (
+                    <Box key={m.id} sx={{ p: 1.75, border: 1, borderColor: mappingsUq.selectedIds.includes(m.id) ? "primary.main" : "divider", borderRadius: 2 }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                          <Checkbox
+                            size="small"
+                            checked={mappingsUq.selectedIds.includes(m.id)}
+                            onChange={() => mappingsUq.toggleSelectId(m.id)}
+                            slotProps={{ input: { "aria-label": `Select mapping ${m.effectiveSubjectCode}` } }}
+                          />
+                          <Box>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                              <Typography sx={{ fontWeight: 700 }}>
+                                {m.subjectName} ({m.effectiveSubjectCode})
+                              </Typography>
+                              <Chip size="small" label={m.isMandatory ? "Mandatory" : "Elective"}
+                                color={m.isMandatory ? "primary" : "default"} />
+                              <Chip size="small" label={`${m.credits} cr`} variant="outlined" />
+                              {m.phaseName && <Chip size="small" color="info" label={m.phaseName} />}
+                            </Stack>
+                            <Typography variant="body2" color="text.secondary">
+                              {m.programmeName} (v{m.structureVersion}) → Year {m.academicYearNumber} · {m.semesterName}
+                            </Typography>
+                          </Box>
                         </Stack>
-                        <Typography variant="body2" color="text.secondary">
-                          {m.programmeName} (v{m.structureVersion}) → Year {m.academicYearNumber} · {m.semesterName}
-                        </Typography>
-                      </Box>
-                      <Button size="small" disabled={busy} onClick={() => void mutate(
-                        () => api.post(`/v1/academic/programme-subject-mappings/${m.id}/status`, {
-                          version: m.version, status: m.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
-                        }).then(() => undefined),
-                        "Mapping status updated."
-                      )}>
-                        {m.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                      </Button>
-                    </Stack>
-                  </Box>
-                ))
+                        <Button size="small" disabled={busy} onClick={() => void mutate(
+                          () => api.post(`/v1/academic/programme-subject-mappings/${m.id}/status`, {
+                            version: m.version, status: m.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+                          }).then(() => undefined),
+                          "Mapping status updated."
+                        ).then(() => void mappingsUq.refresh())}>
+                          {m.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                        </Button>
+                      </Stack>
+                    </Box>
+                  ))}
+                  <PaginationBar
+                    totalItems={mappingsUq.totalElements}
+                    page={mappingsUq.page}
+                    pageSize={mappingsUq.size}
+                    onPageChange={mappingsUq.setPage}
+                    onPageSizeChange={mappingsUq.setSize}
+                    pageSizeOptions={[10, 20, 50, 100]}
+                  />
+                </>
               )}
             </Stack>
           )}

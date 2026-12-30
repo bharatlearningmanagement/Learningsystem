@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   Container,
   Grid,
@@ -21,8 +22,10 @@ import {
   Typography,
 } from "@mui/material";
 import { api } from "../../shared/api";
-import PaginationBar, { paginate } from "./PaginationBar";
+import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type PlatformOverview = {
   totalTenants: number;
@@ -75,12 +78,24 @@ export default function PlatformAdminPage() {
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
-  const [audits, setAudits] = useState<AuditLog[]>([]);
-  const [tenantPage, setTenantPage] = useState(0);
-  const [tenantPageSize, setTenantPageSize] = useState(10);
-  const [auditPage, setAuditPage] = useState(0);
-  const [auditPageSize, setAuditPageSize] = useState(10);
   const [error, setError] = useState<string | null>(null);
+
+  const tenantsUq = useUnifiedQuery<TenantSummary>({
+    pageKey: "platform-tenants",
+    moduleKey: "platform",
+    resourceKey: "platform-tenants",
+    endpointBase: "/v1/platform/tenants",
+    initialPageSize: 10,
+    enabled: tab === 0,
+  });
+  const auditsUq = useUnifiedQuery<AuditLog>({
+    pageKey: "platform-audit-logs",
+    moduleKey: "platform",
+    resourceKey: "platform-audit-logs",
+    endpointBase: "/v1/platform/audit-logs",
+    initialPageSize: 10,
+    enabled: tab === 2,
+  });
   const [success, setSuccess] = useState<string | null>(null);
   const [openCreate, setOpenCreate] = useState(false);
   const [openDeptCreate, setOpenDeptCreate] = useState(false);
@@ -110,16 +125,16 @@ export default function PlatformAdminPage() {
   const loadAll = async () => {
     setError(null);
     try {
-      const [ov, ts, ps, al] = await Promise.all([
+      const [ov, ts, ps] = await Promise.all([
         api.get<PlatformOverview>("/v1/platform/overview"),
         api.get<TenantSummary[]>("/v1/platform/tenants"),
         api.get<SubscriptionPlan[]>("/v1/platform/subscription-plans"),
-        api.get<AuditLog[]>("/v1/platform/audit-logs?limit=50"),
       ]);
       setOverview(ov.data);
       setTenants(ts.data);
       setPlans(ps.data);
-      setAudits(al.data);
+      void tenantsUq.refresh();
+      void auditsUq.refresh();
     } catch (e: unknown) {
       setError((e as { message?: string })?.message ?? "Failed to load platform data");
     }
@@ -277,64 +292,108 @@ export default function PlatformAdminPage() {
       </Tabs>
 
       {tab === 0 && (
-        <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 1.5, sm: 2.5 }, pt: 1 }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>University</TableCell>
-                <TableCell>Code / Tenant Key</TableCell>
-                <TableCell>Plan</TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell align="right">Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginate(tenants, tenantPage, tenantPageSize).map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell>
-                    <Typography sx={{ fontWeight: 600 }}>{t.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">{t.universityType}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2">{t.code}</Typography>
-                    <Typography variant="caption" color="text.secondary">{t.tenantKey}</Typography>
-                  </TableCell>
-                  <TableCell>{t.planCode ?? "—"}</TableCell>
-                  <TableCell>
-                    <Chip
+        <Stack spacing={2}>
+          <UnifiedFilterToolbar
+            metadata={tenantsUq.metadata}
+            searchInput={tenantsUq.searchInput}
+            onSearchInputChange={tenantsUq.setSearchInput}
+            onSearchSubmit={tenantsUq.submitSearchNow}
+            filters={tenantsUq.filters}
+            combinator={tenantsUq.combinator}
+            onApplyFilters={tenantsUq.applyFilters}
+            dateRange={tenantsUq.dateRange}
+            onApplyDateRange={tenantsUq.applyDateRange}
+            sort={tenantsUq.sort}
+            onApplySort={tenantsUq.applySort}
+            totalElements={tenantsUq.totalElements}
+            selectedCount={tenantsUq.selectedIds.length}
+            loading={tenantsUq.loading}
+            exporting={tenantsUq.exporting}
+            error={tenantsUq.error}
+            notice={tenantsUq.notice}
+            onDismissError={() => tenantsUq.setError("")}
+            onDismissNotice={() => tenantsUq.setNotice("")}
+            onClearAll={tenantsUq.clearAll}
+            onRefresh={() => void tenantsUq.refresh()}
+            presets={tenantsUq.presets}
+            activePresetId={tenantsUq.activePresetId}
+            onApplyPreset={tenantsUq.applyPreset}
+            onSavePreset={tenantsUq.savePreset}
+            onDeletePreset={tenantsUq.deletePreset}
+            onSetDefaultPreset={tenantsUq.setDefaultPreset}
+            onExport={tenantsUq.runExport}
+            placeholder="Search university name, code, tenant key..."
+          />
+          <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 1.5, sm: 2.5 }, pt: 1 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell padding="checkbox">
+                    <Checkbox
                       size="small"
-                      label={t.status}
-                      color={t.status === "ACTIVE" ? "success" : t.status === "SUSPENDED" ? "warning" : "default"}
+                      checked={tenantsUq.rows.length > 0 && tenantsUq.rows.every((t) => tenantsUq.selectedIds.includes(t.id))}
+                      onChange={() => tenantsUq.toggleSelectAllOnPage(tenantsUq.rows.map((t) => t.id))}
                     />
                   </TableCell>
-                  <TableCell align="right">
-                    <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
-                      {t.status !== "ACTIVE" && (
-                        <Button size="small" variant="outlined" onClick={() => void transitionStatus(t, "ACTIVE")}>
-                          Activate
-                        </Button>
-                      )}
-                      {t.status === "ACTIVE" && (
-                        <Button size="small" color="warning" variant="outlined" onClick={() => void transitionStatus(t, "SUSPENDED")}>
-                          Suspend
-                        </Button>
-                      )}
-                    </Stack>
-                  </TableCell>
+                  <TableCell>University</TableCell>
+                  <TableCell>Code / Tenant Key</TableCell>
+                  <TableCell>Plan</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell align="right">Actions</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <Box sx={{ px: 2, pb: 1.5 }}>
-            <PaginationBar
-              totalItems={tenants.length}
-              page={tenantPage}
-              pageSize={tenantPageSize}
-              onPageChange={setTenantPage}
-              onPageSizeChange={setTenantPageSize}
-            />
-          </Box>
-        </Card>
+              </TableHead>
+              <TableBody>
+                {tenantsUq.rows.map((t) => (
+                  <TableRow key={t.id} hover selected={tenantsUq.selectedIds.includes(t.id)}>
+                    <TableCell padding="checkbox">
+                      <Checkbox size="small" checked={tenantsUq.selectedIds.includes(t.id)} onChange={() => tenantsUq.toggleSelectId(t.id)} />
+                    </TableCell>
+                    <TableCell>
+                      <Typography sx={{ fontWeight: 600 }}>{t.name}</Typography>
+                      <Typography variant="caption" color="text.secondary">{t.universityType}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2">{t.code}</Typography>
+                      <Typography variant="caption" color="text.secondary">{t.tenantKey}</Typography>
+                    </TableCell>
+                    <TableCell>{t.planCode ?? "—"}</TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={t.status}
+                        color={t.status === "ACTIVE" ? "success" : t.status === "SUSPENDED" ? "warning" : "default"}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+                        {t.status !== "ACTIVE" && (
+                          <Button size="small" variant="outlined" onClick={() => void transitionStatus(t, "ACTIVE")}>
+                            Activate
+                          </Button>
+                        )}
+                        {t.status === "ACTIVE" && (
+                          <Button size="small" color="warning" variant="outlined" onClick={() => void transitionStatus(t, "SUSPENDED")}>
+                            Suspend
+                          </Button>
+                        )}
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              <PaginationBar
+                totalItems={tenantsUq.totalElements}
+                page={tenantsUq.page}
+                pageSize={tenantsUq.size}
+                onPageChange={tenantsUq.setPage}
+                onPageSizeChange={tenantsUq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
+            </Box>
+          </Card>
+        </Stack>
       )}
 
       {tab === 1 && (
@@ -364,42 +423,86 @@ export default function PlatformAdminPage() {
       )}
 
       {tab === 2 && (
-        <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 1.5, sm: 2.5 }, pt: 1 }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Time</TableCell>
-                <TableCell>Event</TableCell>
-                <TableCell>Outcome</TableCell>
-                <TableCell>Reason</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginate(audits, auditPage, auditPageSize).map((a) => (
-                <TableRow key={a.id}>
-                  <TableCell>{new Date(a.occurredAt).toLocaleString()}</TableCell>
-                  <TableCell>{a.eventType}</TableCell>
-                  <TableCell>
-                    <Chip size="small" label={a.outcome} color={a.outcome === "DENIED" ? "error" : "success"} />
+        <Stack spacing={2}>
+          <UnifiedFilterToolbar
+            metadata={auditsUq.metadata}
+            searchInput={auditsUq.searchInput}
+            onSearchInputChange={auditsUq.setSearchInput}
+            onSearchSubmit={auditsUq.submitSearchNow}
+            filters={auditsUq.filters}
+            combinator={auditsUq.combinator}
+            onApplyFilters={auditsUq.applyFilters}
+            dateRange={auditsUq.dateRange}
+            onApplyDateRange={auditsUq.applyDateRange}
+            sort={auditsUq.sort}
+            onApplySort={auditsUq.applySort}
+            totalElements={auditsUq.totalElements}
+            selectedCount={auditsUq.selectedIds.length}
+            loading={auditsUq.loading}
+            exporting={auditsUq.exporting}
+            error={auditsUq.error}
+            notice={auditsUq.notice}
+            onDismissError={() => auditsUq.setError("")}
+            onDismissNotice={() => auditsUq.setNotice("")}
+            onClearAll={auditsUq.clearAll}
+            onRefresh={() => void auditsUq.refresh()}
+            presets={auditsUq.presets}
+            activePresetId={auditsUq.activePresetId}
+            onApplyPreset={auditsUq.applyPreset}
+            onSavePreset={auditsUq.savePreset}
+            onDeletePreset={auditsUq.deletePreset}
+            onSetDefaultPreset={auditsUq.setDefaultPreset}
+            onExport={auditsUq.runExport}
+            placeholder="Search event type, outcome, reason..."
+          />
+          <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 1.5, sm: 2.5 }, pt: 1 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={auditsUq.rows.length > 0 && auditsUq.rows.every((a) => auditsUq.selectedIds.includes(a.id))}
+                      onChange={() => auditsUq.toggleSelectAllOnPage(auditsUq.rows.map((a) => a.id))}
+                    />
                   </TableCell>
-                  <TableCell>{a.reason ?? "—"}</TableCell>
+                  <TableCell>Time</TableCell>
+                  <TableCell>Event</TableCell>
+                  <TableCell>Outcome</TableCell>
+                  <TableCell>Reason</TableCell>
                 </TableRow>
-              ))}
-              {audits.length === 0 && (
-                <TableRow><TableCell colSpan={4} align="center">No security audit events recorded yet.</TableCell></TableRow>
-              )}
-            </TableBody>
-          </Table>
-          <Box sx={{ px: 2, pb: 1.5 }}>
-            <PaginationBar
-              totalItems={audits.length}
-              page={auditPage}
-              pageSize={auditPageSize}
-              onPageChange={setAuditPage}
-              onPageSizeChange={setAuditPageSize}
-            />
-          </Box>
-        </Card>
+              </TableHead>
+              <TableBody>
+                {auditsUq.rows.map((a) => (
+                  <TableRow key={a.id} hover selected={auditsUq.selectedIds.includes(a.id)}>
+                    <TableCell padding="checkbox">
+                      <Checkbox size="small" checked={auditsUq.selectedIds.includes(a.id)} onChange={() => auditsUq.toggleSelectId(a.id)} />
+                    </TableCell>
+                    <TableCell>{new Date(a.occurredAt).toLocaleString()}</TableCell>
+                    <TableCell>{a.eventType}</TableCell>
+                    <TableCell>
+                      <Chip size="small" label={a.outcome} color={a.outcome === "DENIED" ? "error" : "success"} />
+                    </TableCell>
+                    <TableCell>{a.reason ?? "—"}</TableCell>
+                  </TableRow>
+                ))}
+                {auditsUq.rows.length === 0 && !auditsUq.loading && (
+                  <TableRow><TableCell colSpan={5} align="center">No security audit events match the current filter.</TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              <PaginationBar
+                totalItems={auditsUq.totalElements}
+                page={auditsUq.page}
+                pageSize={auditsUq.size}
+                onPageChange={auditsUq.setPage}
+                onPageSizeChange={auditsUq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
+            </Box>
+          </Card>
+        </Stack>
       )}
 
       {openCreate && (

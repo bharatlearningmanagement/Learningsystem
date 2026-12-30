@@ -91,7 +91,13 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => {
-    if (response.data && typeof response.data === "object") {
+    if (
+      response.data &&
+      typeof response.data === "object" &&
+      !(response.data instanceof Blob) &&
+      !(response.data instanceof ArrayBuffer) &&
+      !(typeof Uint8Array !== "undefined" && response.data instanceof Uint8Array)
+    ) {
       response.data = sanitizeUniversityDisplay(response.data);
     }
     return response;

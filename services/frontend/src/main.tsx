@@ -59,22 +59,22 @@ const theme = createTheme({
     MuiContainer: {
       styleOverrides: {
         root: ({ theme }) => ({
-          paddingLeft: theme.spacing(2),
-          paddingRight: theme.spacing(2),
+          paddingLeft: theme.spacing(1.5),
+          paddingRight: theme.spacing(1.5),
           [theme.breakpoints.up("sm")]: {
-            paddingLeft: theme.spacing(4),
-            paddingRight: theme.spacing(4),
+            paddingLeft: theme.spacing(2.5),
+            paddingRight: theme.spacing(2.5),
           },
           [theme.breakpoints.up("md")]: {
-            paddingLeft: theme.spacing(6),
-            paddingRight: theme.spacing(6),
+            paddingLeft: theme.spacing(3),
+            paddingRight: theme.spacing(3),
           },
         }),
         maxWidthLg: {
-          maxWidth: "1280px !important",
+          maxWidth: "1440px !important",
         },
         maxWidthXl: {
-          maxWidth: "1360px !important",
+          maxWidth: "1536px !important",
         },
       },
     },

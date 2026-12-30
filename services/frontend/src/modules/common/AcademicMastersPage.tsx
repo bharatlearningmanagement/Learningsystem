@@ -21,6 +21,8 @@ import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type AcademicStatus = "ACTIVE" | "INACTIVE";
 type DegreeLevel =
@@ -298,7 +300,7 @@ export default function AcademicMastersPage() {
             onChange={(_, v) => setTab(v)}
             variant="scrollable"
             scrollButtons="auto"
-            sx={{ mb: 2.5 }}
+            sx={{ mb: 2 }}
           >
             <Tab value="offerings" label="Programme Offerings" />
             <Tab value="departments" label="Departments" />
@@ -307,6 +309,7 @@ export default function AcademicMastersPage() {
             <Tab value="programmes" label="Programmes" />
             <Tab value="specialisations" label="Specialisations" />
           </Tabs>
+          <AcademicMastersUnifiedToolbar tab={tab} />
 
           {loading ? (
             <CircularProgress size={28} aria-label="Loading academic masters" />
@@ -624,5 +627,60 @@ export default function AcademicMastersPage() {
         </Paper>
       </Stack>
     </Container>
+  );
+}
+
+const MASTER_RESOURCE_MAP: Record<string, { resourceKey: string; endpointBase: string; label: string }> = {
+  offerings: { resourceKey: "academic-programme-offerings", endpointBase: "/v1/academic/programme-offerings", label: "programme offerings" },
+  departments: { resourceKey: "departments", endpointBase: "/v1/departments", label: "departments" },
+  types: { resourceKey: "academic-programme-types", endpointBase: "/v1/academic/programme-types", label: "programme types" },
+  degrees: { resourceKey: "academic-degrees", endpointBase: "/v1/academic/degrees", label: "degrees" },
+  programmes: { resourceKey: "academic-programmes", endpointBase: "/v1/academic/programmes", label: "programmes" },
+  specialisations: { resourceKey: "academic-specialisations", endpointBase: "/v1/academic/specialisations", label: "specialisations" },
+};
+
+function AcademicMastersUnifiedToolbar({ tab }: { tab: string }) {
+  const cfg = MASTER_RESOURCE_MAP[tab] ?? MASTER_RESOURCE_MAP.offerings;
+  const uq = useUnifiedQuery<Record<string, any>>({
+    pageKey: `academic-masters-${cfg.resourceKey}`,
+    moduleKey: "academic",
+    resourceKey: cfg.resourceKey,
+    endpointBase: cfg.endpointBase,
+    initialPageSize: 10,
+  });
+  return (
+    <Box sx={{ mb: 2.5 }}>
+      <UnifiedFilterToolbar
+        metadata={uq.metadata}
+        searchInput={uq.searchInput}
+        onSearchInputChange={uq.setSearchInput}
+        onSearchSubmit={uq.submitSearchNow}
+        filters={uq.filters}
+        combinator={uq.combinator}
+        onApplyFilters={uq.applyFilters}
+        dateRange={uq.dateRange}
+        onApplyDateRange={uq.applyDateRange}
+        sort={uq.sort}
+        onApplySort={uq.applySort}
+        totalElements={uq.totalElements}
+        selectedCount={uq.selectedIds.length}
+        loading={uq.loading}
+        exporting={uq.exporting}
+        error={uq.error}
+        notice={uq.notice}
+        onDismissError={() => uq.setError("")}
+        onDismissNotice={() => uq.setNotice("")}
+        onClearAll={uq.clearAll}
+        onRefresh={() => void uq.refresh()}
+        presets={uq.presets}
+        activePresetId={uq.activePresetId}
+        onApplyPreset={uq.applyPreset}
+        onSavePreset={uq.savePreset}
+        onDeletePreset={uq.deletePreset}
+        onSetDefaultPreset={uq.setDefaultPreset}
+        onExport={uq.runExport}
+        placeholder={`Search ${cfg.label}, code, status...`}
+      />
+    </Box>
   );
 }

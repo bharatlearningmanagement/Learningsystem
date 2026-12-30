@@ -4,6 +4,7 @@ import {
   Autocomplete,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -17,8 +18,10 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
-import PaginationBar, { paginate } from "./PaginationBar";
+import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type EligibilityResult = {
   eligible: boolean;
@@ -88,16 +91,22 @@ const sectionSx = {
 
 export default function StudentEnrolmentsPage() {
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
-  const [enrolments, setEnrolments] = useState<StudentEnrolment[]>([]);
+  const [, setEnrolments] = useState<StudentEnrolment[]>([]);
   const role = useAuthStore((s) => s.role);
   const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
   const canSelectUniversity = isPlatformOrMultiUniversityRole(role);
   const canRenameUsers = role === "PLATFORM_SUPER_ADMIN" || role === "SUPER_ADMIN";
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [enrolmentPage, setEnrolmentPage] = useState(0);
-  const [enrolmentPageSize, setEnrolmentPageSize] = useState(10);
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [statusFilter] = useState<string>("ALL");
+
+  const uq = useUnifiedQuery<StudentEnrolment>({
+    pageKey: "student-enrolments",
+    moduleKey: "enrolments",
+    resourceKey: "student-enrolments",
+    endpointBase: "/v1/academic/enrolments",
+    initialPageSize: 10,
+  });
   const [eligibility, setEligibility] = useState<EligibilityResult | null>(null);
   const [universities, setUniversities] = useState<University[]>([]);
   const [offerings, setOfferings] = useState<Offering[]>([]);
@@ -122,7 +131,7 @@ export default function StudentEnrolmentsPage() {
   const [promoteBacklogs, setPromoteBacklogs] = useState("0");
   const [promoteRemarks, setPromoteRemarks] = useState("");
 
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -446,85 +455,138 @@ export default function StudentEnrolmentsPage() {
         </Paper>
 
         <Paper sx={sectionSx}>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
-            sx={{ mb: 2, justifyContent: "space-between", alignItems: { sm: "center" } }}>
-            <Typography variant="h6">Enrolled students ({enrolments.length})</Typography>
-            <TextField select size="small" label="Status filter" value={statusFilter} sx={{ minWidth: 180 }}
-              onChange={(e) => setStatusFilter(e.target.value)}>
-              {["ALL", "ACTIVE", "ON_HOLD", "SUSPENDED", "COMPLETED", "WITHDRAWN"].map((st) => (
-                <MenuItem key={st} value={st}>{st.replaceAll("_", " ")}</MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-          {loading ? <CircularProgress size={28} /> : enrolments.length === 0 ? (
-            <Typography color="text.secondary">No academic enrolments yet.</Typography>
-          ) : (
-            <Stack spacing={1.25}>
-              {paginate(enrolments, enrolmentPage, enrolmentPageSize).map((enr) => (
-                <Box key={enr.id} sx={{
-                  p: 1.75, border: 1, borderRadius: 2,
-                  borderColor: selected?.id === enr.id ? "primary.main" : "divider",
-                }}>
-                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
-                    sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
-                    <Box>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                        <Typography sx={{ fontWeight: 700 }}>{formatStudentHeading(enr)}</Typography>
-                        <Chip size="small" label={enr.enrolmentStatus}
-                          color={enr.enrolmentStatus === "ACTIVE" ? "success" : "default"} />
-                        <Chip size="small" label={`Year ${enr.currentAcademicYear} · ${enr.currentSemesterName}`} variant="outlined" />
-                        {enr.backlogCount > 0 && <Chip size="small" color="warning" label={`${enr.backlogCount} backlogs`} />}
-                      </Stack>
-                      <Typography variant="body2" color="text.secondary">
-                        {studentDirectoryById[enr.studentId]?.email ? `${studentDirectoryById[enr.studentId].email} · ` : ""}
-                        {enr.universityName} → {enr.departmentName} → {enr.programmeName}
-                        {enr.specialisationName ? ` (${enr.specialisationName})` : ""} · Session {enr.admissionSessionCode}
-                      </Typography>
-                    </Box>
-                    <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-                      {canRenameUsers && (
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          onClick={() => {
-                            setRenamingId(enr.studentId);
-                            setRenameValue(studentDirectoryById[enr.studentId]?.fullName ?? "");
-                          }}
-                        >
-                          Rename
-                        </Button>
-                      )}
-                      <Button size="small" onClick={() => void inspect(enr)}>Progression</Button>
-                    </Stack>
-                  </Stack>
-                  {renamingId === enr.studentId && (
-                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1.5, alignItems: { sm: "center" } }}>
-                      <TextField
-                        size="small"
-                        label="Student full name"
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        fullWidth
-                      />
-                      <Button size="small" variant="contained" disabled={busy} onClick={() => void saveRename(enr.studentId)}>
-                        Save name
-                      </Button>
-                      <Button size="small" disabled={busy} onClick={() => { setRenamingId(null); setRenameValue(""); }}>
-                        Cancel
-                      </Button>
-                    </Stack>
-                  )}
-                </Box>
-              ))}
-              <PaginationBar
-                totalItems={enrolments.length}
-                page={enrolmentPage}
-                pageSize={enrolmentPageSize}
-                onPageChange={setEnrolmentPage}
-                onPageSizeChange={setEnrolmentPageSize}
-              />
+          <Stack spacing={2}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+              sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+              <Typography variant="h6">Enrolled students ({uq.totalElements})</Typography>
+              {uq.rows.length > 0 && (
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => uq.toggleSelectAllOnPage(uq.rows.map((e) => e.id))}
+                >
+                  {uq.rows.every((e) => uq.selectedIds.includes(e.id)) ? "Unselect page" : "Select page"}
+                </Button>
+              )}
             </Stack>
-          )}
+
+            <UnifiedFilterToolbar
+              metadata={uq.metadata}
+              searchInput={uq.searchInput}
+              onSearchInputChange={uq.setSearchInput}
+              onSearchSubmit={uq.submitSearchNow}
+              filters={uq.filters}
+              combinator={uq.combinator}
+              onApplyFilters={uq.applyFilters}
+              dateRange={uq.dateRange}
+              onApplyDateRange={uq.applyDateRange}
+              sort={uq.sort}
+              onApplySort={uq.applySort}
+              totalElements={uq.totalElements}
+              selectedCount={uq.selectedIds.length}
+              loading={uq.loading}
+              exporting={uq.exporting}
+              error={uq.error}
+              notice={uq.notice}
+              onDismissError={() => uq.setError("")}
+              onDismissNotice={() => uq.setNotice("")}
+              onClearAll={uq.clearAll}
+              onRefresh={() => {
+                void uq.refresh();
+              }}
+              presets={uq.presets}
+              activePresetId={uq.activePresetId}
+              onApplyPreset={uq.applyPreset}
+              onSavePreset={uq.savePreset}
+              onDeletePreset={uq.deletePreset}
+              onSetDefaultPreset={uq.setDefaultPreset}
+              onExport={uq.runExport}
+              placeholder="Search enrolment code, student, programme, status..."
+            />
+
+            {uq.loading ? (
+              <Box sx={{ py: 3, display: "flex", justifyContent: "center" }}>
+                <CircularProgress size={28} />
+              </Box>
+            ) : uq.rows.length === 0 ? (
+              <Typography color="text.secondary">No academic enrolments match the current search and filter criteria.</Typography>
+            ) : (
+              <Stack spacing={1.25}>
+                {uq.rows.map((enr) => (
+                  <Box key={enr.id} sx={{
+                    p: 1.75, border: 1, borderRadius: 2,
+                    borderColor: selected?.id === enr.id || uq.selectedIds.includes(enr.id) ? "primary.main" : "divider",
+                  }}>
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
+                      sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", minWidth: 0 }}>
+                        <Checkbox
+                          size="small"
+                          checked={uq.selectedIds.includes(enr.id)}
+                          onChange={() => uq.toggleSelectId(enr.id)}
+                          slotProps={{ input: { "aria-label": `Select enrolment ${enr.enrolmentCode}` } }}
+                        />
+                        <Box>
+                          <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                            <Typography sx={{ fontWeight: 700 }}>{formatStudentHeading(enr)}</Typography>
+                            <Chip size="small" label={enr.enrolmentStatus}
+                              color={enr.enrolmentStatus === "ACTIVE" ? "success" : "default"} />
+                            <Chip size="small" label={`Year ${enr.currentAcademicYear} · ${enr.currentSemesterName}`} variant="outlined" />
+                            {enr.backlogCount > 0 && <Chip size="small" color="warning" label={`${enr.backlogCount} backlogs`} />}
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary">
+                            {studentDirectoryById[enr.studentId]?.email ? `${studentDirectoryById[enr.studentId].email} · ` : ""}
+                            {enr.universityName} → {enr.departmentName} → {enr.programmeName}
+                            {enr.specialisationName ? ` (${enr.specialisationName})` : ""} · Session {enr.admissionSessionCode}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                      <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+                        {canRenameUsers && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => {
+                              setRenamingId(enr.studentId);
+                              setRenameValue(studentDirectoryById[enr.studentId]?.fullName ?? "");
+                            }}
+                          >
+                            Rename
+                          </Button>
+                        )}
+                        <Button size="small" onClick={() => void inspect(enr)}>Progression</Button>
+                      </Stack>
+                    </Stack>
+                    {renamingId === enr.studentId && (
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1.5, alignItems: { sm: "center" } }}>
+                        <TextField
+                          size="small"
+                          label="Student full name"
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          fullWidth
+                        />
+                        <Button size="small" variant="contained" disabled={busy} onClick={() => void saveRename(enr.studentId)}>
+                          Save name
+                        </Button>
+                        <Button size="small" disabled={busy} onClick={() => { setRenamingId(null); setRenameValue(""); }}>
+                          Cancel
+                        </Button>
+                      </Stack>
+                    )}
+                  </Box>
+                ))}
+                <PaginationBar
+                  totalItems={uq.totalElements}
+                  page={uq.page}
+                  pageSize={uq.size}
+                  onPageChange={uq.setPage}
+                  onPageSizeChange={uq.setSize}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                />
+              </Stack>
+            )}
+          </Stack>
         </Paper>
 
         {selected && (

@@ -106,6 +106,18 @@ emums:
   notifications:
     enabled: ${EMUMS_NOTIFICATIONS_ENABLED:true}
     default-channel: ${EMUMS_NOTIFICATIONS_CHANNEL:IN_APP}
+  query:
+    default-page-size: ${EMUMS_QUERY_DEFAULT_PAGE_SIZE:20}
+    max-page-size: ${EMUMS_QUERY_MAX_PAGE_SIZE:100}
+    max-active-filters: ${EMUMS_QUERY_MAX_FILTERS:20}
+    max-search-length: ${EMUMS_QUERY_MAX_SEARCH_LENGTH:200}
+    default-timezone: ${EMUMS_QUERY_TIMEZONE:Asia/Kolkata}
+    search-debounce-ms: ${EMUMS_QUERY_DEBOUNCE_MS:300}
+    max-export-rows: ${EMUMS_EXPORT_MAX_ROWS:50000}
+    async-export-threshold-rows: ${EMUMS_EXPORT_ASYNC_THRESHOLD:500}
+    export-retention-hours: ${EMUMS_EXPORT_RETENTION_HOURS:24}
+    export-job-timeout-seconds: ${EMUMS_EXPORT_JOB_TIMEOUT:300}
+    saved-filter-max-per-page: ${EMUMS_SAVED_FILTER_MAX_PER_PAGE:25}
 
 document-verification:
   max-file-bytes: ${DOCUMENT_VERIFICATION_MAX_BYTES:10485760}

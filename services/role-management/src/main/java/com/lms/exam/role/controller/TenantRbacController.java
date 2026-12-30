@@ -1,9 +1,14 @@
 package com.lms.exam.role.controller;
 
+import com.lms.exam.query.metadata.ResolvedFilterMetadataResponse;
+import com.lms.exam.query.model.*;
 import com.lms.exam.role.dto.RbacDtos.AssignRoleRequest;
 import com.lms.exam.role.dto.RbacDtos.CreateCustomRoleRequest;
 import com.lms.exam.role.dto.RbacDtos.PermissionResponse;
 import com.lms.exam.role.dto.RbacDtos.RoleResponse;
+import com.lms.exam.role.query.RoleQuerySchemas;
+import com.lms.exam.role.query.RoleSecurityQueryHelper;
+import com.lms.exam.role.query.RoleUnifiedQueryEngine;
 import com.lms.exam.role.security.TenantContext;
 import com.lms.exam.role.security.TenantContextHolder;
 import com.lms.exam.role.security.TenantContextResolver;
@@ -32,10 +37,120 @@ import java.util.UUID;
 public class TenantRbacController {
     private final TenantRbacService rbacService;
     private final TenantContextResolver resolver;
+    private final RoleUnifiedQueryEngine queryEngine;
 
-    public TenantRbacController(TenantRbacService rbacService, TenantContextResolver resolver) {
+    public TenantRbacController(TenantRbacService rbacService, TenantContextResolver resolver, RoleUnifiedQueryEngine queryEngine) {
         this.rbacService = rbacService;
         this.resolver = resolver;
+        this.queryEngine = queryEngine;
+    }
+
+    @GetMapping("/permissions/metadata")
+    public ResolvedFilterMetadataResponse permissionsMetadata(JwtAuthenticationToken auth) {
+        var roles = RoleSecurityQueryHelper.callerRoles(auth);
+        return queryEngine.metadata(RoleQuerySchemas.RES_PERMISSIONS, roles, RoleSecurityQueryHelper.canExportAllAuthorised(roles));
+    }
+
+    @PostMapping("/permissions/query")
+    public UnifiedQueryResponse<java.util.Map<String, Object>> queryPermissions(
+            @RequestBody(required = false) UnifiedQueryRequest request, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        var scope = permissionsScope(ctx);
+        return queryEngine.query(RoleQuerySchemas.RES_PERMISSIONS, request, RoleSecurityQueryHelper.callerRoles(auth), scope.clauses(), scope.params());
+    }
+
+    @PostMapping("/permissions/count")
+    public CountResponse countPermissions(
+            @RequestBody(required = false) UnifiedQueryRequest request, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        var scope = permissionsScope(ctx);
+        return queryEngine.count(RoleQuerySchemas.RES_PERMISSIONS, request, RoleSecurityQueryHelper.callerRoles(auth), scope.clauses(), scope.params());
+    }
+
+    @PostMapping("/permissions/exports")
+    public ResponseEntity<?> exportPermissions(@RequestBody ExportRequest request, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        var scope = permissionsScope(ctx);
+        var roles = RoleSecurityQueryHelper.callerRoles(auth);
+        var outcome = queryEngine.executeExport(
+                RoleQuerySchemas.RES_PERMISSIONS, request, ctx.organisationId(), ctx.universityId(),
+                ctx.userId(), RoleSecurityQueryHelper.primaryRole(auth), roles,
+                RoleSecurityQueryHelper.canExportAllAuthorised(roles), scope.clauses(), scope.params(), "/api/v1/tenant/permissions/exports/jobs"
+        );
+        return RoleSecurityQueryHelper.toExportResponse(outcome);
+    }
+
+    @GetMapping("/roles/metadata")
+    public ResolvedFilterMetadataResponse rolesMetadata(JwtAuthenticationToken auth) {
+        var roles = RoleSecurityQueryHelper.callerRoles(auth);
+        return queryEngine.metadata(RoleQuerySchemas.RES_ROLES, roles, RoleSecurityQueryHelper.canExportAllAuthorised(roles));
+    }
+
+    @PostMapping("/roles/query")
+    public UnifiedQueryResponse<java.util.Map<String, Object>> queryRoles(
+            @RequestBody(required = false) UnifiedQueryRequest request, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        var scope = rolesScope(ctx);
+        return queryEngine.query(RoleQuerySchemas.RES_ROLES, request, RoleSecurityQueryHelper.callerRoles(auth), scope.clauses(), scope.params());
+    }
+
+    @PostMapping("/roles/count")
+    public CountResponse countRoles(
+            @RequestBody(required = false) UnifiedQueryRequest request, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        var scope = rolesScope(ctx);
+        return queryEngine.count(RoleQuerySchemas.RES_ROLES, request, RoleSecurityQueryHelper.callerRoles(auth), scope.clauses(), scope.params());
+    }
+
+    @PostMapping("/roles/exports")
+    public ResponseEntity<?> exportRoles(@RequestBody ExportRequest request, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        var scope = rolesScope(ctx);
+        var roles = RoleSecurityQueryHelper.callerRoles(auth);
+        var outcome = queryEngine.executeExport(
+                RoleQuerySchemas.RES_ROLES, request, ctx.organisationId(), ctx.universityId(),
+                ctx.userId(), RoleSecurityQueryHelper.primaryRole(auth), roles,
+                RoleSecurityQueryHelper.canExportAllAuthorised(roles), scope.clauses(), scope.params(), "/api/v1/tenant/roles/exports/jobs"
+        );
+        return RoleSecurityQueryHelper.toExportResponse(outcome);
+    }
+
+    @GetMapping({"/roles/exports/jobs/{jobId}", "/permissions/exports/jobs/{jobId}"})
+    public ExportJobView exportJob(@PathVariable UUID jobId, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        return queryEngine.getExportJob(jobId, ctx.userId(), ctx.universityId(), ctx.platformAdmin() || RoleSecurityQueryHelper.canExportAllAuthorised(RoleSecurityQueryHelper.callerRoles(auth)), "/api/v1/tenant/roles/exports/jobs");
+    }
+
+    @GetMapping({"/roles/exports/jobs/{jobId}/download", "/permissions/exports/jobs/{jobId}/download"})
+    public ResponseEntity<byte[]> downloadExportJob(@PathVariable UUID jobId, JwtAuthenticationToken auth) {
+        TenantContext ctx = currentContext(auth);
+        return RoleSecurityQueryHelper.toDownloadResponse(queryEngine.downloadJob(jobId, ctx.userId(), ctx.universityId(), ctx.platformAdmin() || RoleSecurityQueryHelper.canExportAllAuthorised(RoleSecurityQueryHelper.callerRoles(auth)), "/api/v1/tenant/roles/exports/jobs"));
+    }
+
+    private record Scope(java.util.List<String> clauses, java.util.List<Object> params) {}
+
+    private Scope permissionsScope(TenantContext ctx) {
+        java.util.List<String> clauses = new java.util.ArrayList<>();
+        if (!ctx.platformAdmin()) clauses.add("p.scope_level <> 'PLATFORM'");
+        return new Scope(clauses, List.of());
+    }
+
+    private Scope rolesScope(TenantContext ctx) {
+        java.util.List<String> clauses = new java.util.ArrayList<>();
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        if (!ctx.platformAdmin()) {
+            clauses.add("r.scope_level <> 'PLATFORM'");
+            if (ctx.universityId() != null) {
+                clauses.add("(r.university_id IS NULL OR r.university_id = ?)");
+                params.add(ctx.universityId());
+            } else {
+                clauses.add("r.university_id IS NULL");
+            }
+        } else if (ctx.universityId() != null) {
+            clauses.add("(r.university_id IS NULL OR r.university_id = ?)");
+            params.add(ctx.universityId());
+        }
+        return new Scope(clauses, params);
     }
 
     @GetMapping("/permissions")

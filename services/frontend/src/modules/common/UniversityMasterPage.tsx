@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -18,6 +19,9 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import PageGuideCard from "./PageGuideCard";
+import PaginationBar from "./PaginationBar";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type UniversityType =
   | "PUBLIC"
@@ -232,11 +236,11 @@ const toBrandingForm = (b: Branding): BrandingForm => ({
 const nullIfBlank = (value: string) => (value.trim() ? value.trim() : null);
 
 export default function UniversityMasterPage() {
-  const [universities, setUniversities] = useState<University[]>([]);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | UniversityStatus>("");
-  const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [, setUniversities] = useState<University[]>([]);
+  const [query] = useState("");
+  const [statusFilter] = useState<"" | UniversityStatus>("");
+  const [page] = useState(0);
+  const [, setTotalPages] = useState(0);
   const [selected, setSelected] = useState<University | null>(null);
   const [creating, setCreating] = useState(false);
   const [activeTab, setActiveTab] = useState<"profile" | "branding" | "audit">("profile");
@@ -246,10 +250,18 @@ export default function UniversityMasterPage() {
   const [brandingForm, setBrandingForm] = useState<BrandingForm | null>(null);
   const [audits, setAudits] = useState<AuditLog[]>([]);
 
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const uq = useUnifiedQuery<University>({
+    pageKey: "academic-universities",
+    moduleKey: "academic",
+    resourceKey: "universities",
+    endpointBase: "/v1/academic/universities",
+    initialPageSize: 10,
+  });
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -515,51 +527,60 @@ export default function UniversityMasterPage() {
         <Paper component="section" sx={sectionSx} aria-labelledby="university-list-heading">
           <Stack spacing={2}>
             <Typography id="university-list-heading" variant="h6">
-              Universities
+              Universities ({uq.totalElements})
             </Typography>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Search by code or name"
-                value={query}
-                onChange={(e) => {
-                  setPage(0);
-                  setQuery(e.target.value);
-                }}
-              />
-              <TextField
-                select
-                size="small"
-                label="Status"
-                value={statusFilter}
-                sx={{ minWidth: 160 }}
-                onChange={(e) => {
-                  setPage(0);
-                  setStatusFilter(e.target.value as "" | UniversityStatus);
-                }}
-              >
-                <MenuItem value="">All</MenuItem>
-                <MenuItem value="ACTIVE">Active</MenuItem>
-                <MenuItem value="INACTIVE">Inactive</MenuItem>
-              </TextField>
-            </Stack>
+            <UnifiedFilterToolbar
+              metadata={uq.metadata}
+              searchInput={uq.searchInput}
+              onSearchInputChange={uq.setSearchInput}
+              onSearchSubmit={uq.submitSearchNow}
+              filters={uq.filters}
+              combinator={uq.combinator}
+              onApplyFilters={uq.applyFilters}
+              dateRange={uq.dateRange}
+              onApplyDateRange={uq.applyDateRange}
+              sort={uq.sort}
+              onApplySort={uq.applySort}
+              totalElements={uq.totalElements}
+              selectedCount={uq.selectedIds.length}
+              loading={uq.loading}
+              exporting={uq.exporting}
+              error={uq.error}
+              notice={uq.notice}
+              onDismissError={() => uq.setError("")}
+              onDismissNotice={() => uq.setNotice("")}
+              onClearAll={uq.clearAll}
+              onRefresh={() => {
+                void uq.refresh();
+                void loadList();
+              }}
+              presets={uq.presets}
+              activePresetId={uq.activePresetId}
+              onApplyPreset={uq.applyPreset}
+              onSavePreset={uq.savePreset}
+              onDeletePreset={uq.deletePreset}
+              onSetDefaultPreset={uq.setDefaultPreset}
+              onExport={uq.runExport}
+              placeholder="Search university name, code, city, status..."
+            />
 
-            {loading ? (
-              <CircularProgress size={28} aria-label="Loading universities" />
-            ) : universities.length === 0 ? (
+            {uq.loading ? (
+              <Box sx={{ py: 3, display: "flex", justifyContent: "center" }}>
+                <CircularProgress size={28} aria-label="Loading universities" />
+              </Box>
+            ) : uq.rows.length === 0 ? (
               <Typography color="text.secondary">
-                No universities configured yet. Click "Add university" to create your first master record.
+                No universities match the current search and filter criteria.
               </Typography>
             ) : (
               <Stack spacing={1.25}>
-                {universities.map((uni) => (
+                {uq.rows.map((uni) => (
                   <Box
                     key={uni.id}
                     sx={{
                       p: 2,
                       border: 1,
-                      borderColor: selected?.id === uni.id ? "primary.main" : "divider",
+                      borderColor: selected?.id === uni.id || uq.selectedIds.includes(uni.id) ? "primary.main" : "divider",
                       borderRadius: 2,
                     }}
                   >
@@ -568,6 +589,12 @@ export default function UniversityMasterPage() {
                       spacing={1.5}
                       sx={{ alignItems: { sm: "center" } }}
                     >
+                      <Checkbox
+                        size="small"
+                        checked={uq.selectedIds.includes(uni.id)}
+                        onChange={() => uq.toggleSelectId(uni.id)}
+                        slotProps={{ input: { "aria-label": `Select ${uni.code}` } }}
+                      />
                       <Box sx={{ flexGrow: 1, overflowWrap: "anywhere" }}>
                         <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
                           <Typography sx={{ fontWeight: 700 }}>{uni.name}</Typography>
@@ -598,19 +625,14 @@ export default function UniversityMasterPage() {
               </Stack>
             )}
 
-            {totalPages > 1 && (
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                <Button disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-                  Previous
-                </Button>
-                <Typography variant="body2">
-                  Page {page + 1} of {totalPages}
-                </Typography>
-                <Button disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
-                  Next
-                </Button>
-              </Stack>
-            )}
+            <PaginationBar
+              totalItems={uq.totalElements}
+              page={uq.page}
+              pageSize={uq.size}
+              onPageChange={uq.setPage}
+              onPageSizeChange={uq.setSize}
+              pageSizeOptions={[10, 20, 50, 100]}
+            />
           </Stack>
         </Paper>
 

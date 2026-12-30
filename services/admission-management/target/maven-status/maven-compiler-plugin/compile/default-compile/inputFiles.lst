@@ -14,6 +14,9 @@
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/integration/AcademicMasterClient.java
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/integration/RoleManagementClient.java
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/notification/AdmissionNotificationService.java
+/Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/query/AdmissionQueryProperties.java
+/Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/query/AdmissionQuerySchemaRegistry.java
+/Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/query/AdmissionUnifiedQueryService.java
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/repository/AdmissionApplicantRepository.java
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/repository/AdmissionApplicationRepository.java
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/main/java/com/lms/exam/admission/repository/AdmissionApprovalHistoryRepository.java

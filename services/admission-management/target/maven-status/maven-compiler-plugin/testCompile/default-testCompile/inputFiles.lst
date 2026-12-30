@@ -1,3 +1,4 @@
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/test/java/com/lms/exam/admission/AdmissionActorSecurityTest.java
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/test/java/com/lms/exam/admission/AdmissionDocumentStorageServiceTest.java
 /Users/vivekksrivastava/Learningsystem/services/admission-management/src/test/java/com/lms/exam/admission/AdmissionWorkflowEngineTest.java
+/Users/vivekksrivastava/Learningsystem/services/admission-management/src/test/java/com/lms/exam/admission/query/AdmissionUnifiedQueryServiceTest.java

@@ -85,6 +85,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Authentication required");
     }
 
+    @ExceptionHandler(com.lms.exam.query.validation.QueryValidationException.class)
+    public ProblemDetail handleQueryValidation(com.lms.exam.query.validation.QueryValidationException ex) {
+        boolean forbidden = "EXPORT_FORBIDDEN".equals(ex.getCode());
+        ProblemDetail pd = problem(
+                forbidden ? HttpStatus.FORBIDDEN : HttpStatus.BAD_REQUEST,
+                forbidden ? ErrorCode.ACCESS_DENIED : ErrorCode.VALIDATION_FAILED,
+                ex.getMessage());
+        if (!ex.getFieldErrors().isEmpty()) {
+            pd.setProperty("fieldErrors", ex.getFieldErrors());
+        }
+        return pd;
+    }
+
     // 7. Everything unexpected: log everything, tell the client almost nothing
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {

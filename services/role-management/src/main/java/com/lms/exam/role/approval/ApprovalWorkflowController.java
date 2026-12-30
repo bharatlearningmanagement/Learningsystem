@@ -1,7 +1,13 @@
 package com.lms.exam.role.approval;
 
+import com.lms.exam.query.metadata.ResolvedFilterMetadataResponse;
+import com.lms.exam.query.model.*;
 import com.lms.exam.role.exception.ApiException;
+import com.lms.exam.role.query.RoleQuerySchemas;
+import com.lms.exam.role.query.RoleSecurityQueryHelper;
+import com.lms.exam.role.query.RoleUnifiedQueryEngine;
 import com.lms.exam.role.security.ActorContext;
+import com.lms.exam.role.security.TenantContextHolder;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -38,14 +44,65 @@ public class ApprovalWorkflowController {
     private final JdbcTemplate jdbc;
     private final ActorContext actor;
     private final boolean rejectionReasonRequired;
+    private final RoleUnifiedQueryEngine queryEngine;
 
     public ApprovalWorkflowController(
             JdbcTemplate jdbc,
             ActorContext actor,
-            @Value("${app.approval.rejection-reason-required}") boolean rejectionReasonRequired) {
+            @Value("${app.approval.rejection-reason-required}") boolean rejectionReasonRequired,
+            RoleUnifiedQueryEngine queryEngine) {
         this.jdbc = jdbc;
         this.actor = actor;
         this.rejectionReasonRequired = rejectionReasonRequired;
+        this.queryEngine = queryEngine;
+    }
+
+    @GetMapping("/metadata")
+    public ResolvedFilterMetadataResponse metadata(JwtAuthenticationToken auth) {
+        var roles = RoleSecurityQueryHelper.callerRoles(auth);
+        return queryEngine.metadata(RoleQuerySchemas.RES_APPROVALS, roles, RoleSecurityQueryHelper.canExportAllAuthorised(roles));
+    }
+
+    @PostMapping("/query")
+    public UnifiedQueryResponse<java.util.Map<String, Object>> unifiedQuery(
+            @RequestBody(required = false) UnifiedQueryRequest request, JwtAuthenticationToken auth) {
+        UUID orgId = actor.organisationId(auth);
+        return queryEngine.query(RoleQuerySchemas.RES_APPROVALS, request, RoleSecurityQueryHelper.callerRoles(auth),
+                List.of("w.organisation_id = ?"), List.of(orgId));
+    }
+
+    @PostMapping("/count")
+    public CountResponse unifiedCount(
+            @RequestBody(required = false) UnifiedQueryRequest request, JwtAuthenticationToken auth) {
+        UUID orgId = actor.organisationId(auth);
+        return queryEngine.count(RoleQuerySchemas.RES_APPROVALS, request, RoleSecurityQueryHelper.callerRoles(auth),
+                List.of("w.organisation_id = ?"), List.of(orgId));
+    }
+
+    @PostMapping("/exports")
+    public ResponseEntity<?> unifiedExport(@RequestBody ExportRequest request, JwtAuthenticationToken auth) {
+        UUID orgId = actor.organisationId(auth);
+        UUID uniId = TenantContextHolder.currentUniversityId();
+        var roles = RoleSecurityQueryHelper.callerRoles(auth);
+        var outcome = queryEngine.executeExport(
+                RoleQuerySchemas.RES_APPROVALS, request, orgId, uniId,
+                actor.userId(auth), RoleSecurityQueryHelper.primaryRole(auth), roles,
+                RoleSecurityQueryHelper.canExportAllAuthorised(roles),
+                List.of("w.organisation_id = ?"), List.of(orgId), "/api/v1/approvals/exports/jobs"
+        );
+        return RoleSecurityQueryHelper.toExportResponse(outcome);
+    }
+
+    @GetMapping("/exports/jobs/{jobId}")
+    public ExportJobView exportJob(@PathVariable UUID jobId, JwtAuthenticationToken auth) {
+        return queryEngine.getExportJob(jobId, actor.userId(auth), TenantContextHolder.currentUniversityId(),
+                RoleSecurityQueryHelper.canExportAllAuthorised(RoleSecurityQueryHelper.callerRoles(auth)), "/api/v1/approvals/exports/jobs");
+    }
+
+    @GetMapping("/exports/jobs/{jobId}/download")
+    public ResponseEntity<byte[]> downloadExportJob(@PathVariable UUID jobId, JwtAuthenticationToken auth) {
+        return RoleSecurityQueryHelper.toDownloadResponse(queryEngine.downloadJob(jobId, actor.userId(auth), TenantContextHolder.currentUniversityId(),
+                RoleSecurityQueryHelper.canExportAllAuthorised(RoleSecurityQueryHelper.callerRoles(auth)), "/api/v1/approvals/exports/jobs"));
     }
 
     public record SubmitWorkflowRequest(

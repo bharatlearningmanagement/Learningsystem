@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Card,
+  Checkbox,
   Chip,
   Container,
   Stack,
@@ -21,8 +22,10 @@ import { api } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { isRoleVisibleInHierarchy } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
-import PaginationBar, { paginate } from "./PaginationBar";
+import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type RoleItem = {
   id: string;
@@ -79,13 +82,32 @@ export default function TenantRbacPage() {
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [mappings, setMappings] = useState<UserMappingRow[]>([]);
-  const [rolePage, setRolePage] = useState(0);
-  const [rolePageSize, setRolePageSize] = useState(10);
-  const [permPage, setPermPage] = useState(0);
-  const [permPageSize, setPermPageSize] = useState(10);
-  const [mapPage, setMapPage] = useState(0);
-  const [mapPageSize, setMapPageSize] = useState(10);
   const [error, setError] = useState<string | null>(null);
+
+  const rolesUq = useUnifiedQuery<RoleItem>({
+    pageKey: "admin-rbac-roles",
+    moduleKey: "role-management",
+    resourceKey: "roles",
+    endpointBase: "/v1/tenant/roles",
+    initialPageSize: 10,
+    enabled: tab === 0,
+  });
+  const permsUq = useUnifiedQuery<PermissionItem>({
+    pageKey: "admin-rbac-permissions",
+    moduleKey: "role-management",
+    resourceKey: "permissions",
+    endpointBase: "/v1/tenant/permissions",
+    initialPageSize: 10,
+    enabled: tab === 1,
+  });
+  const mapsUq = useUnifiedQuery<Record<string, any>>({
+    pageKey: "admin-rbac-mappings",
+    moduleKey: "role-management",
+    resourceKey: "role-mappings",
+    endpointBase: "/v1/tenant/assignments",
+    initialPageSize: 10,
+    enabled: tab === 2,
+  });
 
   useEffect(() => {
     const query = activeUniversityId ? `?universityId=${activeUniversityId}` : "";
@@ -205,141 +227,287 @@ export default function TenantRbacPage() {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
-        <Tab label={`Roles (${roles.length})`} />
-        <Tab label={`Permissions (${permissions.length})`} />
-        <Tab label={`Role Mappings (${mappings.length})`} />
+        <Tab label={`Roles (${rolesUq.totalElements || roles.length})`} />
+        <Tab label={`Permissions (${permsUq.totalElements || permissions.length})`} />
+        <Tab label={`Role Mappings (${mapsUq.totalElements || mappings.length})`} />
       </Tabs>
 
       {tab === 0 && (
-        <Card variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Role</TableCell>
-                <TableCell>Scope Level</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell>Mapped Permissions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginate(roles, rolePage, rolePageSize).map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <Typography sx={{ fontWeight: 600 }}>{r.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">{r.code}</Typography>
+        <Stack spacing={2}>
+          <UnifiedFilterToolbar
+            metadata={rolesUq.metadata}
+            searchInput={rolesUq.searchInput}
+            onSearchInputChange={rolesUq.setSearchInput}
+            onSearchSubmit={rolesUq.submitSearchNow}
+            filters={rolesUq.filters}
+            combinator={rolesUq.combinator}
+            onApplyFilters={rolesUq.applyFilters}
+            dateRange={rolesUq.dateRange}
+            onApplyDateRange={rolesUq.applyDateRange}
+            sort={rolesUq.sort}
+            onApplySort={rolesUq.applySort}
+            totalElements={rolesUq.totalElements}
+            selectedCount={rolesUq.selectedIds.length}
+            loading={rolesUq.loading}
+            exporting={rolesUq.exporting}
+            error={rolesUq.error}
+            notice={rolesUq.notice}
+            onDismissError={() => rolesUq.setError("")}
+            onDismissNotice={() => rolesUq.setNotice("")}
+            onClearAll={rolesUq.clearAll}
+            onRefresh={() => void rolesUq.refresh()}
+            presets={rolesUq.presets}
+            activePresetId={rolesUq.activePresetId}
+            onApplyPreset={rolesUq.applyPreset}
+            onSavePreset={rolesUq.savePreset}
+            onDeletePreset={rolesUq.deletePreset}
+            onSetDefaultPreset={rolesUq.setDefaultPreset}
+            onExport={rolesUq.runExport}
+            placeholder="Search role code, name, scope..."
+          />
+          <Card variant="outlined">
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={rolesUq.rows.length > 0 && rolesUq.rows.every((r) => rolesUq.selectedIds.includes(r.id))}
+                      onChange={() => rolesUq.toggleSelectAllOnPage(rolesUq.rows.map((r) => r.id))}
+                    />
                   </TableCell>
-                  <TableCell><Chip size="small" label={r.scopeLevel} variant="outlined" /></TableCell>
-                  <TableCell>{r.systemRole ? "System" : "Custom"}</TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-                      {r.permissions.map((perm) => (
-                        <Chip key={perm} size="small" label={perm} />
-                      ))}
-                    </Stack>
-                  </TableCell>
+                  <TableCell>Role</TableCell>
+                  <TableCell>Scope Level</TableCell>
+                  <TableCell>Type</TableCell>
+                  <TableCell>Mapped Permissions</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <Box sx={{ px: 2, pb: 1.5 }}>
-            <PaginationBar
-              totalItems={roles.length}
-              page={rolePage}
-              pageSize={rolePageSize}
-              onPageChange={setRolePage}
-              onPageSizeChange={setRolePageSize}
-            />
-          </Box>
-        </Card>
+              </TableHead>
+              <TableBody>
+                {rolesUq.rows.map((r) => {
+                  const full = roles.find((x) => x.id === r.id);
+                  const perms = Array.isArray(r.permissions) ? r.permissions : full?.permissions ?? [];
+                  return (
+                    <TableRow key={r.id} hover selected={rolesUq.selectedIds.includes(r.id)}>
+                      <TableCell padding="checkbox">
+                        <Checkbox size="small" checked={rolesUq.selectedIds.includes(r.id)} onChange={() => rolesUq.toggleSelectId(r.id)} />
+                      </TableCell>
+                      <TableCell>
+                        <Typography sx={{ fontWeight: 600 }}>{r.name}</Typography>
+                        <Typography variant="caption" color="text.secondary">{r.code}</Typography>
+                      </TableCell>
+                      <TableCell><Chip size="small" label={r.scopeLevel} variant="outlined" /></TableCell>
+                      <TableCell>{r.systemRole ? "System" : "Custom"}</TableCell>
+                      <TableCell>
+                        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+                          {perms.map((perm: string) => (
+                            <Chip key={perm} size="small" label={perm} />
+                          ))}
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {rolesUq.rows.length === 0 && !rolesUq.loading && (
+                  <TableRow><TableCell colSpan={5} align="center">No roles match the current filter.</TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              <PaginationBar
+                totalItems={rolesUq.totalElements}
+                page={rolesUq.page}
+                pageSize={rolesUq.size}
+                onPageChange={rolesUq.setPage}
+                onPageSizeChange={rolesUq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
+            </Box>
+          </Card>
+        </Stack>
       )}
 
       {tab === 1 && (
-        <Card variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Code</TableCell>
-                <TableCell>Name</TableCell>
-                <TableCell>Category</TableCell>
-                <TableCell>Scope</TableCell>
-                <TableCell>Sensitivity</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginate(permissions, permPage, permPageSize).map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell><code>{p.code}</code></TableCell>
-                  <TableCell>{p.name}</TableCell>
-                  <TableCell>{p.category}</TableCell>
-                  <TableCell>{p.scopeLevel}</TableCell>
-                  <TableCell>
-                    <Chip size="small" label={p.sensitive ? "Sensitive" : "Standard"} color={p.sensitive ? "warning" : "default"} />
+        <Stack spacing={2}>
+          <UnifiedFilterToolbar
+            metadata={permsUq.metadata}
+            searchInput={permsUq.searchInput}
+            onSearchInputChange={permsUq.setSearchInput}
+            onSearchSubmit={permsUq.submitSearchNow}
+            filters={permsUq.filters}
+            combinator={permsUq.combinator}
+            onApplyFilters={permsUq.applyFilters}
+            dateRange={permsUq.dateRange}
+            onApplyDateRange={permsUq.applyDateRange}
+            sort={permsUq.sort}
+            onApplySort={permsUq.applySort}
+            totalElements={permsUq.totalElements}
+            selectedCount={permsUq.selectedIds.length}
+            loading={permsUq.loading}
+            exporting={permsUq.exporting}
+            error={permsUq.error}
+            notice={permsUq.notice}
+            onDismissError={() => permsUq.setError("")}
+            onDismissNotice={() => permsUq.setNotice("")}
+            onClearAll={permsUq.clearAll}
+            onRefresh={() => void permsUq.refresh()}
+            presets={permsUq.presets}
+            activePresetId={permsUq.activePresetId}
+            onApplyPreset={permsUq.applyPreset}
+            onSavePreset={permsUq.savePreset}
+            onDeletePreset={permsUq.deletePreset}
+            onSetDefaultPreset={permsUq.setDefaultPreset}
+            onExport={permsUq.runExport}
+            placeholder="Search permission code, name, category..."
+          />
+          <Card variant="outlined">
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={permsUq.rows.length > 0 && permsUq.rows.every((p) => permsUq.selectedIds.includes(p.id))}
+                      onChange={() => permsUq.toggleSelectAllOnPage(permsUq.rows.map((p) => p.id))}
+                    />
                   </TableCell>
+                  <TableCell>Code</TableCell>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Category</TableCell>
+                  <TableCell>Scope</TableCell>
+                  <TableCell>Sensitivity</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <Box sx={{ px: 2, pb: 1.5 }}>
-            <PaginationBar
-              totalItems={permissions.length}
-              page={permPage}
-              pageSize={permPageSize}
-              onPageChange={setPermPage}
-              onPageSizeChange={setPermPageSize}
-            />
-          </Box>
-        </Card>
+              </TableHead>
+              <TableBody>
+                {permsUq.rows.map((p) => (
+                  <TableRow key={p.id} hover selected={permsUq.selectedIds.includes(p.id)}>
+                    <TableCell padding="checkbox">
+                      <Checkbox size="small" checked={permsUq.selectedIds.includes(p.id)} onChange={() => permsUq.toggleSelectId(p.id)} />
+                    </TableCell>
+                    <TableCell><code>{p.code}</code></TableCell>
+                    <TableCell>{p.name}</TableCell>
+                    <TableCell>{p.category}</TableCell>
+                    <TableCell>{p.scopeLevel}</TableCell>
+                    <TableCell>
+                      <Chip size="small" label={p.sensitive ? "Sensitive" : "Standard"} color={p.sensitive ? "warning" : "default"} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {permsUq.rows.length === 0 && !permsUq.loading && (
+                  <TableRow><TableCell colSpan={6} align="center">No permissions match the current filter.</TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              <PaginationBar
+                totalItems={permsUq.totalElements}
+                page={permsUq.page}
+                pageSize={permsUq.size}
+                onPageChange={permsUq.setPage}
+                onPageSizeChange={permsUq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
+            </Box>
+          </Card>
+        </Stack>
       )}
 
       {tab === 2 && (
-        <Card variant="outlined">
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Email ID</TableCell>
-                <TableCell>Name</TableCell>
-                <TableCell>Auth Role</TableCell>
-                <TableCell>University</TableCell>
-                <TableCell>Tenant Role(s)</TableCell>
-                <TableCell>Status</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginate(mappings, mapPage, mapPageSize).map((m) => (
-                <TableRow key={m.assignmentId}>
-                  <TableCell><code>{m.email}</code></TableCell>
-                  <TableCell>{m.fullName}</TableCell>
-                  <TableCell>{m.authRole}</TableCell>
-                  <TableCell>{m.universityName} ({m.universityCode})</TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-                      {m.tenantRoles.map((rc) => <Chip key={rc} size="small" label={rc} />)}
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Chip size="small" label={m.status} color={m.status === "ACTIVE" ? "success" : "default"} />
-                  </TableCell>
-                </TableRow>
-              ))}
-              {mappings.length === 0 && (
+        <Stack spacing={2}>
+          <UnifiedFilterToolbar
+            metadata={mapsUq.metadata}
+            searchInput={mapsUq.searchInput}
+            onSearchInputChange={mapsUq.setSearchInput}
+            onSearchSubmit={mapsUq.submitSearchNow}
+            filters={mapsUq.filters}
+            combinator={mapsUq.combinator}
+            onApplyFilters={mapsUq.applyFilters}
+            dateRange={mapsUq.dateRange}
+            onApplyDateRange={mapsUq.applyDateRange}
+            sort={mapsUq.sort}
+            onApplySort={mapsUq.applySort}
+            totalElements={mapsUq.totalElements}
+            selectedCount={mapsUq.selectedIds.length}
+            loading={mapsUq.loading}
+            exporting={mapsUq.exporting}
+            error={mapsUq.error}
+            notice={mapsUq.notice}
+            onDismissError={() => mapsUq.setError("")}
+            onDismissNotice={() => mapsUq.setNotice("")}
+            onClearAll={mapsUq.clearAll}
+            onRefresh={() => void mapsUq.refresh()}
+            presets={mapsUq.presets}
+            activePresetId={mapsUq.activePresetId}
+            onApplyPreset={mapsUq.applyPreset}
+            onSavePreset={mapsUq.savePreset}
+            onDeletePreset={mapsUq.deletePreset}
+            onSetDefaultPreset={mapsUq.setDefaultPreset}
+            onExport={mapsUq.runExport}
+            placeholder="Search university, user ID, role code..."
+          />
+          <Card variant="outlined">
+            <Table size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={6} align="center">
-                    No university mappings loaded. Ensure auth-service is restarted for decrypted emails.
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={mapsUq.rows.length > 0 && mapsUq.rows.every((m) => mapsUq.selectedIds.includes(String(m.id)))}
+                      onChange={() => mapsUq.toggleSelectAllOnPage(mapsUq.rows.map((m) => String(m.id)))}
+                    />
                   </TableCell>
+                  <TableCell>Email ID</TableCell>
+                  <TableCell>Name</TableCell>
+                  <TableCell>Auth Role</TableCell>
+                  <TableCell>University</TableCell>
+                  <TableCell>Tenant Role(s)</TableCell>
+                  <TableCell>Status</TableCell>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
-          <Box sx={{ px: 2, pb: 1.5 }}>
-            <PaginationBar
-              totalItems={mappings.length}
-              page={mapPage}
-              pageSize={mapPageSize}
-              onPageChange={setMapPage}
-              onPageSizeChange={setMapPageSize}
-            />
-          </Box>
-        </Card>
+              </TableHead>
+              <TableBody>
+                {mapsUq.rows.map((m) => {
+                  const enriched = mappings.find((x) => x.assignmentId === String(m.id));
+                  const roleList = enriched?.tenantRoles ?? (m.roleCodes ? String(m.roleCodes).split(",").map((s) => s.trim()).filter(Boolean) : []);
+                  return (
+                    <TableRow key={String(m.id)} hover selected={mapsUq.selectedIds.includes(String(m.id))}>
+                      <TableCell padding="checkbox">
+                        <Checkbox size="small" checked={mapsUq.selectedIds.includes(String(m.id))} onChange={() => mapsUq.toggleSelectId(String(m.id))} />
+                      </TableCell>
+                      <TableCell><code>{enriched?.email || m.officialEmail || `Unavailable (${String(m.userId ?? "").slice(0, 8)}…)`}</code></TableCell>
+                      <TableCell>{enriched?.fullName || m.displayName || "Legacy Encrypted Account"}</TableCell>
+                      <TableCell>{enriched?.authRole || "—"}</TableCell>
+                      <TableCell>{m.universityName || enriched?.universityName} ({m.universityCode || enriched?.universityCode})</TableCell>
+                      <TableCell>
+                        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+                          {roleList.map((rc: string) => <Chip key={rc} size="small" label={rc} />)}
+                        </Stack>
+                      </TableCell>
+                      <TableCell>
+                        <Chip size="small" label={m.status} color={m.status === "ACTIVE" ? "success" : "default"} />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {mapsUq.rows.length === 0 && !mapsUq.loading && (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center">
+                      No role mappings match the current search and filter criteria.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              <PaginationBar
+                totalItems={mapsUq.totalElements}
+                page={mapsUq.page}
+                pageSize={mapsUq.size}
+                onPageChange={mapsUq.setPage}
+                onPageSizeChange={mapsUq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
+            </Box>
+          </Card>
+        </Stack>
       )}
     </Container>
   );

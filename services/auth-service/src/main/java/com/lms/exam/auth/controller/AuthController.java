@@ -6,10 +6,14 @@ import com.lms.exam.auth.entity.User;
 import com.lms.exam.auth.entity.CandidateGroup;
 import com.lms.exam.auth.exception.ApiException;
 import com.lms.exam.auth.exception.ErrorCode;
+import com.lms.exam.auth.query.AuthDirectoryQueryService;
 import com.lms.exam.auth.repository.UserRepository;
 import com.lms.exam.auth.security.JwtService;
 import com.lms.exam.auth.security.SessionService;
 import com.lms.exam.auth.service.CandidateGroupService;
+import com.lms.exam.query.metadata.ResolvedFilterMetadataResponse;
+import com.lms.exam.query.model.*;
+import org.springframework.http.ResponseEntity;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -47,6 +51,7 @@ public class AuthController {
     private final SessionService sessions;
     private final CandidateGroupService candidateGroups;
     private final JdbcTemplate jdbc;
+    private final AuthDirectoryQueryService directoryQueryService;
 
     public record RegisterRequest(@NotBlank String fullName,
                                   @Email @NotBlank String email,
@@ -134,7 +139,7 @@ public class AuthController {
                 .toList();
     }
 
-    private void requireExamManager(String authorization) {
+    private String requireExamManager(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw ApiException.unauthorized("Authentication required");
         }
@@ -144,6 +149,7 @@ public class AuthController {
                 throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
                         "This account cannot manage examination candidate groups or assignments");
             }
+            return role;
         } catch (JwtException | IllegalArgumentException exception) {
             throw ApiException.unauthorized("Invalid or expired access token");
         }
@@ -181,6 +187,114 @@ public class AuthController {
                     "Public registration is limited to student accounts");
         }
         createUser(r);
+    }
+
+    @GetMapping("/admin/users/metadata")
+    public ResolvedFilterMetadataResponse managedUsersMetadata(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        AuthActor actor = authenticateStaff(authorization);
+        return directoryQueryService.metadata(false, actor.role());
+    }
+
+    @PostMapping("/admin/users/query")
+    public UnifiedQueryResponse<AuthDirectoryQueryService.AuthUserDirectoryRow> queryManagedUsers(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) UnifiedQueryRequest request) {
+        AuthActor actor = authenticateStaff(authorization);
+        return directoryQueryService.query(false, request, actor.role());
+    }
+
+    @PostMapping("/admin/users/count")
+    public CountResponse countManagedUsers(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) UnifiedQueryRequest request) {
+        AuthActor actor = authenticateStaff(authorization);
+        return directoryQueryService.count(false, request, actor.role());
+    }
+
+    @PostMapping("/admin/users/exports")
+    public ResponseEntity<byte[]> exportManagedUsers(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody ExportRequest request) {
+        AuthActor actor = authenticateStaff(authorization);
+        var res = directoryQueryService.export(false, request, actor.userId(), actor.role());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + res.fileName().replace("\"", "_") + "\"")
+                .header(HttpHeaders.CONTENT_TYPE, res.contentType())
+                .header("X-Export-Query-Digest", res.queryDigest())
+                .header("X-Export-Record-Count", String.valueOf(res.recordCount()))
+                .body(res.content());
+    }
+
+    @GetMapping("/students/metadata")
+    public ResolvedFilterMetadataResponse studentsMetadata(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        String actorRole = requireExamManager(authorization);
+        return directoryQueryService.metadata(true, actorRole);
+    }
+
+    @PostMapping("/students/query")
+    public UnifiedQueryResponse<AuthDirectoryQueryService.AuthUserDirectoryRow> queryStudents(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @RequestBody(required = false) UnifiedQueryRequest request) {
+        String actorRole = requireExamManager(authorization);
+        return directoryQueryService.query(true, request, actorRole);
+    }
+
+    @PostMapping("/students/count")
+    public CountResponse countStudents(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @RequestBody(required = false) UnifiedQueryRequest request) {
+        String actorRole = requireExamManager(authorization);
+        return directoryQueryService.count(true, request, actorRole);
+    }
+
+    @PostMapping("/students/exports")
+    public ResponseEntity<byte[]> exportStudents(
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @RequestBody ExportRequest request) {
+        AuthActor actor = authenticateStaff(authorization);
+        var res = directoryQueryService.export(true, request, actor.userId(), actor.role());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + res.fileName().replace("\"", "_") + "\"")
+                .header(HttpHeaders.CONTENT_TYPE, res.contentType())
+                .header("X-Export-Query-Digest", res.queryDigest())
+                .header("X-Export-Record-Count", String.valueOf(res.recordCount()))
+                .body(res.content());
+    }
+
+    private record AuthActor(UUID userId, String role) {}
+
+    private AuthActor authenticateStaff(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            throw ApiException.unauthorized("Administrator bearer token is required");
+        }
+        UUID userId;
+        String actorRole;
+        try {
+            String token = authorization.substring("Bearer ".length());
+            actorRole = jwt.role(token);
+            userId = jwt.userId(token);
+            users.findById(userId).filter(User::isActive)
+                    .orElseThrow(() -> ApiException.unauthorized("Administrator account is inactive"));
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw ApiException.unauthorized("Invalid or expired access token");
+        }
+        if (!"ADMIN".equals(actorRole) && !"SUPER_ADMIN".equals(actorRole)
+                && !"PLATFORM_SUPER_ADMIN".equals(actorRole)
+                && !"MULTI_UNIVERSITY_ADMIN".equals(actorRole)
+                && !"UNIVERSITY_ADMIN".equals(actorRole)
+                && !"EXAM_CONTROLLER".equals(actorRole)
+                && !"PROCTOR".equals(actorRole)
+                && !"INVIGILATOR".equals(actorRole)
+                && !"EXAMINER".equals(actorRole)
+                && !"EVALUATOR".equals(actorRole)
+                && !"DEPARTMENT_ADMIN".equals(actorRole)
+                && !"DEPARTMENT".equals(actorRole)
+                && !"FACULTY".equals(actorRole)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                    "Only authorised staff can access managed accounts");
+        }
+        return new AuthActor(userId, actorRole);
     }
 
     @Operation(summary = "List all users with decrypted email addresses for administrators")

@@ -1,3 +1,4 @@
 com/lms/exam/admission/AdmissionDocumentStorageServiceTest.class
 com/lms/exam/admission/AdmissionActorSecurityTest.class
 com/lms/exam/admission/AdmissionWorkflowEngineTest.class
+com/lms/exam/admission/query/AdmissionUnifiedQueryServiceTest.class

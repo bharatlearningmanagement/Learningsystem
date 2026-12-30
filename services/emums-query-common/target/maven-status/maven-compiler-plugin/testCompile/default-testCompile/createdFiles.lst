@@ -1,0 +1,3 @@
+com/lms/exam/query/export/ExportAndEvaluatorTest.class
+com/lms/exam/query/export/ExportAndEvaluatorTest$SampleRow.class
+com/lms/exam/query/validation/UnifiedQueryValidatorAndSqlTest.class

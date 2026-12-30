@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -19,9 +20,12 @@ import { useAuthStore } from "../../shared/authStore";
 import { canApproveExams } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PageGuideCard from "./PageGuideCard";
+import PaginationBar from "./PaginationBar";
 import ApprovalActionDialog from "./ApprovalActionDialog";
 import RecordOwnershipDetails from "./RecordOwnershipDetails";
 import { useUserDirectory } from "../../shared/useUserDirectory";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type Structure = {
   id: string;
@@ -80,6 +84,14 @@ const sectionSx = {
 export default function AssessmentSchemesPage() {
   const role = useAuthStore((s) => s.role);
   const canApprove = canApproveExams(role);
+
+  const schemesUq = useUnifiedQuery<Scheme>({
+    pageKey: "assessment-schemes",
+    moduleKey: "academic",
+    resourceKey: "assessment-schemes",
+    endpointBase: "/v1/academic/assessment-schemes",
+    initialPageSize: 10,
+  });
   const { resolveActor } = useUserDirectory();
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [tab, setTab] = useState<"schemes" | "link" | "timeframe">("schemes");
@@ -157,10 +169,6 @@ export default function AssessmentSchemesPage() {
   );
   const uniSessions = sessions.filter(
     (s) => s.status === "ACTIVE" && (!activeUniversityId || s.universityId === activeUniversityId)
-  );
-  const uniStructureIds = new Set(uniStructures.map((s) => s.id));
-  const uniSchemes = schemes.filter(
-    (sc) => !activeUniversityId || uniStructureIds.has(sc.programmeStructureId)
   );
 
   const mutate = async (fn: () => Promise<void>, ok: string) => {
@@ -272,22 +280,61 @@ export default function AssessmentSchemesPage() {
                   Create scheme
                 </Button>
               </Stack>
-              {uniSchemes.map((sc) => (
-                <Box key={sc.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
+              <UnifiedFilterToolbar
+                metadata={schemesUq.metadata}
+                searchInput={schemesUq.searchInput}
+                onSearchInputChange={schemesUq.setSearchInput}
+                onSearchSubmit={schemesUq.submitSearchNow}
+                filters={schemesUq.filters}
+                combinator={schemesUq.combinator}
+                onApplyFilters={schemesUq.applyFilters}
+                dateRange={schemesUq.dateRange}
+                onApplyDateRange={schemesUq.applyDateRange}
+                sort={schemesUq.sort}
+                onApplySort={schemesUq.applySort}
+                totalElements={schemesUq.totalElements}
+                selectedCount={schemesUq.selectedIds.length}
+                loading={schemesUq.loading}
+                exporting={schemesUq.exporting}
+                error={schemesUq.error}
+                notice={schemesUq.notice}
+                onDismissError={() => schemesUq.setError("")}
+                onDismissNotice={() => schemesUq.setNotice("")}
+                onClearAll={schemesUq.clearAll}
+                onRefresh={() => void schemesUq.refresh()}
+                presets={schemesUq.presets}
+                activePresetId={schemesUq.activePresetId}
+                onApplyPreset={schemesUq.applyPreset}
+                onSavePreset={schemesUq.savePreset}
+                onDeletePreset={schemesUq.deletePreset}
+                onSetDefaultPreset={schemesUq.setDefaultPreset}
+                onExport={schemesUq.runExport}
+                placeholder="Search subject, status, version..."
+              />
+              {schemesUq.rows.map((sc) => (
+                <Box key={sc.id} sx={{ p: 1.75, border: 1, borderColor: schemesUq.selectedIds.includes(sc.id) ? "primary.main" : "divider", borderRadius: 2 }}>
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={1}
                     sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
-                    <Box>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                        <Typography sx={{ fontWeight: 700 }}>
-                          {sc.subjectName} ({sc.effectiveSubjectCode}) · v{sc.schemeVersion}
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Checkbox
+                        size="small"
+                        checked={schemesUq.selectedIds.includes(sc.id)}
+                        onChange={() => schemesUq.toggleSelectId(sc.id)}
+                        slotProps={{ input: { "aria-label": `Select scheme ${sc.effectiveSubjectCode}` } }}
+                      />
+                      <Box>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                          <Typography sx={{ fontWeight: 700 }}>
+                            {sc.subjectName} ({sc.effectiveSubjectCode}) · v{sc.schemeVersion}
+                          </Typography>
+                          <Chip size="small" label={sc.status}
+                            color={sc.status === "APPROVED" ? "success" : sc.status === "DRAFT" ? "warning" : "default"} />
+                        </Stack>
+                        <Typography variant="body2" color="text.secondary">
+                          Max {sc.maximumMarks} · Pass {sc.passingMarks} · Theory {sc.theoryMarks} · Practical {sc.practicalMarks} · Internal {sc.internalMarks} · External {sc.externalMarks}
                         </Typography>
-                        <Chip size="small" label={sc.status}
-                          color={sc.status === "APPROVED" ? "success" : sc.status === "DRAFT" ? "warning" : "default"} />
-                      </Stack>
-                      <Typography variant="body2" color="text.secondary">
-                        Max {sc.maximumMarks} · Pass {sc.passingMarks} · Theory {sc.theoryMarks} · Practical {sc.practicalMarks} · Internal {sc.internalMarks} · External {sc.externalMarks}
-                      </Typography>
-                    </Box>
+                      </Box>
+                    </Stack>
                     {sc.status === "DRAFT" && canApprove && (
                       <Button size="small" variant="outlined" color="success" disabled={busy}
                         onClick={() => setApproveSchemeTarget(sc)}>
@@ -302,6 +349,17 @@ export default function AssessmentSchemesPage() {
                   </Stack>
                 </Box>
               ))}
+              {schemesUq.rows.length === 0 && !schemesUq.loading && (
+                <Typography color="text.secondary">No assessment schemes match the current search and filter criteria.</Typography>
+              )}
+              <PaginationBar
+                totalItems={schemesUq.totalElements}
+                page={schemesUq.page}
+                pageSize={schemesUq.size}
+                onPageChange={schemesUq.setPage}
+                onPageSizeChange={schemesUq.setSize}
+                pageSizeOptions={[10, 20, 50, 100]}
+              />
             </Stack>
           ) : tab === "link" ? (
             <Stack spacing={2.5}>

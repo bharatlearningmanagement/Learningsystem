@@ -21,6 +21,8 @@ import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type AcademicPattern = "SEMESTER" | "ANNUAL" | "TRIMESTER" | "CUSTOM";
 type AcademicStatus = "ACTIVE" | "INACTIVE";
@@ -247,10 +249,11 @@ export default function AcademicStructurePage() {
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 
         <Paper sx={sectionSx}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2.5 }}>
+          <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
             <Tab value="structures" label="Structures, Years & Phases" />
             <Tab value="sessions" label="Academic Sessions" />
           </Tabs>
+          <AcademicStructureUnifiedToolbar tab={tab} />
 
           {loading ? (
             <CircularProgress size={28} aria-label="Loading academic structure" />
@@ -558,5 +561,51 @@ export default function AcademicStructurePage() {
         </Paper>
       </Stack>
     </Container>
+  );
+}
+
+function AcademicStructureUnifiedToolbar({ tab }: { tab: string }) {
+  const isSessions = tab === "sessions";
+  const uq = useUnifiedQuery<Record<string, any>>({
+    pageKey: isSessions ? "academic-sessions" : "academic-structures",
+    moduleKey: "academic",
+    resourceKey: isSessions ? "academic-sessions" : "academic-structures",
+    endpointBase: isSessions ? "/v1/academic/sessions" : "/v1/academic/structures",
+    initialPageSize: 10,
+  });
+  return (
+    <Box sx={{ mb: 2.5 }}>
+      <UnifiedFilterToolbar
+        metadata={uq.metadata}
+        searchInput={uq.searchInput}
+        onSearchInputChange={uq.setSearchInput}
+        onSearchSubmit={uq.submitSearchNow}
+        filters={uq.filters}
+        combinator={uq.combinator}
+        onApplyFilters={uq.applyFilters}
+        dateRange={uq.dateRange}
+        onApplyDateRange={uq.applyDateRange}
+        sort={uq.sort}
+        onApplySort={uq.applySort}
+        totalElements={uq.totalElements}
+        selectedCount={uq.selectedIds.length}
+        loading={uq.loading}
+        exporting={uq.exporting}
+        error={uq.error}
+        notice={uq.notice}
+        onDismissError={() => uq.setError("")}
+        onDismissNotice={() => uq.setNotice("")}
+        onClearAll={uq.clearAll}
+        onRefresh={() => void uq.refresh()}
+        presets={uq.presets}
+        activePresetId={uq.activePresetId}
+        onApplyPreset={uq.applyPreset}
+        onSavePreset={uq.savePreset}
+        onDeletePreset={uq.deletePreset}
+        onSetDefaultPreset={uq.setDefaultPreset}
+        onExport={uq.runExport}
+        placeholder={isSessions ? "Search session code, status..." : "Search programme structure, pattern, status..."}
+      />
+    </Box>
   );
 }

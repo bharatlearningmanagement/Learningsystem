@@ -1,5 +1,6 @@
 package com.lms.exam.role.exception;
 
+import com.lms.exam.query.validation.QueryValidationException;
 import com.lms.exam.role.config.CorrelationIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,6 +22,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ProblemDetail handleApiException(ApiException exception, HttpServletRequest request) {
         return problem(exception.getStatus(), exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(QueryValidationException.class)
+    ProblemDetail handleQueryValidation(QueryValidationException exception, HttpServletRequest request) {
+        HttpStatus status = "EXPORT_FORBIDDEN".equals(exception.getCode()) ? HttpStatus.FORBIDDEN : HttpStatus.BAD_REQUEST;
+        ProblemDetail detail = problem(status, exception.getMessage(), request);
+        detail.setProperty("code", exception.getCode());
+        if (!exception.getFieldErrors().isEmpty()) {
+            detail.setProperty("fieldErrors", exception.getFieldErrors());
+        }
+        return detail;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

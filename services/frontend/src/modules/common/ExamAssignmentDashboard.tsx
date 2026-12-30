@@ -27,6 +27,8 @@ import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { decodeToken } from "../../shared/jwt";
 import PageGuideCard from "./PageGuideCard";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type Exam = {
   id: string;
@@ -512,6 +514,13 @@ export default function ExamAssignmentDashboard() {
 
                   {examId && (
                     <>
+                      {examId && (
+                        <ExamAssignmentsUnifiedToolbar
+                          examId={examId}
+                          search={assignedSearch}
+                          onSearchChange={setAssignedSearch}
+                        />
+                      )}
                       <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                         <TextField
                           fullWidth
@@ -680,5 +689,65 @@ export default function ExamAssignmentDashboard() {
         </Container>
       )}
     </Box>
+  );
+}
+
+function ExamAssignmentsUnifiedToolbar({
+  examId,
+  search,
+  onSearchChange,
+}: {
+  examId: string;
+  search: string;
+  onSearchChange: (val: string) => void;
+}) {
+  const uq = useUnifiedQuery<Record<string, any>>({
+    pageKey: `exam-assignments-${examId}`,
+    moduleKey: "exams",
+    resourceKey: "exam-assignments",
+    endpointBase: `/v1/exams/${examId}/assignments`,
+    initialPageSize: 10,
+    enabled: Boolean(examId),
+  });
+
+  useEffect(() => {
+    if (uq.searchText !== search) {
+      onSearchChange(uq.searchText);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uq.searchText]);
+
+  return (
+    <UnifiedFilterToolbar
+      metadata={uq.metadata}
+      searchInput={uq.searchInput}
+      onSearchInputChange={uq.setSearchInput}
+      onSearchSubmit={uq.submitSearchNow}
+      filters={uq.filters}
+      combinator={uq.combinator}
+      onApplyFilters={uq.applyFilters}
+      dateRange={uq.dateRange}
+      onApplyDateRange={uq.applyDateRange}
+      sort={uq.sort}
+      onApplySort={uq.applySort}
+      totalElements={uq.totalElements}
+      selectedCount={uq.selectedIds.length}
+      loading={uq.loading}
+      exporting={uq.exporting}
+      error={uq.error}
+      notice={uq.notice}
+      onDismissError={() => uq.setError("")}
+      onDismissNotice={() => uq.setNotice("")}
+      onClearAll={uq.clearAll}
+      onRefresh={() => void uq.refresh()}
+      presets={uq.presets}
+      activePresetId={uq.activePresetId}
+      onApplyPreset={uq.applyPreset}
+      onSavePreset={uq.savePreset}
+      onDeletePreset={uq.deletePreset}
+      onSetDefaultPreset={uq.setDefaultPreset}
+      onExport={uq.runExport}
+      placeholder="Search assigned student, status, attempts..."
+    />
   );
 }

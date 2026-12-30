@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   CircularProgress,
   Container,
@@ -21,6 +22,9 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { IIMTU_NAME, iimtuDisplayName } from "../../shared/brandConfig";
+import PaginationBar from "./PaginationBar";
+import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
+import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
 type DashboardSummary = {
   totalApplications: number;
@@ -147,10 +151,7 @@ export default function AdmissionsPage() {
   const activeUniversityName = iimtuDisplayName(useTenantStore((s) => s.activeUniversityName));
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [apps, setApps] = useState<ApplicationSummary[]>([]);
   const [viewMode, setViewMode] = useState<"ALL" | "PENDING">("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<ApplicationDetail | null>(null);
   const [wfStatus, setWfStatus] = useState<WorkflowStatus | null>(null);
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
@@ -199,6 +200,16 @@ export default function AdmissionsPage() {
   const isPlatformAdmin = role === "PLATFORM_SUPER_ADMIN" || role === "SUPER_ADMIN";
   const currentUserId = useAuthStore((s) => s.userId);
 
+  const uq = useUnifiedQuery<ApplicationSummary>({
+    pageKey: "admissions-applications",
+    moduleKey: "admissions",
+    resourceKey: "admissions",
+    endpointBase: "/v1/admissions",
+    extraParams: { pendingOnly: viewMode === "PENDING" },
+    initialPageSize: 10,
+    enabled: Boolean(activeUniversityId || isPlatformAdmin),
+  });
+
   const populateEditForm = (d: ApplicationDetail) => {
     const a = d.applicant;
     setEditForm({
@@ -223,19 +234,12 @@ export default function AdmissionsPage() {
     }
     setLoading(true);
     try {
-      const listPromise = viewMode === "PENDING"
-        ? api.get<ApplicationSummary[]>("/v1/admissions/verifications/pending")
-        : api.get<ApplicationSummary[]>("/v1/admissions", {
-            params: statusFilter === "ALL" ? undefined : { status: statusFilter },
-          });
-      const [sRes, aRes, pRes, sesRes] = await Promise.allSettled([
+      const [sRes, pRes, sesRes] = await Promise.allSettled([
         api.get<DashboardSummary>("/v1/admissions/dashboard"),
-        listPromise,
         api.get<{ content: ProgrammeOption[] }>("/v1/academic/programmes", { params: { page: 0, size: 100 } }),
         api.get<{ content: SessionOption[] }>("/v1/academic/sessions", { params: { page: 0, size: 100 } }),
       ]);
       if (sRes.status === "fulfilled") setSummary(sRes.value.data);
-      if (aRes.status === "fulfilled") setApps(aRes.value.data);
       if (pRes.status === "fulfilled") setProgrammes(pRes.value.data.content ?? []);
       if (sesRes.status === "fulfilled") setSessions(sesRes.value.data.content ?? []);
     } catch (err) {
@@ -243,7 +247,7 @@ export default function AdmissionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [viewMode, statusFilter, activeUniversityId, isPlatformAdmin]);
+  }, [activeUniversityId, isPlatformAdmin]);
 
   useEffect(() => {
     void loadAll();
@@ -288,7 +292,7 @@ export default function AdmissionsPage() {
       setSelected(data);
       populateEditForm(data);
       setNotice(`Application ${data.application.applicationRef} created (Step 1 — DRAFT).`);
-      await loadAll();
+      await Promise.all([loadAll(), uq.refresh()]);
       await openDetail(data.application.id);
     } catch (err) {
       setError((err as ApiError).message || "Could not create application.");
@@ -320,7 +324,7 @@ export default function AdmissionsPage() {
       });
       setNotice("Student details saved (Step 2).");
       await openDetail(selected.application.id);
-      await loadAll();
+      await Promise.all([loadAll(), uq.refresh()]);
     } catch (err) {
       setError((err as ApiError).message || "Could not update student details.");
     } finally { setBusy(false); }
@@ -410,7 +414,7 @@ export default function AdmissionsPage() {
       });
       setNotice("Application submitted to Team Leader (Step 4).");
       await openDetail(selected.application.id);
-      await loadAll();
+      await Promise.all([loadAll(), uq.refresh()]);
     } catch (err) {
       setError((err as ApiError).message || "Could not submit application.");
     } finally { setBusy(false); }
@@ -428,7 +432,7 @@ export default function AdmissionsPage() {
       setComments("");
       setNotice(`Decision recorded: ${data.application.status.replaceAll("_", " ")}${data.application.enrollmentNumber ? ` · Enrollment No: ${data.application.enrollmentNumber}` : ""}`);
       await openDetail(data.application.id);
-      await loadAll();
+      await Promise.all([loadAll(), uq.refresh()]);
     } catch (err) {
       setError((err as ApiError).message || "Decision failed.");
     } finally { setBusy(false); }
@@ -738,75 +742,134 @@ export default function AdmissionsPage() {
         )}
 
         <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
-            sx={{ mb: 2, alignItems: { sm: "center" }, justifyContent: "space-between" }}>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>
-              {viewMode === "PENDING" ? "Pending My Verification" : "All Applications"} ({apps.length})
-            </Typography>
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-              <TextField size="small" label="Search name, ref, email" value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)} sx={{ minWidth: 200 }} />
-              <Button size="small" variant={viewMode === "ALL" ? "contained" : "outlined"} onClick={() => setViewMode("ALL")}>
-                All
-              </Button>
-              <Button size="small" variant={viewMode === "PENDING" ? "contained" : "outlined"} onClick={() => setViewMode("PENDING")}>
-                Pending My Action
-              </Button>
-              {viewMode === "ALL" && (
-                <TextField select size="small" label="Status" value={statusFilter} sx={{ minWidth: 180 }}
-                  onChange={(e) => setStatusFilter(e.target.value)}>
-                  {[
-                    "ALL", "DRAFT", "CORRECTION_REQUESTED", "SUBMITTED_TO_TL",
-                    "FORWARDED_TO_CONSULTANT", "FORWARDED_TO_DEPARTMENT",
-                    "DEPT_APPROVED_LOCKED_FOR_FEE", "DEPT_REJECTED",
-                  ].map((st) => (
-                    <MenuItem key={st} value={st}>{st.replaceAll("_", " ")}</MenuItem>
-                  ))}
-                </TextField>
+          <Stack spacing={2}>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+              sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                {viewMode === "PENDING" ? "Pending My Verification" : "All Applications"} ({uq.totalElements})
+              </Typography>
+              {uq.rows.length > 0 && (
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => uq.toggleSelectAllOnPage(uq.rows.map((a) => a.id))}
+                >
+                  {uq.rows.every((a) => uq.selectedIds.includes(a.id))
+                    ? "Unselect page"
+                    : "Select page"}
+                </Button>
               )}
             </Stack>
-          </Stack>
-          {loading ? (
-            <CircularProgress size={24} />
-          ) : apps.length === 0 ? (
-            <Alert severity="info">
-              {viewMode === "PENDING"
-                ? "No applications are currently waiting for your verification action."
-                : "No admission applications yet. Create your first application above."}
-            </Alert>
-          ) : (() => {
-            const q = searchQuery.trim().toLowerCase();
-            const filtered = q
-              ? apps.filter((a) =>
-                  a.applicantName.toLowerCase().includes(q)
-                  || a.applicationRef.toLowerCase().includes(q)
-                  || a.applicantEmail.toLowerCase().includes(q)
-                  || (a.enrollmentNumber ?? "").toLowerCase().includes(q))
-              : apps;
-            return filtered.length === 0 ? (
-              <Alert severity="info">No applications match your search criteria.</Alert>
+
+            <UnifiedFilterToolbar
+              metadata={uq.metadata}
+              searchInput={uq.searchInput}
+              onSearchInputChange={uq.setSearchInput}
+              onSearchSubmit={uq.submitSearchNow}
+              filters={uq.filters}
+              combinator={uq.combinator}
+              onApplyFilters={uq.applyFilters}
+              dateRange={uq.dateRange}
+              onApplyDateRange={uq.applyDateRange}
+              sort={uq.sort}
+              onApplySort={uq.applySort}
+              totalElements={uq.totalElements}
+              selectedCount={uq.selectedIds.length}
+              loading={uq.loading}
+              exporting={uq.exporting}
+              error={uq.error}
+              notice={uq.notice}
+              onDismissError={() => uq.setError("")}
+              onDismissNotice={() => uq.setNotice("")}
+              onClearAll={uq.clearAll}
+              onRefresh={() => {
+                void uq.refresh();
+                void loadAll();
+              }}
+              presets={uq.presets}
+              activePresetId={uq.activePresetId}
+              onApplyPreset={uq.applyPreset}
+              onSavePreset={uq.savePreset}
+              onDeletePreset={uq.deletePreset}
+              onSetDefaultPreset={uq.setDefaultPreset}
+              onExport={uq.runExport}
+              placeholder="Search name, application ref, email, enrollment no..."
+              leadingActions={
+                <Stack direction="row" spacing={0.75}>
+                  <Button
+                    size="small"
+                    variant={viewMode === "ALL" ? "contained" : "outlined"}
+                    onClick={() => {
+                      setViewMode("ALL");
+                      uq.setPage(0);
+                    }}
+                  >
+                    All
+                  </Button>
+                  <Button
+                    size="small"
+                    variant={viewMode === "PENDING" ? "contained" : "outlined"}
+                    onClick={() => {
+                      setViewMode("PENDING");
+                      uq.setPage(0);
+                    }}
+                  >
+                    Pending My Action
+                  </Button>
+                </Stack>
+              }
+            />
+
+            {loading || uq.loading ? (
+              <Box sx={{ py: 3, display: "flex", justifyContent: "center" }}>
+                <CircularProgress size={24} />
+              </Box>
+            ) : uq.rows.length === 0 ? (
+              <Alert severity="info">
+                {viewMode === "PENDING"
+                  ? "No applications are currently waiting for your verification action."
+                  : "No admission applications match the current search and filter criteria."}
+              </Alert>
             ) : (
-              <Stack spacing={1.25}>
-                {filtered.map((app) => (
-                  <Box key={app.id} sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 2 }}>
-                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
-                      <Box>
-                        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                          <Typography sx={{ fontWeight: 700 }}>{app.applicantName} · {app.applicationRef}</Typography>
-                          <Chip size="small" color={statusColor(app.status)} label={app.status.replaceAll("_", " ")} />
-                          {app.enrollmentNumber && <Chip size="small" color="success" variant="outlined" label={app.enrollmentNumber} />}
+              <>
+                <Stack spacing={1.25}>
+                  {uq.rows.map((app) => (
+                    <Box key={app.id} sx={{ p: 1.75, border: 1, borderColor: uq.selectedIds.includes(app.id) ? "primary.main" : "divider", borderRadius: 2 }}>
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                          <Checkbox
+                            size="small"
+                            checked={uq.selectedIds.includes(app.id)}
+                            onChange={() => uq.toggleSelectId(app.id)}
+                            slotProps={{ input: { "aria-label": `Select ${app.applicationRef}` } }}
+                          />
+                          <Box>
+                            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                              <Typography sx={{ fontWeight: 700 }}>{app.applicantName} · {app.applicationRef}</Typography>
+                              <Chip size="small" color={statusColor(app.status)} label={app.status.replaceAll("_", " ")} />
+                              {app.enrollmentNumber && <Chip size="small" color="success" variant="outlined" label={app.enrollmentNumber} />}
+                            </Stack>
+                            <Typography variant="body2" color="text.secondary">
+                              {app.applicantEmail} · Step {app.currentStep}/7{app.lockedForFeePayment ? " · Locked for Fee Payment" : ""}
+                            </Typography>
+                          </Box>
                         </Stack>
-                        <Typography variant="body2" color="text.secondary">
-                          {app.applicantEmail} · Step {app.currentStep}/7{app.lockedForFeePayment ? " · Locked for Fee Payment" : ""}
-                        </Typography>
-                      </Box>
-                      <Button size="small" variant="outlined" onClick={() => void openDetail(app.id)}>Open</Button>
-                    </Stack>
-                  </Box>
-                ))}
-              </Stack>
-            );
-          })()}
+                        <Button size="small" variant="outlined" onClick={() => void openDetail(app.id)}>Open</Button>
+                      </Stack>
+                    </Box>
+                  ))}
+                </Stack>
+                <PaginationBar
+                  totalItems={uq.totalElements}
+                  page={uq.page}
+                  pageSize={uq.size}
+                  onPageChange={uq.setPage}
+                  onPageSizeChange={uq.setSize}
+                  pageSizeOptions={[10, 20, 50, 100]}
+                />
+              </>
+            )}
+          </Stack>
         </Paper>
       </Stack>
     </Container>

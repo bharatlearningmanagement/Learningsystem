@@ -24,6 +24,8 @@ import {
 import { api } from "../../shared/api";
 import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import SmartCodeAutocomplete from "../../shared/SmartCodeAutocomplete";
+import { clearUserDirectoryCache, useUserDirectory } from "../../shared/useUserDirectory";
 import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
 import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
@@ -78,6 +80,8 @@ export default function PlatformAdminPage() {
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
+  const [existingDeptCodes, setExistingDeptCodes] = useState<Array<{ id: string; code: string; name: string }>>([]);
+  const { users: existingUsers } = useUserDirectory();
   const [error, setError] = useState<string | null>(null);
 
   const tenantsUq = useUnifiedQuery<TenantSummary>({
@@ -85,6 +89,7 @@ export default function PlatformAdminPage() {
     moduleKey: "platform",
     resourceKey: "platform-tenants",
     endpointBase: "/v1/platform/tenants",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
     enabled: tab === 0,
   });
@@ -93,6 +98,7 @@ export default function PlatformAdminPage() {
     moduleKey: "platform",
     resourceKey: "platform-audit-logs",
     endpointBase: "/v1/platform/audit-logs",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
     enabled: tab === 2,
   });
@@ -197,6 +203,11 @@ export default function PlatformAdminPage() {
       setError("Enter full name, valid email, and a password of at least 8 characters.");
       return;
     }
+    const existingMatch = existingUsers.find((u) => (u.email ?? "").trim().toLowerCase() === emailNorm);
+    if (existingMatch) {
+      setError(`A user with email "${emailNorm}" already exists${existingMatch.fullName ? ` (${existingMatch.fullName})` : ""}.`);
+      return;
+    }
     setError(null);
     setSuccess(null);
     try {
@@ -229,6 +240,7 @@ export default function PlatformAdminPage() {
       }
       setOpenUserCreate(false);
       setUserForm({ fullName: "", email: "", password: "", role: "UNIVERSITY_ADMIN", universityId: "" });
+      clearUserDirectoryCache();
       setSuccess(`User "${emailNorm}" created${userForm.universityId ? " and assigned to the selected university" : ""} with role ${userForm.role}.`);
       await loadAll();
     } catch (e: unknown) {
@@ -510,7 +522,15 @@ export default function PlatformAdminPage() {
           <CardContent sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 } }}>
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Register New University Tenant</Typography>
             <Stack spacing={2}>
-              <TextField label="University Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
+              <SmartCodeAutocomplete
+                label="University Code"
+                placeholder="e.g. IIMTU"
+                value={form.code}
+                maxLength={30}
+                required
+                options={tenants.map((t) => ({ id: t.id, code: t.code, name: t.name }))}
+                onChange={(nextCode) => setForm({ ...form, code: nextCode })}
+              />
               <TextField label="University Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
               <TextField label="Contact Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
               <TextField select label="Type" value={form.universityType} onChange={(e) => setForm({ ...form, universityType: e.target.value })}>
@@ -538,13 +558,33 @@ export default function PlatformAdminPage() {
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Create Department</Typography>
             <Stack spacing={2}>
               <TextField select fullWidth label="University *" value={deptForm.universityId}
-                onChange={(e) => setDeptForm({ ...deptForm, universityId: e.target.value })}>
+                onChange={(e) => {
+                  const uniId = e.target.value;
+                  setDeptForm({ ...deptForm, universityId: uniId });
+                  if (uniId) {
+                    api.get<{ content?: Array<{ id: string; code: string; name: string }> } | Array<{ id: string; code: string; name: string }>>(
+                      "/v1/role-management/departments",
+                      { params: { universityId: uniId, page: 0, size: 100 } },
+                    )
+                      .then(({ data }) => setExistingDeptCodes(Array.isArray(data) ? data : data?.content ?? []))
+                      .catch(() => setExistingDeptCodes([]));
+                  } else {
+                    setExistingDeptCodes([]);
+                  }
+                }}>
                 {tenants.map((t) => (
                   <MenuItem key={t.id} value={t.id}>{t.name} ({t.code})</MenuItem>
                 ))}
               </TextField>
-              <TextField fullWidth required label="Department Code" placeholder="e.g. CSE, ECE"
-                value={deptForm.code} onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
+              <SmartCodeAutocomplete
+                label="Department Code"
+                placeholder="e.g. CSE, ECE"
+                value={deptForm.code}
+                maxLength={20}
+                required
+                options={existingDeptCodes}
+                onChange={(nextCode) => setDeptForm({ ...deptForm, code: nextCode })}
+              />
               <TextField fullWidth required label="Department Name" placeholder="e.g. Computer Science & Engineering"
                 value={deptForm.name} onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} />
               <TextField fullWidth multiline minRows={2} label="Description (optional)"
@@ -572,8 +612,30 @@ export default function PlatformAdminPage() {
               </TextField>
               <TextField fullWidth required label="Full Name"
                 value={userForm.fullName} onChange={(e) => setUserForm({ ...userForm, fullName: e.target.value })} />
-              <TextField fullWidth required type="email" label="Email ID"
-                value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
+              {(() => {
+                const emailNorm = userForm.email.trim().toLowerCase();
+                const emailDup = emailNorm.includes("@")
+                  ? existingUsers.find((u) => (u.email ?? "").trim().toLowerCase() === emailNorm)
+                  : undefined;
+                return (
+                  <TextField
+                    fullWidth
+                    required
+                    type="email"
+                    label="Email ID"
+                    value={userForm.email}
+                    onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                    error={Boolean(emailDup)}
+                    helperText={
+                      emailDup
+                        ? `Email already exists (${emailDup.fullName || emailDup.email}${emailDup.role ? ` · ${emailDup.role}` : ""})`
+                        : emailNorm.includes("@")
+                          ? "Email is available"
+                          : "Checked against existing platform users"
+                    }
+                  />
+                );
+              })()}
               <TextField fullWidth required type="password" label="Password (min 8 chars)"
                 value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
               <TextField select fullWidth label="Role (Master Data)" value={userForm.role}

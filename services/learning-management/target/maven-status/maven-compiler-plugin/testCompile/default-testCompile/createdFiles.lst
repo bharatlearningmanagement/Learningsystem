@@ -1,0 +1,5 @@
+com/lms/exam/lms/LmsEngagementServiceTest.class
+com/lms/exam/lms/LmsApprovalEngineTest.class
+com/lms/exam/lms/LmsActorSecurityTest.class
+com/lms/exam/lms/EnrolmentAccessGateServiceTest.class
+com/lms/exam/lms/LmsStorageServiceTest.class

@@ -4,6 +4,7 @@ const HomeTab = lazy(() => import("./features/StudentHomeTab"));
 const EnrolmentTab = lazy(() => import("./features/EnrolmentTab"));
 const ExaminationManagementTab = lazy(() => import("./features/ExaminationManagementTab"));
 const StudentSubjectsTab = lazy(() => import("./features/StudentSubjectsTab"));
+const StudentLmsTab = lazy(() => import("../lms/LmsPanelPage"));
 const ProfileTab = lazy(() => import("../common/ProfilePage"));
 
 export type StudentTab = {
@@ -22,6 +23,8 @@ export const STUDENT_TABS: StudentTab[] = [
     component: EnrolmentTab },
   { id: "subjects", label: "My Subjects", path: "subjects", order: 25, enabled: true,
     component: StudentSubjectsTab },
+  { id: "lms", label: "LMS Panel", path: "lms", order: 27, enabled: true,
+    component: StudentLmsTab },
   { id: "examination-management", label: "Examination management",
     path: "examination-management", order: 30, enabled: true,
     component: ExaminationManagementTab },

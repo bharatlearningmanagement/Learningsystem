@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, type ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import LoginPage from "../modules/auth/LoginPage";
 import ProtectedRoute from "./ProtectedRoute";
@@ -6,140 +6,147 @@ import RootRedirect from "./RootRedirect";
 import ForbiddenPage from "../modules/common/ForbiddenPage";
 import NotFoundPage from "../modules/common/NotFoundPage";
 import StudentShell from "../modules/student/StudentShell";
-import ExamAssignmentDashboard from "../modules/common/ExamAssignmentDashboard";
-import ExamManagementDashboard from "../modules/common/ExamManagementDashboard";
-import QuestionBankPage from "../modules/common/QuestionBankPage";
-import DepartmentsPage from "../modules/common/DepartmentsPage";
-import UniversityMasterPage from "../modules/common/UniversityMasterPage";
-import AcademicMastersPage from "../modules/common/AcademicMastersPage";
-import AcademicStructurePage from "../modules/common/AcademicStructurePage";
-import SubjectsPage from "../modules/common/SubjectsPage";
-import StudentEnrolmentsPage from "../modules/common/StudentEnrolmentsPage";
-import AssessmentSchemesPage from "../modules/common/AssessmentSchemesPage";
-import DescriptiveQuestionsPage from "../modules/common/DescriptiveQuestionsPage";
-import ApprovalWorkflowsPage from "../modules/common/ApprovalWorkflowsPage";
-import ApprovalDetailPage from "../modules/common/ApprovalDetailPage";
-import DepartmentFormPage from "../modules/common/DepartmentFormPage";
-import UserManagementPage from "../modules/common/UserManagementPage";
-import UserCreatePage from "../modules/common/UserCreatePage";
-import RoleCreatePage from "../modules/common/RoleCreatePage";
-import ProfilePage from "../modules/common/ProfilePage";
-import RoleDashboardPage from "../modules/common/RoleDashboardPage";
-import PlatformAdminPage from "../modules/common/PlatformAdminPage";
-import MultiUniversityAdminPage from "../modules/common/MultiUniversityAdminPage";
-import TenantRbacPage from "../modules/common/TenantRbacPage";
-import AdmissionsPage from "../modules/common/AdmissionsPage";
-import QuestionPaperBlueprintPage from "../modules/common/QuestionPaperBlueprintPage";
 import ManagementShell from "../modules/common/ManagementShell";
 
+const ExamAssignmentDashboard = lazy(() => import("../modules/common/ExamAssignmentDashboard"));
+const ExamManagementDashboard = lazy(() => import("../modules/common/ExamManagementDashboard"));
+const QuestionBankPage = lazy(() => import("../modules/common/QuestionBankPage"));
+const DepartmentsPage = lazy(() => import("../modules/common/DepartmentsPage"));
+const UniversityMasterPage = lazy(() => import("../modules/common/UniversityMasterPage"));
+const AcademicMastersPage = lazy(() => import("../modules/common/AcademicMastersPage"));
+const AcademicStructurePage = lazy(() => import("../modules/common/AcademicStructurePage"));
+const SubjectsPage = lazy(() => import("../modules/common/SubjectsPage"));
+const StudentEnrolmentsPage = lazy(() => import("../modules/common/StudentEnrolmentsPage"));
+const AssessmentSchemesPage = lazy(() => import("../modules/common/AssessmentSchemesPage"));
+const DescriptiveQuestionsPage = lazy(() => import("../modules/common/DescriptiveQuestionsPage"));
+const ApprovalWorkflowsPage = lazy(() => import("../modules/common/ApprovalWorkflowsPage"));
+const ApprovalDetailPage = lazy(() => import("../modules/common/ApprovalDetailPage"));
+const DepartmentFormPage = lazy(() => import("../modules/common/DepartmentFormPage"));
+const UserManagementPage = lazy(() => import("../modules/common/UserManagementPage"));
+const UserCreatePage = lazy(() => import("../modules/common/UserCreatePage"));
+const RoleCreatePage = lazy(() => import("../modules/common/RoleCreatePage"));
+const ProfilePage = lazy(() => import("../modules/common/ProfilePage"));
+const RoleDashboardPage = lazy(() => import("../modules/common/RoleDashboardPage"));
+const PlatformAdminPage = lazy(() => import("../modules/common/PlatformAdminPage"));
+const MultiUniversityAdminPage = lazy(() => import("../modules/common/MultiUniversityAdminPage"));
+const TenantRbacPage = lazy(() => import("../modules/common/TenantRbacPage"));
+const AdmissionsPage = lazy(() => import("../modules/common/AdmissionsPage"));
+const QuestionPaperBlueprintPage = lazy(() => import("../modules/common/QuestionPaperBlueprintPage"));
+const LmsPanelPage = lazy(() => import("../modules/lms/LmsPanelPage"));
 const ShowcasePage = lazy(() => import("../modules/showcase/ShowcasePage"));
+
+function withSuspense(node: ReactNode) {
+  return <Suspense fallback={null}>{node}</Suspense>;
+}
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/showcase"
-        element={(
-          <Suspense fallback={null}>
-            <ShowcasePage />
-          </Suspense>
-        )}
-      />
+      <Route path="/showcase" element={withSuspense(<ShowcasePage />)} />
 
-  
       <Route element={<ProtectedRoute allow={["STUDENT"]} />}>
         <Route path="/student/*" element={<StudentShell />} />
       </Route>
       <Route element={<ProtectedRoute allow={["DEPARTMENT", "DEPARTMENT_ADMIN", "FACULTY"]} />}>
        <Route element={<ManagementShell />}>
-         <Route path="/department/dashboard" element={<RoleDashboardPage />} />
-         <Route path="/department/admissions" element={<AdmissionsPage />} />
-         <Route path="/department/question-bank" element={<QuestionBankPage />} />
-         <Route path="/department/departments" element={<DepartmentsPage />} />
-         <Route path="/department/approvals" element={<ApprovalWorkflowsPage />} />
-         <Route path="/department/approvals/:id" element={<ApprovalDetailPage />} />
-         <Route path="/department/profile" element={<ProfilePage />} />
-         <Route path="/department/*" element={<ExamAssignmentDashboard />} />
+         <Route path="/department/dashboard" element={withSuspense(<RoleDashboardPage />)} />
+         <Route path="/department/lms" element={withSuspense(<LmsPanelPage />)} />
+         <Route path="/department/admissions" element={withSuspense(<AdmissionsPage />)} />
+         <Route path="/department/question-bank" element={withSuspense(<QuestionBankPage />)} />
+         <Route path="/department/departments" element={withSuspense(<DepartmentsPage />)} />
+         <Route path="/department/approvals" element={withSuspense(<ApprovalWorkflowsPage />)} />
+         <Route path="/department/approvals/:id" element={withSuspense(<ApprovalDetailPage />)} />
+         <Route path="/department/profile" element={withSuspense(<ProfilePage />)} />
+         <Route path="/department/*" element={withSuspense(<ExamAssignmentDashboard />)} />
        </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["CONSULTANT"]} />}>
        <Route element={<ManagementShell />}>
-         <Route path="/consultant/admissions" element={<AdmissionsPage />} />
-         <Route path="/consultant/profile" element={<ProfilePage />} />
-         <Route path="/consultant/*" element={<ExamAssignmentDashboard />} />
+         <Route path="/consultant/admissions" element={withSuspense(<AdmissionsPage />)} />
+         <Route path="/consultant/profile" element={withSuspense(<ProfilePage />)} />
+         <Route path="/consultant/*" element={withSuspense(<ExamAssignmentDashboard />)} />
        </Route>
       </Route>
        <Route element={<ProtectedRoute allow={["TEAMLEADER"]} />}>
        <Route element={<ManagementShell />}>
-         <Route path="/teamleader/admissions" element={<AdmissionsPage />} />
-         <Route path="/teamleader/profile" element={<ProfilePage />} />
-         <Route path="/teamleader/*" element={<ExamAssignmentDashboard />} />
+         <Route path="/teamleader/admissions" element={withSuspense(<AdmissionsPage />)} />
+         <Route path="/teamleader/profile" element={withSuspense(<ProfilePage />)} />
+         <Route path="/teamleader/*" element={withSuspense(<ExamAssignmentDashboard />)} />
        </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["VENDOR"]} />}>
        <Route element={<ManagementShell />}>
-         <Route path="/vendor/admissions" element={<AdmissionsPage />} />
-         <Route path="/vendor/profile" element={<ProfilePage />} />
+         <Route path="/vendor/admissions" element={withSuspense(<AdmissionsPage />)} />
+         <Route path="/vendor/profile" element={withSuspense(<ProfilePage />)} />
          <Route path="/vendor/*" element={<Navigate to="/vendor/admissions" replace />} />
        </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/platform/*" element={<PlatformAdminPage />} />
+          <Route path="/platform/*" element={withSuspense(<PlatformAdminPage />)} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/multi-university/*" element={<MultiUniversityAdminPage />} />
+          <Route path="/multi-university/*" element={withSuspense(<MultiUniversityAdminPage />)} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER", "EVALUATOR", "INVIGILATOR", "EXAMINER", "PROCTOR"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/admin/profile" element={<ProfilePage />} />
-          <Route path="/admin/dashboard" element={<RoleDashboardPage />} />
-          <Route path="/admin/*" element={<ExamManagementDashboard />} />
+          <Route path="/admin/profile" element={withSuspense(<ProfilePage />)} />
+          <Route path="/admin/dashboard" element={withSuspense(<RoleDashboardPage />)} />
         </Route>
       </Route>
-      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER", "EXAMINER", "EVALUATOR"]} />}>
+      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "EXAM_CONTROLLER", "EVALUATOR", "INVIGILATOR", "EXAMINER", "PROCTOR"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/admin/question-bank" element={<QuestionBankPage />} />
-          <Route path="/admin/blueprints" element={<QuestionPaperBlueprintPage />} />
-          <Route path="/admin/descriptive-questions" element={<DescriptiveQuestionsPage />} />
-          <Route path="/admin/approvals" element={<ApprovalWorkflowsPage />} />
-          <Route path="/admin/approvals/:id" element={<ApprovalDetailPage />} />
+          <Route path="/admin/*" element={withSuspense(<ExamManagementDashboard />)} />
         </Route>
       </Route>
-      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER"]} />}>
+      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "EXAM_CONTROLLER", "EXAMINER", "EVALUATOR"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/admin/student-enrolments" element={<StudentEnrolmentsPage />} />
-          <Route path="/admin/assessment-schemes" element={<AssessmentSchemesPage />} />
+          <Route path="/admin/lms" element={withSuspense(<LmsPanelPage />)} />
+          <Route path="/admin/question-bank" element={withSuspense(<QuestionBankPage />)} />
+          <Route path="/admin/blueprints" element={withSuspense(<QuestionPaperBlueprintPage />)} />
+          <Route path="/admin/descriptive-questions" element={withSuspense(<DescriptiveQuestionsPage />)} />
+          <Route path="/admin/approvals" element={withSuspense(<ApprovalWorkflowsPage />)} />
+          <Route path="/admin/approvals/:id" element={withSuspense(<ApprovalDetailPage />)} />
+        </Route>
+      </Route>
+      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "EXAM_CONTROLLER"]} />}>
+        <Route element={<ManagementShell />}>
+          <Route path="/admin/student-enrolments" element={withSuspense(<StudentEnrolmentsPage />)} />
+          <Route path="/admin/assessment-schemes" element={withSuspense(<AssessmentSchemesPage />)} />
           <Route path="/admin/enrolments" element={<Navigate to="/admin/student-enrolments" replace />} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/admin/universities" element={<UniversityMasterPage />} />
+          <Route path="/admin/universities" element={withSuspense(<UniversityMasterPage />)} />
         </Route>
       </Route>
-      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN"]} />}>
+      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/admin/academic-masters" element={<AcademicMastersPage />} />
-          <Route path="/admin/academic-structure" element={<AcademicStructurePage />} />
-          <Route path="/admin/subjects" element={<SubjectsPage />} />
+          <Route path="/admin/academic-masters" element={withSuspense(<AcademicMastersPage />)} />
+          <Route path="/admin/academic-structure" element={withSuspense(<AcademicStructurePage />)} />
+          <Route path="/admin/subjects" element={withSuspense(<SubjectsPage />)} />
+        </Route>
+      </Route>
+      <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "EXAM_CONTROLLER"]} />}>
+        <Route element={<ManagementShell />}>
+          <Route path="/admin/admissions" element={withSuspense(<AdmissionsPage />)} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allow={["PLATFORM_SUPER_ADMIN", "SUPER_ADMIN", "MULTI_UNIVERSITY_ADMIN", "ADMIN", "UNIVERSITY_ADMIN", "EXAM_CONTROLLER"]} />}>
         <Route element={<ManagementShell />}>
-          <Route path="/admin/admissions" element={<AdmissionsPage />} />
-          <Route path="/admin/departments" element={<DepartmentsPage />} />
-          <Route path="/admin/departments/create" element={<DepartmentFormPage />} />
-          <Route path="/admin/departments/:id/edit" element={<DepartmentFormPage />} />
-          <Route path="/admin/users" element={<UserManagementPage />} />
-          <Route path="/admin/users/create" element={<UserCreatePage />} />
-          <Route path="/admin/roles/create" element={<RoleCreatePage />} />
-          <Route path="/admin/rbac" element={<TenantRbacPage />} />
+          <Route path="/admin/departments" element={withSuspense(<DepartmentsPage />)} />
+          <Route path="/admin/departments/create" element={withSuspense(<DepartmentFormPage />)} />
+          <Route path="/admin/departments/:id/edit" element={withSuspense(<DepartmentFormPage />)} />
+          <Route path="/admin/users" element={withSuspense(<UserManagementPage />)} />
+          <Route path="/admin/users/create" element={withSuspense(<UserCreatePage />)} />
+          <Route path="/admin/roles/create" element={withSuspense(<RoleCreatePage />)} />
+          <Route path="/admin/rbac" element={withSuspense(<TenantRbacPage />)} />
         </Route>
       </Route>
 

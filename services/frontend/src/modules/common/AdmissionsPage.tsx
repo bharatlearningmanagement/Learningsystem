@@ -9,6 +9,7 @@ import {
   Chip,
   CircularProgress,
   Container,
+  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -528,7 +529,27 @@ export default function AdmissionsPage() {
             <Stack spacing={2}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <TextField fullWidth label="Student Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-                <TextField fullWidth label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                {(() => {
+                  const emailNorm = email.trim().toLowerCase();
+                  const existingApp = emailNorm.includes("@")
+                    ? uq.rows.find((a) => (a.applicantEmail ?? "").trim().toLowerCase() === emailNorm)
+                    : undefined;
+                  return (
+                    <TextField
+                      fullWidth
+                      type="email"
+                      label="Email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      error={Boolean(existingApp)}
+                      helperText={
+                        existingApp
+                          ? `Existing application found: ${existingApp.applicationRef} (${existingApp.applicantName})`
+                          : undefined
+                      }
+                    />
+                  );
+                })()}
                 <TextField fullWidth label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
               </Stack>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -554,19 +575,76 @@ export default function AdmissionsPage() {
         {selected && (
           <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
             <Stack spacing={2.5}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
-                <Box>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                    {selected.application.applicationRef} — {selected.application.applicantName}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {selected.application.applicantEmail} · Step {selected.application.currentStep}/7
-                    {wfStatus ? ` · Workflow v${wfStatus.workflowVersion}` : ""}
-                    {selected.application.enrollmentNumber ? ` · Enrollment No: ${selected.application.enrollmentNumber}` : ""}
-                  </Typography>
-                </Box>
-                <Chip color={statusColor(selected.application.status)} label={selected.application.status.replaceAll("_", " ")} />
-              </Stack>
+              <Box
+                sx={{
+                  p: { xs: 2.25, sm: 2.75 },
+                  borderRadius: 3,
+                  background: "linear-gradient(135deg, #09090B 0%, #2B0D14 55%, #7F1D1D 100%)",
+                  color: "#FFFFFF",
+                  boxShadow: "0 12px 28px rgba(24,24,27,0.16)",
+                }}
+              >
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", mb: 0.75 }}>
+                      <Chip
+                        size="small"
+                        label={selected.application.applicationRef}
+                        sx={{ bgcolor: "rgba(255,255,255,0.16)", color: "#FFFFFF", fontWeight: 800, fontFamily: "ui-monospace, monospace" }}
+                      />
+                      <Chip
+                        size="small"
+                        color={statusColor(selected.application.status)}
+                        label={selected.application.status.replaceAll("_", " ")}
+                        sx={{ fontWeight: 800 }}
+                      />
+                      {selected.application.enrollmentNumber && (
+                        <Chip
+                          size="small"
+                          label={`Enrol: ${selected.application.enrollmentNumber}`}
+                          sx={{ bgcolor: "rgba(244,162,46,0.22)", color: "#FDE68A", fontWeight: 700, fontFamily: "ui-monospace, monospace" }}
+                        />
+                      )}
+                      {wfStatus && (
+                        <Chip
+                          size="small"
+                          label={`Workflow v${wfStatus.workflowVersion}`}
+                          sx={{ bgcolor: "rgba(255,255,255,0.12)", color: "#FFFFFF", fontWeight: 600 }}
+                        />
+                      )}
+                    </Stack>
+                    <Typography variant="h5" sx={{ fontWeight: 800, color: "#FFFFFF" }}>
+                      {selected.application.applicantName}
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.82)" }}>
+                      {selected.application.applicantEmail}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ minWidth: { sm: 180 }, p: 1.5, borderRadius: 2.5, bgcolor: "rgba(0,0,0,0.32)", border: "1px solid rgba(255,255,255,0.14)" }}>
+                    <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", mb: 0.75 }}>
+                      <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)", fontWeight: 600 }}>
+                        Step {selected.application.currentStep} of 7
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "#FDE68A", fontWeight: 800 }}>
+                        {Math.round((Math.min(selected.application.currentStep, 7) / 7) * 100)}%
+                      </Typography>
+                    </Stack>
+                    <LinearProgress
+                      variant="determinate"
+                      value={Math.min(100, Math.round((selected.application.currentStep / 7) * 100))}
+                      sx={{
+                        height: 6,
+                        borderRadius: 999,
+                        bgcolor: "rgba(255,255,255,0.16)",
+                        "& .MuiLinearProgress-bar": {
+                          borderRadius: 999,
+                          background: "linear-gradient(90deg, #EF2E24 0%, #F4A22E 100%)",
+                        },
+                      }}
+                    />
+                  </Box>
+                </Stack>
+              </Box>
 
               {wfStatus && wfStatus.nextPermittedActions.length > 0 && (
                 <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>

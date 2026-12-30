@@ -59,6 +59,7 @@ public class UserProfileController {
     public ProfileResponse me(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         UUID userId = requireUserId(authorization);
         User user = users.findById(userId)
+                .filter(User::isActive)
                 .orElseThrow(() -> ApiException.unauthorized("Account not found"));
         return new ProfileResponse(user.getId(), user.getFullName(), user.getEmail(),
                 user.getUsername(), user.getPhone(), user.getRole().name(), user.isActive());
@@ -70,6 +71,7 @@ public class UserProfileController {
                                                  @Valid @RequestBody ChangePasswordRequest request) {
         UUID userId = requireUserId(authorization);
         User user = users.findById(userId)
+                .filter(User::isActive)
                 .orElseThrow(() -> ApiException.unauthorized("Account not found"));
         if (!encoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "Current password is incorrect");

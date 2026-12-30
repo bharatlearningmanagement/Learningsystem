@@ -22,6 +22,7 @@ import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PageGuideCard from "./PageGuideCard";
+import SmartCodeAutocomplete from "../../shared/SmartCodeAutocomplete";
 import PaginationBar from "./PaginationBar";
 import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
 import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
@@ -91,7 +92,7 @@ export default function SubjectsPage() {
   const [universities, setUniversities] = useState<University[]>([]);
   const [structures, setStructures] = useState<Structure[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [, setMappings] = useState<Mapping[]>([]);
+  const [mappings, setMappings] = useState<Mapping[]>([]);
 
   const [subjectForm, setSubjectForm] = useState({
     universityId: "",
@@ -123,6 +124,7 @@ export default function SubjectsPage() {
     moduleKey: "academic",
     resourceKey: "academic-subjects",
     endpointBase: "/v1/academic/subjects",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
     enabled: tab === "subjects",
   });
@@ -131,6 +133,7 @@ export default function SubjectsPage() {
     moduleKey: "academic",
     resourceKey: "academic-programme-subject-mappings",
     endpointBase: "/v1/academic/programme-subject-mappings",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
     enabled: tab === "mappings",
   });
@@ -268,8 +271,16 @@ export default function SubjectsPage() {
                 ) : activeUniversityName ? (
                   <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "center" }} />
                 ) : null}
-                <TextField label="Subject code" placeholder="MATH-101" value={subjectForm.subjectCode}
-                  onChange={(e) => setSubjectForm({ ...subjectForm, subjectCode: e.target.value })} />
+                <SmartCodeAutocomplete
+                  label="Subject code"
+                  placeholder="MATH-101"
+                  value={subjectForm.subjectCode}
+                  maxLength={40}
+                  required
+                  sx={{ minWidth: { sm: 240 } }}
+                  options={subjects.map((s) => ({ id: s.id, code: s.subjectCode, name: s.subjectName }))}
+                  onChange={(nextCode) => setSubjectForm({ ...subjectForm, subjectCode: nextCode })}
+                />
                 <TextField fullWidth label="Subject name" value={subjectForm.subjectName}
                   onChange={(e) => setSubjectForm({ ...subjectForm, subjectName: e.target.value })} />
               </Stack>
@@ -406,8 +417,21 @@ export default function SubjectsPage() {
                     <MenuItem key={s.id} value={s.id}>{s.subjectName} ({s.subjectCode})</MenuItem>
                   ))}
                 </TextField>
-                <TextField label="Code override" value={mapCodeOverride} sx={{ minWidth: 150 }}
-                  onChange={(e) => setMapCodeOverride(e.target.value)} />
+                <SmartCodeAutocomplete
+                  label="Code override"
+                  placeholder="Optional override"
+                  value={mapCodeOverride}
+                  maxLength={30}
+                  fullWidth={false}
+                  sx={{ minWidth: 210 }}
+                  options={mappings.map((m) => ({
+                    id: m.id,
+                    code: m.effectiveSubjectCode,
+                    name: `${m.subjectName} · ${m.programmeName}`,
+                  }))}
+                  helperText="Optional — flags existing codes"
+                  onChange={(nextCode) => setMapCodeOverride(nextCode)}
+                />
                 <TextField type="number" label="Credits" value={mapCredits} sx={{ width: 120 }}
                   slotProps={{ htmlInput: { min: 0, step: 0.5 } }}
                   onChange={(e) => setMapCredits(e.target.value)} />

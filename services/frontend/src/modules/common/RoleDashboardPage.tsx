@@ -8,6 +8,8 @@ import {
   Chip,
   CircularProgress,
   Container,
+  Divider,
+  LinearProgress,
   Paper,
   Stack,
   Step,
@@ -153,12 +155,388 @@ function getWorkflowConfig(role: string | null) {
   };
 }
 
-export default function RoleDashboardPage() {
+type UniAdminDept = {
+  id: string;
+  code: string;
+  name: string;
+  departmentType?: string | null;
+  status?: string | null;
+};
+
+type UniAdminUser = {
+  id: string;
+  employeeId?: string | null;
+  displayName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  officialEmail?: string | null;
+  accountStatus?: string | null;
+  status?: string | null;
+};
+
+type UniAdminRole = {
+  id: string;
+  code: string;
+  name: string;
+  scopeLevel?: string | null;
+};
+
+function UniversityAdminDashboard({ activeUniversityId, activeUniversityName }: { activeUniversityId: string | null; activeUniversityName: string }) {
   const navigate = useNavigate();
-  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
-  const rawActiveUniversityName = useTenantStore((s) => s.activeUniversityName);
-  const activeUniversityName = iimtuDisplayName(rawActiveUniversityName);
-  const authRole = useAuthStore((s) => s.role);
+  const [departments, setDepartments] = useState<UniAdminDept[]>([]);
+  const [users, setUsers] = useState<UniAdminUser[]>([]);
+  const [roles, setRoles] = useState<UniAdminRole[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    const uniParam = activeUniversityId ? { universityId: activeUniversityId } : undefined;
+    Promise.all([
+      api
+        .get<{ content?: UniAdminDept[] } | UniAdminDept[]>("/v1/role-management/departments", {
+          params: { ...uniParam, page: 0, size: 100 },
+        })
+        .then((res) => (Array.isArray(res.data) ? res.data : res.data?.content ?? [])),
+      api
+        .get<UniAdminUser[]>("/v1/users", { params: uniParam })
+        .then((res) => (Array.isArray(res.data) ? res.data : []))
+        .catch(() => [] as UniAdminUser[]),
+      api
+        .get<UniAdminRole[]>("/v1/role-management/tenant/roles")
+        .then((res) =>
+          (Array.isArray(res.data) ? res.data : []).filter(
+            (r) => r.scopeLevel !== "PLATFORM" && r.scopeLevel !== "MULTI_UNIVERSITY"
+          )
+        )
+        .catch(() => [] as UniAdminRole[]),
+    ])
+      .then(([d, u, r]) => {
+        if (!active) return;
+        setDepartments(d);
+        setUsers(u);
+        setRoles(r);
+      })
+      .catch((reason) => {
+        if (active) setError((reason as ApiError).message || "Administration summary could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeUniversityId]);
+
+  const activeDepts = departments.filter((d) => (d.status ?? "ACTIVE").toUpperCase() === "ACTIVE").length;
+  const pendingUsers = users.filter((u) => (u.accountStatus ?? u.status ?? "").toUpperCase() === "PENDING").length;
+  const setupChecks = [
+    { label: "Departments created", ok: activeDepts > 0 },
+    { label: "Roles configured", ok: roles.length > 0 },
+    { label: "Users onboarded", ok: users.length > 0 },
+  ];
+  const readinessPct = Math.round((setupChecks.filter((c) => c.ok).length / setupChecks.length) * 100);
+  const activeStep = activeDepts === 0 ? 0 : roles.length === 0 ? 1 : users.length === 0 ? 2 : 3;
+
+  return (
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
+      <Stack spacing={3}>
+        {/* Executive University Admin Hero */}
+        <Box
+          sx={{
+            py: { xs: 3, sm: 4 },
+            px: { xs: 2.5, sm: 4 },
+            borderRadius: 4,
+            background: "linear-gradient(135deg, #09090B 0%, #2B0D14 55%, #7F1D1D 100%)",
+            color: "#FFFFFF",
+            boxShadow: "0 14px 32px rgba(24,24,27,0.18)",
+          }}
+        >
+          <Stack direction={{ xs: "column", md: "row" }} spacing={2.5} sx={{ justifyContent: "space-between", alignItems: { md: "center" } }}>
+            <Box>
+              <Typography variant="overline" sx={{ color: "#FDE68A", fontWeight: 700, letterSpacing: ".09em" }}>
+                UNIVERSITY ADMIN DASHBOARD
+              </Typography>
+              <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF", mt: 0.25 }}>
+                {activeUniversityName || IIMTU_NAME}
+              </Typography>
+              <Typography sx={{ color: "rgba(255,255,255,0.86)", mt: 0.75, maxWidth: 580 }}>
+                Configure departments, onboard university users, and manage roles &amp; permissions from one focused workspace.
+              </Typography>
+            </Box>
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ flexShrink: 0 }}>
+              <Button
+                variant="contained"
+                onClick={() => navigate("/admin/departments/create")}
+                sx={{ bgcolor: "#F4A22E", color: "#09090B", fontWeight: 800, "&:hover": { bgcolor: "#D98A1C" } }}
+              >
+                + Create Department
+              </Button>
+              <Button
+                variant="outlined"
+                onClick={() => navigate("/admin/users/create")}
+                sx={{ borderColor: "rgba(255,255,255,0.45)", color: "#FFFFFF", fontWeight: 700, "&:hover": { borderColor: "#FFFFFF", bgcolor: "rgba(255,255,255,0.1)" } }}
+              >
+                + Create User
+              </Button>
+            </Stack>
+          </Stack>
+        </Box>
+
+        <PageGuideCard
+          title="University Administration Workspace"
+          purpose="Your role is scoped strictly to organisational administration: Departments, Users, and Roles & RBAC."
+          rules="Department codes, Employee IDs, and Role codes must remain unique within your university. Self-approval is not permitted for submitted requests."
+          approvers="University Admin / Platform Super Admin."
+        />
+
+        {error && <Alert severity="error">{error}</Alert>}
+
+        {loading ? (
+          <Box sx={{ display: "flex", justifyContent: "center", py: 5 }}>
+            <CircularProgress aria-label="Loading administration dashboard" />
+          </Box>
+        ) : (
+          <>
+            {/* 4 Live Admin KPI Cards */}
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" } }}>
+              {[
+                {
+                  label: "Active Departments",
+                  value: activeDepts,
+                  sub: `${departments.length} total department${departments.length === 1 ? "" : "s"}`,
+                  route: "/admin/departments",
+                  accent: "#C8102E",
+                },
+                {
+                  label: "University Users",
+                  value: users.length,
+                  sub: pendingUsers > 0 ? `${pendingUsers} pending approval` : "No pending requests",
+                  route: "/admin/users",
+                  accent: pendingUsers > 0 ? "#D97706" : "#15803D",
+                },
+                {
+                  label: "Roles & RBAC",
+                  value: roles.length,
+                  sub: "University-scoped roles",
+                  route: "/admin/rbac",
+                  accent: "#1D4ED8",
+                },
+                {
+                  label: "Setup Readiness",
+                  value: `${readinessPct}%`,
+                  sub: `${setupChecks.filter((c) => c.ok).length} of ${setupChecks.length} milestones complete`,
+                  route: "/admin/rbac",
+                  accent: readinessPct === 100 ? "#15803D" : "#F4A22E",
+                },
+              ].map((kpi) => (
+                <Card
+                  key={kpi.label}
+                  variant="outlined"
+                  onClick={() => navigate(kpi.route)}
+                  sx={{
+                    borderRadius: 3,
+                    borderTop: `3px solid ${kpi.accent}`,
+                    cursor: "pointer",
+                    transition: "transform 160ms ease, box-shadow 160ms ease",
+                    "&:hover": { transform: "translateY(-2px)", boxShadow: "0 10px 24px rgba(24,24,27,0.08)" },
+                  }}
+                >
+                  <CardContent>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" }}>
+                      {kpi.label}
+                    </Typography>
+                    <Typography variant="h4" sx={{ fontWeight: 800, mt: 0.75, fontVariantNumeric: "tabular-nums" }}>
+                      {kpi.value}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+                      {kpi.sub}
+                    </Typography>
+                  </CardContent>
+                </Card>
+              ))}
+            </Box>
+
+            {/* Administration Workflow Stepper */}
+            <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 3 }, borderRadius: 3 }}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" }, mb: 2 }}>
+                <Box>
+                  <Typography variant="h6" sx={{ fontWeight: 800 }}>Administration Setup Workflow</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Recommended sequence to configure your university organisation.
+                  </Typography>
+                </Box>
+                <Box sx={{ minWidth: { sm: 180 } }}>
+                  <Stack direction="row" sx={{ justifyContent: "space-between", mb: 0.5 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Readiness</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 800, color: "#C8102E" }}>{readinessPct}%</Typography>
+                  </Stack>
+                  <LinearProgress
+                    variant="determinate"
+                    value={readinessPct}
+                    sx={{
+                      height: 7,
+                      borderRadius: 999,
+                      bgcolor: "#F1F5F9",
+                      "& .MuiLinearProgress-bar": { borderRadius: 999, background: "linear-gradient(90deg, #C8102E 0%, #F4A22E 100%)" },
+                    }}
+                  />
+                </Box>
+              </Stack>
+              <Stepper activeStep={activeStep} alternativeLabel>
+                {["Configure Departments", "Define Roles & RBAC", "Onboard University Users"].map((label) => (
+                  <Step key={label}>
+                    <StepLabel>{label}</StepLabel>
+                  </Step>
+                ))}
+              </Stepper>
+            </Paper>
+
+            {/* 3 Quick Workspace Cards */}
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" } }}>
+              {[
+                {
+                  title: "Departments",
+                  badge: "ORGANISATION",
+                  desc: "Create academic, administrative, or research departments and manage parent hierarchy.",
+                  stat: `${activeDepts} active · ${departments.length} total`,
+                  listPath: "/admin/departments",
+                  createLabel: "+ Create Department",
+                  createPath: "/admin/departments/create",
+                },
+                {
+                  title: "Users",
+                  badge: "IDENTITY",
+                  desc: "Onboard staff and university accounts with Employee ID validation and role assignments.",
+                  stat: `${users.length} profile${users.length === 1 ? "" : "s"}`,
+                  listPath: "/admin/users",
+                  createLabel: "+ Create User",
+                  createPath: "/admin/users/create",
+                },
+                {
+                  title: "Roles & RBAC",
+                  badge: "ACCESS CONTROL",
+                  desc: "Configure university-scoped custom roles and map granular backend permissions.",
+                  stat: `${roles.length} role${roles.length === 1 ? "" : "s"}`,
+                  listPath: "/admin/rbac",
+                  createLabel: "+ Create Role",
+                  createPath: "/admin/roles/create",
+                },
+              ].map((card) => (
+                <Paper
+                  key={card.title}
+                  variant="outlined"
+                  sx={{ p: 2.5, borderRadius: 3, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 2 }}
+                >
+                  <Box>
+                    <Chip size="small" label={card.badge} sx={{ bgcolor: "#FEF2F2", color: "#991B1B", fontWeight: 800, fontSize: "0.64rem", mb: 1.25 }} />
+                    <Typography variant="h6" sx={{ fontWeight: 800 }}>{card.title}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>{card.desc}</Typography>
+                    <Typography variant="caption" sx={{ display: "block", mt: 1.25, fontWeight: 700, color: "#18181B" }}>
+                      {card.stat}
+                    </Typography>
+                  </Box>
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
+                    <Button variant="outlined" size="small" onClick={() => navigate(card.listPath)}>
+                      Manage {card.title}
+                    </Button>
+                    <Button variant="contained" size="small" onClick={() => navigate(card.createPath)}>
+                      {card.createLabel}
+                    </Button>
+                  </Stack>
+                </Paper>
+              ))}
+            </Box>
+
+            {/* Live Snapshots: Recent Departments & Recent Users */}
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
+              <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+                <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Recent Departments</Typography>
+                  <Button size="small" onClick={() => navigate("/admin/departments")}>View all →</Button>
+                </Stack>
+                <Divider sx={{ mb: 1.5 }} />
+                {departments.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">No departments created yet.</Typography>
+                ) : (
+                  <Stack spacing={1}>
+                    {departments.slice(0, 5).map((d) => (
+                      <Stack key={d.id} direction="row" sx={{ justifyContent: "space-between", alignItems: "center", p: 1.25, borderRadius: 2, bgcolor: "#FAF8F7" }}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{d.name}</Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: "ui-monospace, monospace" }}>
+                            {d.code}{d.departmentType ? ` · ${d.departmentType}` : ""}
+                          </Typography>
+                        </Box>
+                        <Chip
+                          size="small"
+                          label={(d.status ?? "ACTIVE").toUpperCase()}
+                          color={(d.status ?? "ACTIVE").toUpperCase() === "ACTIVE" ? "success" : "default"}
+                          variant="outlined"
+                          sx={{ fontWeight: 700, fontSize: "0.66rem" }}
+                        />
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
+              </Paper>
+
+              <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+                <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Recent Users</Typography>
+                  <Button size="small" onClick={() => navigate("/admin/users")}>View all →</Button>
+                </Stack>
+                <Divider sx={{ mb: 1.5 }} />
+                {users.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">No university users onboarded yet.</Typography>
+                ) : (
+                  <Stack spacing={1}>
+                    {users.slice(0, 5).map((u) => {
+                      const fullName = u.displayName || [u.firstName, u.lastName].filter(Boolean).join(" ") || u.officialEmail || "Unnamed User";
+                      const st = (u.accountStatus ?? u.status ?? "ACTIVE").toUpperCase();
+                      return (
+                        <Stack key={u.id} direction="row" sx={{ justifyContent: "space-between", alignItems: "center", p: 1.25, borderRadius: 2, bgcolor: "#FAF8F7" }}>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                              {fullName}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+                              {u.employeeId ? `${u.employeeId} · ` : ""}{u.officialEmail || "—"}
+                            </Typography>
+                          </Box>
+                          <Chip
+                            size="small"
+                            label={st}
+                            color={st === "ACTIVE" ? "success" : st === "PENDING" ? "warning" : "default"}
+                            variant="outlined"
+                            sx={{ fontWeight: 700, fontSize: "0.66rem" }}
+                          />
+                        </Stack>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </Paper>
+            </Box>
+          </>
+        )}
+      </Stack>
+    </Container>
+  );
+}
+
+function StandardRoleDashboard({
+  activeUniversityId,
+  activeUniversityName,
+  authRole,
+}: {
+  activeUniversityId: string | null;
+  activeUniversityName: string;
+  authRole: string | null;
+}) {
+  const navigate = useNavigate();
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [actions, setActions] = useState<NextAction[]>([]);
@@ -747,5 +1125,29 @@ export default function RoleDashboardPage() {
         )}
       </Stack>
     </Container>
+  );
+}
+
+export default function RoleDashboardPage() {
+  const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
+  const rawActiveUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const activeUniversityName = iimtuDisplayName(rawActiveUniversityName);
+  const authRole = useAuthStore((s) => s.role);
+
+  if (authRole === "UNIVERSITY_ADMIN") {
+    return (
+      <UniversityAdminDashboard
+        activeUniversityId={activeUniversityId}
+        activeUniversityName={activeUniversityName}
+      />
+    );
+  }
+
+  return (
+    <StandardRoleDashboard
+      activeUniversityId={activeUniversityId}
+      activeUniversityName={activeUniversityName}
+      authRole={authRole}
+    />
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Alert, Box, Button, MenuItem, Paper, Stack, TextField, Typography,
+  Alert, Box, Button, Chip, Divider, MenuItem, Paper, Stack, TextField, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useUserDirectory } from "../../shared/useUserDirectory";
@@ -92,26 +92,76 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
           <Button disabled={items.length < 50} onClick={() => setPage((value) => value + 1)}>Next</Button>
           <Button onClick={() => setRefresh((value) => value + 1)}>Refresh</Button>
         </Stack>
-        {selected && <Box component="section" aria-label="Review selected report" sx={{ p: 2, border: 1, borderColor: "primary.light", borderRadius: 2, bgcolor: "#F8FAFC" }}>
-          <Typography variant="h6">Review report — {formatCandidate(selected.candidateId)}</Typography>
-          <Typography sx={{ mt: 0.5 }}><strong>Candidate message:</strong> {selected.description}</Typography>
-          <Typography variant="body2" color="text.secondary">Status: {selected.status.replaceAll("_", " ")}</Typography>
-          <Typography variant="subtitle2" sx={{ mt: 1.5 }}>Review history (first 100 entries)</Typography>
-          {history.map((entry) => <Typography key={entry.id} variant="body2">
-            {new Date(entry.occurredAt).toLocaleString()} · {entry.action.replaceAll("_", " ")} · {formatCandidate(entry.actorId)}
-            {entry.notes ? ` · ${entry.notes}` : ""}
-          </Typography>)}
-          {options.length > 0 && <Stack spacing={1.5} sx={{ mt: 2 }}>
-            <TextField select label="Review action" value={status} onChange={(event) => setStatus(event.target.value)}>
-              {options.map((option) => <MenuItem key={option} value={option}>{option.replaceAll("_", " ")}</MenuItem>)}
-            </TextField>
-            <TextField label="Review notes" multiline minRows={2} value={notes}
-              onChange={(event) => setNotes(event.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
-            <Button variant="contained" onClick={() => void review()} disabled={busy || !status || !notes.trim()}>
-              {busy ? "Saving…" : "Save review"}
-            </Button>
-          </Stack>}
-        </Box>}
+        {selected && (
+          <Paper variant="outlined" component="section" aria-label="Review selected report" sx={{ borderRadius: 3, overflow: "hidden", borderColor: "divider" }}>
+            <Box sx={{ px: 2.5, py: 2, background: "linear-gradient(135deg, #09090B 0%, #2B0D14 55%, #7F1D1D 100%)", color: "#FFFFFF" }}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                <Box>
+                  <Typography variant="overline" sx={{ color: "#FDE68A", fontWeight: 700, letterSpacing: ".08em" }}>
+                    Incident Review · {examName}
+                  </Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 800, color: "#FFFFFF" }}>
+                    {formatCandidate(selected.candidateId)}
+                  </Typography>
+                </Box>
+                <Chip
+                  size="small"
+                  label={selected.status.replaceAll("_", " ")}
+                  sx={{ bgcolor: "rgba(244,162,46,0.24)", color: "#FDE68A", fontWeight: 800, alignSelf: { xs: "flex-start", sm: "center" } }}
+                />
+              </Stack>
+            </Box>
+            <Stack spacing={2} sx={{ p: 2.5 }}>
+              <Box sx={{ p: 1.75, borderRadius: 2, bgcolor: "#FAF8F7", border: 1, borderColor: "divider" }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: "block", mb: 0.5 }}>
+                  Candidate Message · {new Date(selected.createdAt).toLocaleString()}
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>{selected.description}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
+                  Review History ({history.length})
+                </Typography>
+                <Divider sx={{ mb: 1.25 }} />
+                {history.length === 0 ? (
+                  <Typography variant="caption" color="text.secondary">No review entries recorded yet.</Typography>
+                ) : (
+                  <Stack spacing={1}>
+                    {history.map((entry) => (
+                      <Box key={entry.id} sx={{ p: 1.25, borderRadius: 2, bgcolor: "#FCFCFD", border: 1, borderColor: "divider" }}>
+                        <Stack direction={{ xs: "column", sm: "row" }} sx={{ justifyContent: "space-between", gap: 0.5 }}>
+                          <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                            <Chip size="small" label={entry.action.replaceAll("_", " ")} sx={{ fontWeight: 700, fontSize: "0.66rem" }} />
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatCandidate(entry.actorId)}</Typography>
+                          </Stack>
+                          <Typography variant="caption" color="text.secondary">{new Date(entry.occurredAt).toLocaleString()}</Typography>
+                        </Stack>
+                        {entry.notes && (
+                          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+                            {entry.notes}
+                          </Typography>
+                        )}
+                      </Box>
+                    ))}
+                  </Stack>
+                )}
+              </Box>
+              {options.length > 0 && (
+                <Stack spacing={1.5} sx={{ pt: 0.5 }}>
+                  <Divider />
+                  <TextField select label="Review action" value={status} onChange={(event) => setStatus(event.target.value)}>
+                    {options.map((option) => <MenuItem key={option} value={option}>{option.replaceAll("_", " ")}</MenuItem>)}
+                  </TextField>
+                  <TextField label="Review notes" multiline minRows={2} value={notes}
+                    onChange={(event) => setNotes(event.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
+                  <Button variant="contained" onClick={() => void review()} disabled={busy || !status || !notes.trim()}>
+                    {busy ? "Saving…" : "Save review"}
+                  </Button>
+                </Stack>
+              )}
+            </Stack>
+          </Paper>
+        )}
         <Button onClick={onClose}>Close</Button>
       </Stack>
   </Paper>;

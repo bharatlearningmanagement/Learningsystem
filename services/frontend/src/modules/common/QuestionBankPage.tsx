@@ -111,6 +111,7 @@ export default function QuestionBankPage() {
     moduleKey: "question-bank",
     resourceKey: "question-bank-versions",
     endpointBase: "/v1/question-bank/versions",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
   });
   const [busy, setBusy] = useState(false);

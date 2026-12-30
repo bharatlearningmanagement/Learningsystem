@@ -2,6 +2,7 @@ package com.lms.exam.auth.security;
 
 import com.lms.exam.auth.entity.User;
 import com.lms.exam.auth.entity.*;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,18 +55,21 @@ public class JwtService {
                 .compact();
     }
 
-    public String role(String token) {
+    private Claims parseAndVerify(String token) {
         var claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
         if (!issuer.equals(claims.getIssuer()) || claims.getAudience() == null
                 || !claims.getAudience().contains(audience)) {
             throw new IllegalArgumentException("JWT issuer or audience is invalid");
         }
-        return claims.get("role", String.class);
+        return claims;
+    }
+
+    public String role(String token) {
+        return parseAndVerify(token).get("role", String.class);
     }
 
     public UUID organisationId(String token) {
-        String organisationId = Jwts.parser().verifyWith(key).build().parseSignedClaims(token)
-                .getPayload().get("organisation_id", String.class);
+        String organisationId = parseAndVerify(token).get("organisation_id", String.class);
         if (organisationId == null || organisationId.isBlank()) {
             throw new IllegalArgumentException("JWT organisation ID is missing");
         }
@@ -73,8 +77,7 @@ public class JwtService {
     }
 
     public UUID userId(String token) {
-        String subject = Jwts.parser().verifyWith(key).build().parseSignedClaims(token)
-                .getPayload().getSubject();
+        String subject = parseAndVerify(token).getSubject();
         if (subject == null || subject.isBlank()) {
             throw new IllegalArgumentException("JWT subject is missing");
         }
@@ -82,12 +85,7 @@ public class JwtService {
     }
 
     public String sessionId(String token) {
-        var claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
-        if (!issuer.equals(claims.getIssuer()) || claims.getAudience() == null
-                || !claims.getAudience().contains(audience)) {
-            throw new IllegalArgumentException("JWT issuer or audience is invalid");
-        }
-        String sessionId = claims.get("sid", String.class);
+        String sessionId = parseAndVerify(token).get("sid", String.class);
         if (sessionId == null || sessionId.isBlank()) {
             throw new IllegalArgumentException("JWT session ID is missing");
         }

@@ -3,6 +3,7 @@ package com.lms.exam.admission.integration;
 import com.lms.exam.admission.exception.AdmissionApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -63,6 +64,10 @@ public class AcademicMasterClient {
                     .headers(h -> {
                         if (bearerToken != null && !bearerToken.isBlank()) {
                             h.set(HttpHeaders.AUTHORIZATION, bearerToken);
+                        }
+                        String corr = MDC.get("correlationId");
+                        if (corr != null && !corr.isBlank()) {
+                            h.set("X-Correlation-Id", corr);
                         }
                     })
                     .retrieve()

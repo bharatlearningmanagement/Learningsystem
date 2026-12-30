@@ -21,6 +21,7 @@ import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { isPlatformOrMultiUniversityRole } from "./navigationItems";
 import PageGuideCard from "./PageGuideCard";
+import SmartCodeAutocomplete from "../../shared/SmartCodeAutocomplete";
 import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
 import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
@@ -326,8 +327,15 @@ export default function AcademicMastersPage() {
                 ) : activeUniversityName ? (
                   <Chip color="primary" variant="outlined" label={`University: ${activeUniversityName}`} sx={{ alignSelf: "center" }} />
                 ) : null}
-                <TextField label="Code" value={deptForm.code} sx={{ minWidth: 160 }}
-                  onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })} />
+                <SmartCodeAutocomplete
+                  label="Code"
+                  value={deptForm.code}
+                  maxLength={20}
+                  required
+                  sx={{ minWidth: { sm: 220 } }}
+                  options={departments.map((d) => ({ id: d.id, code: d.code, name: d.name }))}
+                  onChange={(nextCode) => setDeptForm({ ...deptForm, code: nextCode })}
+                />
                 <TextField fullWidth label="Department name" value={deptForm.name}
                   onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })} />
                 <Button variant="contained" disabled={busy || !deptForm.universityId || !deptForm.code.trim() || !deptForm.name.trim()}
@@ -361,8 +369,16 @@ export default function AcademicMastersPage() {
           ) : tab === "types" ? (
             <Stack spacing={2.5}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
-                <TextField label="Code" placeholder="INTEGRATED" value={typeForm.code}
-                  onChange={(e) => setTypeForm({ ...typeForm, code: e.target.value })} />
+                <SmartCodeAutocomplete
+                  label="Code"
+                  placeholder="INTEGRATED"
+                  value={typeForm.code}
+                  maxLength={30}
+                  required
+                  sx={{ minWidth: { sm: 220 } }}
+                  options={programmeTypes.map((pt) => ({ id: pt.id, code: pt.code, name: pt.name }))}
+                  onChange={(nextCode) => setTypeForm({ ...typeForm, code: nextCode })}
+                />
                 <TextField fullWidth label="Programme type name" placeholder="Integrated Dual Degree" value={typeForm.name}
                   onChange={(e) => setTypeForm({ ...typeForm, name: e.target.value })} />
                 <FormControlLabel
@@ -401,8 +417,16 @@ export default function AcademicMastersPage() {
           ) : tab === "degrees" ? (
             <Stack spacing={2.5}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField label="Code" placeholder="BSC" value={degreeForm.code}
-                  onChange={(e) => setDegreeForm({ ...degreeForm, code: e.target.value })} />
+                <SmartCodeAutocomplete
+                  label="Code"
+                  placeholder="BSC"
+                  value={degreeForm.code}
+                  maxLength={30}
+                  required
+                  sx={{ minWidth: { sm: 220 } }}
+                  options={degrees.map((dg) => ({ id: dg.id, code: dg.code, name: dg.name }))}
+                  onChange={(nextCode) => setDegreeForm({ ...degreeForm, code: nextCode })}
+                />
                 <TextField fullWidth label="Degree name" placeholder="Bachelor of Science" value={degreeForm.name}
                   onChange={(e) => setDegreeForm({ ...degreeForm, name: e.target.value })} />
                 <TextField select label="Level" value={degreeForm.degreeLevel} sx={{ minWidth: 190 }}
@@ -454,8 +478,16 @@ export default function AcademicMastersPage() {
                 </TextField>
               </Stack>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField label="Code" placeholder="BSC-MATH" value={progForm.code}
-                  onChange={(e) => setProgForm({ ...progForm, code: e.target.value })} />
+                <SmartCodeAutocomplete
+                  label="Code"
+                  placeholder="BSC-MATH"
+                  value={progForm.code}
+                  maxLength={40}
+                  required
+                  sx={{ minWidth: { sm: 220 } }}
+                  options={programmes.map((p) => ({ id: p.id, code: p.code, name: p.name }))}
+                  onChange={(nextCode) => setProgForm({ ...progForm, code: nextCode })}
+                />
                 <TextField fullWidth label="Programme name" value={progForm.name}
                   onChange={(e) => setProgForm({ ...progForm, name: e.target.value })} />
                 <Button variant="contained"
@@ -496,8 +528,16 @@ export default function AcademicMastersPage() {
           ) : tab === "specialisations" ? (
             <Stack spacing={2.5}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <TextField label="Code" placeholder="MATH" value={specForm.code}
-                  onChange={(e) => setSpecForm({ ...specForm, code: e.target.value })} />
+                <SmartCodeAutocomplete
+                  label="Code"
+                  placeholder="MATH"
+                  value={specForm.code}
+                  maxLength={40}
+                  required
+                  sx={{ minWidth: { sm: 220 } }}
+                  options={specialisations.map((s) => ({ id: s.id, code: s.code, name: s.name }))}
+                  onChange={(nextCode) => setSpecForm({ ...specForm, code: nextCode })}
+                />
                 <TextField fullWidth label="Specialisation name" placeholder="Mathematics" value={specForm.name}
                   onChange={(e) => setSpecForm({ ...specForm, name: e.target.value })} />
                 <Button variant="contained" disabled={busy || !specForm.code.trim() || !specForm.name.trim()}
@@ -646,6 +686,7 @@ function AcademicMastersUnifiedToolbar({ tab }: { tab: string }) {
     moduleKey: "academic",
     resourceKey: cfg.resourceKey,
     endpointBase: cfg.endpointBase,
+    exportJobBase: tab !== "departments" ? "/v1/exports/jobs" : undefined,
     initialPageSize: 10,
   });
   return (

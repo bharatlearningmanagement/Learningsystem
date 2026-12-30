@@ -155,7 +155,10 @@ public class DepartmentController {
     public DepartmentResponse updateDepartment(
             @PathVariable UUID id, @Valid @RequestBody UpdateDepartmentRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.updateDepartment(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req);
+        UUID orgId = actor.organisationId(auth);
+        DepartmentResponse existing = service.getDepartment(orgId, id);
+        tenantAccess.requireUniversityMatch(existing.universityId());
+        return service.updateDepartment(orgId, id, actor.userId(auth), corrId(http), req);
     }
 
     @PostMapping("/{id}/status")
@@ -163,7 +166,10 @@ public class DepartmentController {
     public DepartmentResponse departmentStatus(
             @PathVariable UUID id, @Valid @RequestBody StatusRequest req,
             JwtAuthenticationToken auth, HttpServletRequest http) {
-        return service.setDepartmentStatus(actor.organisationId(auth), id, actor.userId(auth), corrId(http), req.version(), req.status());
+        UUID orgId = actor.organisationId(auth);
+        DepartmentResponse existing = service.getDepartment(orgId, id);
+        tenantAccess.requireUniversityMatch(existing.universityId());
+        return service.setDepartmentStatus(orgId, id, actor.userId(auth), corrId(http), req.version(), req.status());
     }
 
     private UUID corrId(HttpServletRequest request) {

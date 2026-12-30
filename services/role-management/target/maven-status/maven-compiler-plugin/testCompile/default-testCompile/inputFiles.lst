@@ -1,3 +1,4 @@
+/Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/controller/DepartmentControllerTenantIsolationTest.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/query/RoleUnifiedQueryEngineTest.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/security/EffectivePermissionResolverTest.java
 /Users/vivekksrivastava/Learningsystem/services/role-management/src/test/java/com/lms/exam/role/security/TenantContextSecurityTest.java

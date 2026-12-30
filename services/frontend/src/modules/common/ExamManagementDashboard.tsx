@@ -37,6 +37,7 @@ import TechnicalIncidentsDialog from "./TechnicalIncidentsDialog";
 import MonitoringConnectionsDialog from "./MonitoringConnectionsDialog";
 import PaperQuestionText from "./PaperQuestionText";
 import PageGuideCard from "./PageGuideCard";
+import SmartCodeAutocomplete from "../../shared/SmartCodeAutocomplete";
 import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
 import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
@@ -1320,7 +1321,14 @@ export default function ExamManagementDashboard() {
                     </Typography>
                   </Alert>
                   <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}>
-                    <TextField required label="Exam code" value={form.code} onChange={(event) => updateForm("code", event.target.value)} />
+                    <SmartCodeAutocomplete
+                      required
+                      label="Exam code"
+                      value={form.code}
+                      maxLength={50}
+                      options={exams.map((ex) => ({ id: ex.id, code: ex.code, name: ex.name }))}
+                      onChange={(nextCode) => updateForm("code", nextCode)}
+                    />
                     <TextField required label="Exam name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} />
                   </Box>
                   <TextField label="Description" multiline minRows={2} value={form.description} onChange={(event) => updateForm("description", event.target.value)} />
@@ -1424,8 +1432,15 @@ export default function ExamManagementDashboard() {
                         {editingCategoryId ? "Edit category" : "Add a category"}
                       </Typography>
                       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                        <TextField required label="Code" value={categoryForm.code}
-                          onChange={(event) => setCategoryForm({ ...categoryForm, code: event.target.value })} />
+                        <SmartCodeAutocomplete
+                          required
+                          label="Code"
+                          value={categoryForm.code}
+                          maxLength={50}
+                          excludeId={editingCategoryId || null}
+                          options={categories.map((cat) => ({ id: cat.id, code: cat.code, name: cat.name }))}
+                          onChange={(nextCode) => setCategoryForm({ ...categoryForm, code: nextCode })}
+                        />
                         <TextField required label="Name" fullWidth value={categoryForm.name}
                           onChange={(event) => setCategoryForm({ ...categoryForm, name: event.target.value })} />
                         <TextField label="Description" fullWidth value={categoryForm.description}
@@ -1691,9 +1706,27 @@ export default function ExamManagementDashboard() {
                                   <MenuItem key={item} value={item}>{item}</MenuItem>)}
                               </Select>
                             </FormControl>
-                            <TextField label="Question category UUID" value={questionCategoryId}
-                              onChange={(event) => setQuestionCategoryId(event.target.value)}
-                              helperText="Optional Question Bank category filter" fullWidth />
+                            <Autocomplete
+                              freeSolo
+                              fullWidth
+                              options={categories}
+                              getOptionLabel={(opt) => (typeof opt === "string" ? opt : `${opt.name} (${opt.code})`)}
+                              value={categories.find((c) => c.id === questionCategoryId) ?? (questionCategoryId || null)}
+                              onChange={(_, val) => {
+                                if (typeof val === "string") setQuestionCategoryId(val.trim());
+                                else if (val) setQuestionCategoryId(val.id);
+                                else setQuestionCategoryId("");
+                              }}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  label="Question category"
+                                  placeholder="Any category"
+                                  helperText="Optional — pick category or paste UUID"
+                                  fullWidth
+                                />
+                              )}
+                            />
                             <TextField label="Question type" value={questionType}
                               onChange={(event) => setQuestionType(event.target.value)} fullWidth />
                           </Stack>
@@ -2741,6 +2774,7 @@ function ExamUnifiedToolbar({
     moduleKey: "exams",
     resourceKey: "exams",
     endpointBase: "/v1/exams",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
   });
 

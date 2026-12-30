@@ -9,6 +9,7 @@ import { canApproveExams } from "../../shared/roles";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
+import SmartCodeAutocomplete from "../../shared/SmartCodeAutocomplete";
 import ApprovalActionDialog from "./ApprovalActionDialog";
 import RecordOwnershipDetails from "./RecordOwnershipDetails";
 import { useUserDirectory } from "../../shared/useUserDirectory";
@@ -82,6 +83,7 @@ export default function QuestionPaperBlueprintPage() {
     moduleKey: "question-bank",
     resourceKey: "question-paper-blueprints",
     endpointBase: "/v1/question-paper-blueprints",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
   });
   const [title, setTitle] = useState("");
@@ -236,7 +238,15 @@ export default function QuestionPaperBlueprintPage() {
             </Stack>
 
             <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 2fr 1fr 1fr" } }}>
-              <TextField size="small" label="Blueprint code" value={code} onChange={(e) => setCode(e.target.value)} required />
+              <SmartCodeAutocomplete
+                size="small"
+                label="Blueprint code"
+                value={code}
+                maxLength={50}
+                required
+                options={blueprints.map((b) => ({ id: b.id, code: b.blueprintCode, name: b.title }))}
+                onChange={setCode}
+              />
               <TextField size="small" label="Blueprint title" value={title} onChange={(e) => setTitle(e.target.value)} required />
               <TextField size="small" type="number" label="Max marks" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} />
               <TextField size="small" type="number" label="Duration (min)" value={duration} onChange={(e) => setDuration(e.target.value)} />

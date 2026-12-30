@@ -5,4 +5,5 @@ com/lms/exam/role/service/RoleScopeLevelHierarchyTest.class
 com/lms/exam/role/validator/TenantAccessValidatorTest.class
 com/lms/exam/role/service/TenantRbacServiceTest.class
 com/lms/exam/role/security/EffectivePermissionResolverTest.class
+com/lms/exam/role/controller/DepartmentControllerTenantIsolationTest.class
 com/lms/exam/role/service/DepartmentServiceLikeEscapeTest.class

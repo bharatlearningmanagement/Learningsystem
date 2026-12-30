@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import PageGuideCard from "./PageGuideCard";
+import SmartCodeAutocomplete from "../../shared/SmartCodeAutocomplete";
 import PaginationBar from "./PaginationBar";
 import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
 import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
@@ -236,7 +237,7 @@ const toBrandingForm = (b: Branding): BrandingForm => ({
 const nullIfBlank = (value: string) => (value.trim() ? value.trim() : null);
 
 export default function UniversityMasterPage() {
-  const [, setUniversities] = useState<University[]>([]);
+  const [universities, setUniversities] = useState<University[]>([]);
   const [query] = useState("");
   const [statusFilter] = useState<"" | UniversityStatus>("");
   const [page] = useState(0);
@@ -260,6 +261,7 @@ export default function UniversityMasterPage() {
     moduleKey: "academic",
     resourceKey: "universities",
     endpointBase: "/v1/academic/universities",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
   });
 
@@ -693,13 +695,17 @@ export default function UniversityMasterPage() {
               {(creating || activeTab === "profile") && (
                 <Stack spacing={2}>
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                    <TextField
+                    <SmartCodeAutocomplete
                       required
                       label="University code"
+                      placeholder="e.g. NTU-01"
                       value={uniForm.code}
-                      onChange={(e) => updateUniField("code", e.target.value)}
+                      maxLength={30}
+                      sx={{ minWidth: { sm: 240 } }}
+                      excludeId={!creating ? selected?.id ?? null : null}
+                      options={universities.map((u) => ({ id: u.id, code: u.code, name: u.name }))}
                       helperText="Unique code (e.g., NTU-01)"
-                      sx={{ minWidth: { sm: 200 } }}
+                      onChange={(nextCode) => updateUniField("code", nextCode)}
                     />
                     <TextField
                       required

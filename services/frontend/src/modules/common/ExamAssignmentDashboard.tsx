@@ -706,6 +706,7 @@ function ExamAssignmentsUnifiedToolbar({
     moduleKey: "exams",
     resourceKey: "exam-assignments",
     endpointBase: `/v1/exams/${examId}/assignments`,
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
     enabled: Boolean(examId),
   });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -90,9 +91,10 @@ export default function AssessmentSchemesPage() {
     moduleKey: "academic",
     resourceKey: "assessment-schemes",
     endpointBase: "/v1/academic/assessment-schemes",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
   });
-  const { resolveActor } = useUserDirectory();
+  const { users: directoryUsers, resolveActor } = useUserDirectory();
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [tab, setTab] = useState<"schemes" | "link" | "timeframe">("schemes");
   const [approveSchemeTarget, setApproveSchemeTarget] = useState<Scheme | null>(null);
@@ -466,7 +468,50 @@ export default function AssessmentSchemesPage() {
               </Stack>
               <Typography variant="subtitle1" sx={{ pt: 1 }}>Grant Approved Extra Time</Typography>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: { sm: "center" } }}>
-                <TextField fullWidth label="Candidate UUID" value={extraCandidateId} onChange={(e) => setExtraCandidateId(e.target.value)} />
+                <Autocomplete
+                  freeSolo
+                  fullWidth
+                  options={directoryUsers}
+                  getOptionLabel={(opt) =>
+                    typeof opt === "string"
+                      ? opt
+                      : `${opt.fullName || opt.name || opt.email || opt.id}${opt.email ? ` (${opt.email})` : ""}`
+                  }
+                  value={directoryUsers.find((u) => u.id === extraCandidateId) ?? (extraCandidateId || null)}
+                  onInputChange={(_, newInput, reason) => {
+                    if (reason === "input") setExtraCandidateId(newInput);
+                    if (reason === "clear") setExtraCandidateId("");
+                  }}
+                  onChange={(_, val) => {
+                    if (typeof val === "string") setExtraCandidateId(val.trim());
+                    else if (val) setExtraCandidateId(val.id);
+                    else setExtraCandidateId("");
+                  }}
+                  renderOption={(props, opt) => {
+                    const { key, ...rest } = props;
+                    return (
+                      <Box component="li" key={key} {...rest} sx={{ display: "flex", justifyContent: "space-between", gap: 1 }}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
+                            {opt.fullName || opt.name || opt.email}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap>
+                            {opt.email || opt.id}
+                          </Typography>
+                        </Box>
+                        {opt.role && <Chip size="small" label={opt.role} variant="outlined" />}
+                      </Box>
+                    );
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      fullWidth
+                      label="Candidate (search name, email, or UUID)"
+                      placeholder="Select candidate or paste UUID"
+                    />
+                  )}
+                />
                 <TextField type="number" label="Extra min" value={extraMinutes} sx={{ width: 120 }} onChange={(e) => setExtraMinutes(e.target.value)} />
                 <TextField fullWidth label="Approved reason" value={extraReason} onChange={(e) => setExtraReason(e.target.value)} />
                 <Button variant="outlined" disabled={busy || !tfExamId || !extraCandidateId.trim() || !extraReason.trim()}

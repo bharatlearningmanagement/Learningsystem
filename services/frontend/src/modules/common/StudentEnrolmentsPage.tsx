@@ -105,6 +105,7 @@ export default function StudentEnrolmentsPage() {
     moduleKey: "enrolments",
     resourceKey: "student-enrolments",
     endpointBase: "/v1/academic/enrolments",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
   });
   const [eligibility, setEligibility] = useState<EligibilityResult | null>(null);

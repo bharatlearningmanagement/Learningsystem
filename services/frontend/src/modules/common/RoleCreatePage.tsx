@@ -6,9 +6,12 @@ import {
   Button,
   Checkbox,
   Chip,
+  CircularProgress,
   Container,
+  Divider,
   FormControlLabel,
   FormGroup,
+  LinearProgress,
   MenuItem,
   Paper,
   Stack,
@@ -16,11 +19,19 @@ import {
   StepLabel,
   Stepper,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useTenantStore } from "../../shared/tenantStore";
 import PageGuideCard from "./PageGuideCard";
+import SmartCodeAutocomplete from "../../shared/SmartCodeAutocomplete";
+
+type ExistingRole = {
+  id: string;
+  code: string;
+  name: string;
+};
 
 type PermissionItem = {
   id: string;
@@ -38,6 +49,7 @@ export default function RoleCreatePage() {
 
   const [activeStep, setActiveStep] = useState(0);
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
+  const [existingRoles, setExistingRoles] = useState<ExistingRole[]>([]);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -48,13 +60,20 @@ export default function RoleCreatePage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [copiedRoleCode, setCopiedRoleCode] = useState(false);
 
   useEffect(() => {
     api
       .get<PermissionItem[]>("/v1/role-management/tenant/permissions")
       .then((res) => setPermissions(res.data ?? []))
       .catch((err: ApiError) => setError(err.message || "Failed to load permissions"));
-  }, []);
+    api
+      .get<ExistingRole[]>("/v1/role-management/tenant/roles", {
+        params: activeUniversityId ? { universityId: activeUniversityId } : undefined,
+      })
+      .then((res) => setExistingRoles(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setExistingRoles([]));
+  }, [activeUniversityId]);
 
   function togglePermission(permCode: string) {
     setSelectedPerms((prev) =>
@@ -65,7 +84,10 @@ export default function RoleCreatePage() {
   function validateStep(step: number): boolean {
     const next: Record<string, string> = {};
     if (step === 0) {
-      if (!code.trim()) next.code = "Role code is required";
+      const normalized = code.trim().toUpperCase();
+      const dup = existingRoles.find((r) => r.code.trim().toUpperCase() === normalized);
+      if (!normalized) next.code = "Role code is required";
+      else if (dup) next.code = `Role code "${normalized}" already exists (${dup.name}).`;
       if (!name.trim()) next.name = "Role name is required";
     }
     if (step === 1) {
@@ -173,14 +195,18 @@ export default function RoleCreatePage() {
                 Step 1: Role Details
               </Typography>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-                <TextField
-                  fullWidth
+                <SmartCodeAutocomplete
                   label="Role Code"
+                  placeholder="Search existing or type new role code"
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  error={Boolean(fieldErrors.code)}
-                  helperText={fieldErrors.code}
+                  maxLength={60}
                   required
+                  options={existingRoles}
+                  errorText={fieldErrors.code}
+                  onChange={(nextCode) => {
+                    setCode(nextCode);
+                    if (fieldErrors.code) setFieldErrors((prev) => ({ ...prev, code: "" }));
+                  }}
                 />
                 <TextField
                   fullWidth
@@ -238,26 +264,134 @@ export default function RoleCreatePage() {
             </Stack>
           )}
 
-          {activeStep === 2 && (
-            <Stack spacing={2}>
-              <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                Step 3: Review &amp; Create
-              </Typography>
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: "action.hover" }}>
-                <Stack spacing={1}>
-                  <Typography variant="body2"><strong>Code:</strong> {code.trim().toUpperCase()}</Typography>
-                  <Typography variant="body2"><strong>Name:</strong> {name}</Typography>
-                  <Typography variant="body2"><strong>Scope Level:</strong> {scopeLevel}</Typography>
-                  <Typography variant="body2"><strong>Description:</strong> {description || "—"}</Typography>
-                  <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75, pt: 0.5 }}>
-                    {selectedPerms.map((p) => (
-                      <Chip key={p} label={p} size="small" variant="outlined" />
-                    ))}
-                  </Stack>
+          {activeStep === 2 && (() => {
+            const normCode = code.trim().toUpperCase();
+            const dup = existingRoles.find((r) => r.code.trim().toUpperCase() === normCode);
+            const monogram = (normCode || name.trim() || "RL").slice(0, 3).toUpperCase();
+            const checks = [
+              { label: "Role code unique", detail: dup ? `Duplicate of ${dup.code}` : normCode || "Missing", ok: Boolean(normCode) && !dup, required: true },
+              { label: "Role name provided", detail: name.trim() || "Missing", ok: Boolean(name.trim()), required: true },
+              { label: "Scope selected", detail: scopeLevel, ok: Boolean(scopeLevel), required: true },
+              { label: "Permissions mapped", detail: `${selectedPerms.length} selected`, ok: selectedPerms.length > 0, required: true },
+              { label: "Description added", detail: description.trim() ? `${description.trim().length} chars` : "Optional", ok: Boolean(description.trim()), required: false },
+            ];
+            const doneCount = checks.filter((c) => c.ok).length;
+            const pct = Math.round((doneCount / checks.length) * 100);
+            const ready = checks.filter((c) => c.required).every((c) => c.ok);
+            const copyRole = async () => {
+              try {
+                await navigator.clipboard.writeText(normCode);
+                setCopiedRoleCode(true);
+                window.setTimeout(() => setCopiedRoleCode(false), 1800);
+              } catch { setCopiedRoleCode(false); }
+            };
+            return (
+              <Stack spacing={2.5} className="emums-fade-in">
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 800 }}>Step 3: Review &amp; Create</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Confirm the custom role definition, scope level, and assigned permissions before creating.
+                    </Typography>
+                  </Box>
+                  <Chip label={ready ? "READY TO CREATE" : "CHECK REQUIRED FIELDS"} color={ready ? "success" : "warning"} sx={{ fontWeight: 800, fontSize: "0.68rem", alignSelf: { xs: "flex-start", sm: "center" } }} />
                 </Stack>
-              </Paper>
-            </Stack>
-          )}
+
+                {/* Live Role Identity Banner */}
+                <Box sx={{ p: { xs: 2.25, sm: 3 }, borderRadius: 3, background: "linear-gradient(135deg, #09090B 0%, #2B0D14 55%, #7F1D1D 100%)", color: "#FFFFFF", boxShadow: "0 14px 32px rgba(24,24,27,0.16)" }}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Stack direction="row" spacing={2} sx={{ alignItems: "center", minWidth: 0 }}>
+                      <Box sx={{ width: 56, height: 56, borderRadius: 3, display: "grid", placeItems: "center", fontWeight: 900, bgcolor: "rgba(255,255,255,0.14)", border: "1px solid rgba(255,255,255,0.28)", color: "#FDE68A", flexShrink: 0 }}>
+                        {monogram}
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5 }}>
+                          <Tooltip title={copiedRoleCode ? "Copied!" : "Click to copy Role Code"}>
+                            <Chip size="small" clickable onClick={() => void copyRole()} label={copiedRoleCode ? `${normCode} · Copied` : normCode || "CODE"} sx={{ bgcolor: "rgba(255,255,255,0.16)", color: "#FFFFFF", fontWeight: 800, fontFamily: "ui-monospace, monospace", border: "1px solid rgba(255,255,255,0.28)" }} />
+                          </Tooltip>
+                          <Chip size="small" label={scopeLevel} sx={{ bgcolor: "rgba(244,162,46,0.22)", color: "#FDE68A", fontWeight: 700 }} />
+                          <Chip size="small" color="info" label={`${selectedPerms.length} Permissions`} sx={{ fontWeight: 700 }} />
+                        </Stack>
+                        <Typography variant="h5" sx={{ fontWeight: 800, color: "#FFFFFF" }}>{name.trim() || "Untitled Role"}</Typography>
+                      </Box>
+                    </Stack>
+                    <Box sx={{ minWidth: { sm: 168 }, p: 1.5, borderRadius: 2.5, bgcolor: "rgba(0,0,0,0.32)", border: "1px solid rgba(255,255,255,0.14)" }}>
+                      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "baseline", mb: 0.75 }}>
+                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.75)", fontWeight: 600 }}>Completeness</Typography>
+                        <Typography variant="subtitle2" sx={{ color: "#FDE68A", fontWeight: 800 }}>{pct}%</Typography>
+                      </Stack>
+                      <LinearProgress variant="determinate" value={pct} sx={{ height: 7, borderRadius: 999, bgcolor: "rgba(255,255,255,0.16)", "& .MuiLinearProgress-bar": { borderRadius: 999, background: "linear-gradient(90deg, #EF2E24 0%, #F4A22E 100%)" } }} />
+                    </Box>
+                  </Stack>
+                </Box>
+
+                {/* Two Interactive Section Cards */}
+                <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1.2fr" } }}>
+                  <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+                    <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                        <Chip size="small" label="STEP 1" sx={{ bgcolor: "#FEF2F2", color: "#991B1B", fontWeight: 800, fontSize: "0.64rem" }} />
+                        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Role Details</Typography>
+                      </Stack>
+                      <Button size="small" onClick={() => setActiveStep(0)} sx={{ color: "#C8102E", fontWeight: 700 }}>Edit Step 1</Button>
+                    </Stack>
+                    <Stack spacing={1.25}>
+                      <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: "block", mb: 0.75 }}>Scope Level (Quick Switch)</Typography>
+                        <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap" }}>
+                          {(["UNIVERSITY", "DEPARTMENT", "EXAMINATION"] as const).map((sc) => (
+                            <Chip key={sc} size="small" label={sc} clickable variant={scopeLevel === sc ? "filled" : "outlined"} color={scopeLevel === sc ? "primary" : "default"} onClick={() => setScopeLevel(sc)} sx={{ fontWeight: 700 }} />
+                          ))}
+                        </Stack>
+                      </Box>
+                      <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Description</Typography>
+                        <Typography variant="body2" sx={{ mt: 0.25, color: description.trim() ? "text.primary" : "text.disabled" }}>
+                          {description.trim() || "Optional — click Edit Step 1 to add."}
+                        </Typography>
+                      </Box>
+                    </Stack>
+                  </Paper>
+
+                  <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+                    <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 1.5 }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                        <Chip size="small" label="STEP 2" sx={{ bgcolor: "#FEF2F2", color: "#991B1B", fontWeight: 800, fontSize: "0.64rem" }} />
+                        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Assigned Permissions ({selectedPerms.length})</Typography>
+                      </Stack>
+                      <Button size="small" onClick={() => setActiveStep(1)} sx={{ color: "#C8102E", fontWeight: 700 }}>Edit Step 2</Button>
+                    </Stack>
+                    <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75 }}>
+                      {selectedPerms.length === 0 ? (
+                        <Typography variant="caption" color="text.disabled">No permissions selected.</Typography>
+                      ) : selectedPerms.map((p) => (
+                        <Chip key={p} label={p} size="small" variant="outlined" onDelete={() => togglePermission(p)} sx={{ fontWeight: 600, fontFamily: "ui-monospace, monospace" }} />
+                      ))}
+                    </Stack>
+                  </Paper>
+                </Box>
+
+                {/* Pre-Create Checklist */}
+                <Paper variant="outlined" sx={{ p: 2, borderRadius: 3, bgcolor: "#FCFCFD" }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.25 }}>Pre-Create Verification Checklist</Typography>
+                  <Divider sx={{ mb: 1.5 }} />
+                  <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" } }}>
+                    {checks.map((item) => (
+                      <Stack key={item.label} direction="row" spacing={1} sx={{ alignItems: "center", p: 1, borderRadius: 2, bgcolor: item.ok ? "#F0FDF4" : item.required ? "#FEF2F2" : "#FFFBEB", border: 1, borderColor: item.ok ? "#BBF7D0" : item.required ? "#FECACA" : "#FDE68A" }}>
+                        <Box aria-hidden="true" sx={{ width: 20, height: 20, borderRadius: "50%", display: "grid", placeItems: "center", flexShrink: 0, fontSize: "0.7rem", fontWeight: 900, color: "#FFFFFF", bgcolor: item.ok ? "#15803D" : item.required ? "#DC2626" : "#D97706" }}>
+                          {item.ok ? "✓" : item.required ? "!" : "i"}
+                        </Box>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="caption" sx={{ fontWeight: 700, display: "block", color: "#18181B", lineHeight: 1.2 }}>{item.label}</Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.68rem" }} noWrap>{item.detail}</Typography>
+                        </Box>
+                      </Stack>
+                    ))}
+                  </Box>
+                </Paper>
+              </Stack>
+            );
+          })()}
 
           <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", pt: 1 }}>
             <Stack direction="row" spacing={1}>
@@ -275,7 +409,14 @@ export default function RoleCreatePage() {
                 Next →
               </Button>
             ) : (
-              <Button variant="contained" onClick={() => void handleCreate()} disabled={submitting}>
+              <Button
+                variant="contained"
+                className="iimtu-shimmer-btn"
+                onClick={() => void handleCreate()}
+                disabled={submitting}
+                startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
+                sx={{ px: 3, minHeight: 42, fontWeight: 700 }}
+              >
                 {submitting ? "Creating..." : "Create Role"}
               </Button>
             )}

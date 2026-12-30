@@ -92,8 +92,9 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
     return items;
   }
 
-  // Examiner / Evaluator: question & assessment work only
+  // Examiner / Evaluator: question & assessment work + internal assignment grading
   if (isExaminer) {
+    items.push({ label: "LMS Panel", path: "/admin/lms" });
     items.push({ label: "Question Bank", path: "/admin/question-bank", group: "Question & Paper" });
     items.push({ label: "Descriptive Qs", path: "/admin/descriptive-questions", group: "Question & Paper" });
     items.push({ label: "Approvals", path: "/admin/approvals", group: "Question & Paper" });
@@ -102,6 +103,7 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
 
   // Department / Faculty
   if (isDept) {
+    items.push({ label: "LMS Panel", path: "/department/lms" });
     items.push({ label: "Admissions", path: "/department/admissions" });
     items.push({ label: "Question Bank", path: "/department/question-bank", group: "Department" });
     items.push({ label: "My departments", path: "/department/departments", group: "Department" });
@@ -109,8 +111,9 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
     return items;
   }
 
-  // Exam Controller: exam lifecycle, enrolments, schemes, approvals (no RBAC / tenant admin)
+  // Exam Controller: exam lifecycle, enrolments, schemes, approvals, LMS internal components read
   if (isController) {
+    items.push({ label: "LMS Panel", path: "/admin/lms" });
     items.push({ label: "Question Bank", path: "/admin/question-bank", group: "Question & Paper" });
     items.push({ label: "Blueprints", path: "/admin/blueprints", group: "Question & Paper" });
     items.push({ label: "Descriptive Qs", path: "/admin/descriptive-questions", group: "Question & Paper" });
@@ -120,22 +123,19 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
     return items;
   }
 
-  // University Admin: Dashboard first (top-level), then Administration, Operations, Account
+  // University Admin: tailored Dashboard + independent Admin tabs only (Profile stays in the header avatar menu)
   if (role === "UNIVERSITY_ADMIN") {
     return [
       { label: "Dashboard", path: "/admin/dashboard" },
-      { label: "Admissions", path: "/admin/admissions" },
-      { label: "Department Management", path: "/admin/departments", group: "Administration" },
-      { label: "User Management", path: "/admin/users", group: "Administration" },
-      { label: "Roles & RBAC", path: "/admin/rbac", group: "Administration" },
-      { label: "Assigned Approvals", path: "/admin/approvals", group: "Operations" },
-      { label: "Student Enrolments", path: "/admin/student-enrolments", group: "Operations" },
-      { label: "My Profile", path: "/admin/profile", group: "Account" },
+      { label: "Departments", path: "/admin/departments" },
+      { label: "Users", path: "/admin/users" },
+      { label: "Roles & RBAC", path: "/admin/rbac" },
     ];
   }
 
   // Platform, Multi-University & Legacy Admin
   if (isPlatform || isMultiUni || isUniAdmin) {
+    items.push({ label: "LMS Panel", path: "/admin/lms" });
     // Question & Paper group
     items.push({ label: "Question Bank", path: "/admin/question-bank", group: "Question & Paper" });
     items.push({ label: "Blueprints", path: "/admin/blueprints", group: "Question & Paper" });

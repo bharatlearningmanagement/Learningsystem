@@ -4,6 +4,7 @@ import com.lms.exam.application.ActorContext;
 import com.lms.exam.application.ApiException;
 import com.lms.exam.query.metadata.ResolvedFilterMetadataResponse;
 import com.lms.exam.query.model.*;
+import com.lms.exam.tenantmanagement.context.TenantAccessValidator;
 import com.lms.exam.tenantmanagement.context.TenantContextHolder;
 import com.lms.exam.util.AuthRoleUtils;
 import org.springframework.http.HttpHeaders;
@@ -31,10 +32,12 @@ public class ExamUnifiedQueryController {
 
     private final ExamUnifiedQueryEngine engine;
     private final ActorContext actor;
+    private final TenantAccessValidator tenantAccess;
 
-    public ExamUnifiedQueryController(ExamUnifiedQueryEngine engine, ActorContext actor) {
+    public ExamUnifiedQueryController(ExamUnifiedQueryEngine engine, ActorContext actor, TenantAccessValidator tenantAccess) {
         this.engine = engine;
         this.actor = actor;
+        this.tenantAccess = tenantAccess;
     }
 
     // =========================================================================
@@ -130,9 +133,15 @@ public class ExamUnifiedQueryController {
     @GetMapping("/academic/universities/{universityId}/audit-logs/metadata") @PreAuthorize(ACADEMIC_ROLES)
     public ResolvedFilterMetadataResponse uniAuditMeta(JwtAuthenticationToken a) { return meta(ExamQuerySchemas.RES_UNIVERSITY_AUDITS, a); }
     @PostMapping("/academic/universities/{universityId}/audit-logs/query") @PreAuthorize(ACADEMIC_ROLES)
-    public UnifiedQueryResponse<Map<String, Object>> uniAuditQuery(@PathVariable UUID universityId, @RequestBody(required = false) UnifiedQueryRequest r, JwtAuthenticationToken a) { return query(ExamQuerySchemas.RES_UNIVERSITY_AUDITS, r, a, new Scope(List.of("l.organisation_id = ?", "l.university_id = ?"), List.of(actor.organisationId(a), universityId))); }
+    public UnifiedQueryResponse<Map<String, Object>> uniAuditQuery(@PathVariable UUID universityId, @RequestBody(required = false) UnifiedQueryRequest r, JwtAuthenticationToken a) {
+        tenantAccess.requireUniversityMatch(universityId);
+        return query(ExamQuerySchemas.RES_UNIVERSITY_AUDITS, r, a, new Scope(List.of("l.organisation_id = ?", "l.university_id = ?"), List.of(actor.organisationId(a), universityId)));
+    }
     @PostMapping("/academic/universities/{universityId}/audit-logs/exports") @PreAuthorize(ACADEMIC_ROLES)
-    public ResponseEntity<?> uniAuditExport(@PathVariable UUID universityId, @RequestBody ExportRequest r, JwtAuthenticationToken a) { return export(ExamQuerySchemas.RES_UNIVERSITY_AUDITS, r, a, new Scope(List.of("l.organisation_id = ?", "l.university_id = ?"), List.of(actor.organisationId(a), universityId))); }
+    public ResponseEntity<?> uniAuditExport(@PathVariable UUID universityId, @RequestBody ExportRequest r, JwtAuthenticationToken a) {
+        tenantAccess.requireUniversityMatch(universityId);
+        return export(ExamQuerySchemas.RES_UNIVERSITY_AUDITS, r, a, new Scope(List.of("l.organisation_id = ?", "l.university_id = ?"), List.of(actor.organisationId(a), universityId)));
+    }
 
     @GetMapping("/academic/programme-types/metadata") @PreAuthorize(ACADEMIC_ROLES)
     public ResolvedFilterMetadataResponse ptMeta(JwtAuthenticationToken a) { return meta(ExamQuerySchemas.RES_PROGRAMME_TYPES, a); }

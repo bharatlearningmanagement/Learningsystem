@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import {
-  Alert, Box, Button, Chip, CircularProgress, Divider, Pagination, Paper, Stack, Typography,
+  Alert, Box, Button, Chip, CircularProgress, Pagination, Paper, Stack, Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
+import { useUserDirectory } from "../../shared/useUserDirectory";
 
 type Attempt = {
   attemptId: string;
@@ -67,6 +68,7 @@ function answerText(question: Question): string {
 }
 
 export default function ExamResultsDialog({ exam, onClose, onPublished }: Props) {
+  const { resolveActor } = useUserDirectory();
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(0);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
@@ -134,51 +136,90 @@ export default function ExamResultsDialog({ exam, onClose, onPublished }: Props)
           {error && <Alert severity="error">{error}</Alert>}
           {loading && <Box role="status"><CircularProgress size={24} /> Loading submissions…</Box>}
           {!loading && attempts.length === 0 && <Typography>No submitted attempts.</Typography>}
-          {attempts.map((attempt) => (
-            <Box key={attempt.attemptId} sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
-                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-                  <Typography sx={{ overflowWrap: "anywhere" }}>Candidate: {attempt.candidateId}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Attempt {attempt.attemptNumber} · Submitted {new Date(attempt.submittedAt).toLocaleString()}
-                    {" · "}{attempt.score === null ? "Grading pending" : `${attempt.score} / ${attempt.maximumScore}`}
-                  </Typography>
-                </Box>
-                {attempt.outcome && <Chip label={attempt.outcome} color={attempt.outcome === "PASS" ? "success" : "error"} />}
-                <Button onClick={() => void openReview(attempt.attemptId)} disabled={loading}>Review answers</Button>
-              </Stack>
-            </Box>
-          ))}
+          {attempts.map((attempt) => {
+            const candidate = resolveActor(attempt.candidateId);
+            return (
+              <Box key={attempt.attemptId} sx={{ p: 2, border: 1, borderColor: review?.attempt.attemptId === attempt.attemptId ? "primary.main" : "divider", borderRadius: 2.5, bgcolor: review?.attempt.attemptId === attempt.attemptId ? "#FEF2F2" : "#FFFFFF" }}>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" } }}>
+                  <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                    <Typography sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
+                      {candidate?.name ?? attempt.candidateId}
+                      {candidate?.email ? <Typography component="span" variant="caption" color="text.secondary"> · {candidate.email}</Typography> : null}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Attempt {attempt.attemptNumber} · Submitted {new Date(attempt.submittedAt).toLocaleString()}
+                      {" · "}{attempt.score === null ? "Grading pending" : `${attempt.score} / ${attempt.maximumScore}`}
+                    </Typography>
+                  </Box>
+                  {attempt.outcome && <Chip size="small" label={attempt.outcome} color={attempt.outcome === "PASS" ? "success" : "error"} sx={{ fontWeight: 700 }} />}
+                  <Button variant={review?.attempt.attemptId === attempt.attemptId ? "contained" : "outlined"} size="small" onClick={() => void openReview(attempt.attemptId)} disabled={loading}>
+                    Review answers
+                  </Button>
+                </Stack>
+              </Box>
+            );
+          })}
           {pages > 1 && <Pagination count={pages} page={page + 1} disabled={loading} onChange={(_, value) => {
             setReview(null);
             setLoading(true);
             setError("");
             setPage(value - 1);
           }} />}
-          {review && (
-            <Box>
-              <Divider sx={{ mb: 2 }} />
-              <Typography variant="h6">Submission review</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                Candidate {review.attempt.candidateId} · Paper version {review.attempt.paperSnapshotId}
-              </Typography>
-              <Stack spacing={1.5} sx={{ mt: 2 }}>
-                {review.questions.map((question) => (
-                  <Box key={question.questionVersionId} sx={{ p: 2, bgcolor: "action.hover", borderRadius: 2 }}>
-                    <Typography variant="subtitle2">
-                      {question.sectionName} · Question {question.sequence} · {question.marks} marks
-                    </Typography>
-                    <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                      {display(question.content)}
-                    </Typography>
-                    <Typography variant="body2" sx={{ mt: 1, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                      <strong>Submitted answer:</strong> {answerText(question)}
-                    </Typography>
-                  </Box>
-                ))}
-              </Stack>
-            </Box>
-          )}
+          {review && (() => {
+            const candidate = resolveActor(review.attempt.candidateId);
+            return (
+              <Paper variant="outlined" sx={{ borderRadius: 3, overflow: "hidden" }}>
+                <Box sx={{ px: 2.5, py: 2, background: "linear-gradient(135deg, #09090B 0%, #2B0D14 55%, #7F1D1D 100%)", color: "#FFFFFF" }}>
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="overline" sx={{ color: "#FDE68A", fontWeight: 700, letterSpacing: ".08em" }}>
+                        Submission Review · Attempt {review.attempt.attemptNumber}
+                      </Typography>
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: "#FFFFFF" }}>
+                        {candidate?.name ?? `Candidate ${review.attempt.candidateId.slice(0, 8)}`}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.8)", display: "block", overflowWrap: "anywhere" }}>
+                        {candidate?.email ? `${candidate.email} · ` : ""}Paper v{review.attempt.paperSnapshotId.slice(0, 8)}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <Chip
+                        size="small"
+                        label={review.attempt.score === null ? "GRADING PENDING" : `${review.attempt.score} / ${review.attempt.maximumScore}`}
+                        sx={{ bgcolor: "rgba(255,255,255,0.16)", color: "#FFFFFF", fontWeight: 800 }}
+                      />
+                      {review.attempt.outcome && (
+                        <Chip size="small" label={review.attempt.outcome} color={review.attempt.outcome === "PASS" ? "success" : "error"} sx={{ fontWeight: 800 }} />
+                      )}
+                    </Stack>
+                  </Stack>
+                </Box>
+                <Stack spacing={1.5} sx={{ p: 2.5, bgcolor: "#FCFCFD" }}>
+                  {review.questions.map((question) => (
+                    <Box key={question.questionVersionId} sx={{ p: 2, bgcolor: "#FFFFFF", border: 1, borderColor: "divider", borderRadius: 2.5 }}>
+                      <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 0.75, mb: 0.75 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                          {question.sectionName} · Question {question.sequence}
+                        </Typography>
+                        <Chip size="small" variant="outlined" label={`${question.marks} marks`} sx={{ fontWeight: 700 }} />
+                      </Stack>
+                      <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", mb: 1.25 }}>
+                        {display(question.content)}
+                      </Typography>
+                      <Box sx={{ p: 1.25, borderRadius: 1.5, bgcolor: "#FAF8F7", border: 1, borderColor: "divider" }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: "block" }}>
+                          Submitted Answer
+                        </Typography>
+                        <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontWeight: 600 }}>
+                          {answerText(question)}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  ))}
+                </Stack>
+              </Paper>
+            );
+          })()}
       </Stack>
       {confirmPublish && (
         <Alert severity="warning" sx={{ mt: 2 }} action={

@@ -571,6 +571,7 @@ function AcademicStructureUnifiedToolbar({ tab }: { tab: string }) {
     moduleKey: "academic",
     resourceKey: isSessions ? "academic-sessions" : "academic-structures",
     endpointBase: isSessions ? "/v1/academic/sessions" : "/v1/academic/structures",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 10,
   });
   return (

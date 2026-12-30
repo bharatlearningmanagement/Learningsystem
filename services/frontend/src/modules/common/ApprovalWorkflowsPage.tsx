@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -26,6 +27,11 @@ import RecordOwnershipDetails from "./RecordOwnershipDetails";
 import WorkflowTimeline, { type WorkflowTimelineStep } from "./WorkflowTimeline";
 import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
 import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
+import {
+  inferTabFromFilters,
+  syncApprovalTabFilters,
+  type InboxTab,
+} from "./approvalWorkflowFilters";
 
 type Workflow = {
   id: string;
@@ -50,8 +56,6 @@ type WorkflowHistory = {
   remarks: string | null;
   occurredAt: string;
 };
-
-type InboxTab = "approvals" | "submissions" | "returned" | "history";
 
 const ENTITY_TYPES = ["QUESTION", "QUESTION_PAPER", "EXAMINATION", "ASSESSMENT_SCHEME", "ENROLMENT"];
 
@@ -109,8 +113,25 @@ export default function ApprovalWorkflowsPage() {
     moduleKey: "approvals",
     resourceKey: "academic-approvals",
     endpointBase: "/v1/academic/approvals",
+    exportJobBase: "/v1/exports/jobs",
     initialPageSize: 20,
   });
+
+  const didInitTabFilterRef = useRef(false);
+  useEffect(() => {
+    if (didInitTabFilterRef.current) return;
+    didInitTabFilterRef.current = true;
+    const inferred = inferTabFromFilters(uq.filters);
+    if (inferred) {
+      setTab(inferred);
+    } else {
+      uq.applyFilters(syncApprovalTabFilters(uq.filters, tab, currentUserId));
+    }
+    const existingType = uq.filters.find((f) => f.field === "entityType" && f.operator === "EQUALS");
+    if (existingType && typeof existingType.value === "string") {
+      setFilterType(existingType.value);
+    }
+  }, [uq, tab, currentUserId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -326,11 +347,43 @@ export default function ApprovalWorkflowsPage() {
                 </MenuItem>
               ))}
             </TextField>
-            <TextField
+            <Autocomplete
+              freeSolo
               fullWidth
-              label="Entity UUID"
-              value={submitEntityId}
-              onChange={(e) => setSubmitEntityId(e.target.value)}
+              options={workflows.filter((w) => !submitType || w.entityType === submitType)}
+              getOptionLabel={(opt) => (typeof opt === "string" ? opt : opt.entityId)}
+              value={workflows.find((w) => w.entityId === submitEntityId) ?? (submitEntityId || null)}
+              onInputChange={(_, newInput, reason) => {
+                if (reason === "input") setSubmitEntityId(newInput);
+                if (reason === "clear") setSubmitEntityId("");
+              }}
+              onChange={(_, val) => {
+                if (typeof val === "string") setSubmitEntityId(val.trim());
+                else if (val) setSubmitEntityId(val.entityId);
+                else setSubmitEntityId("");
+              }}
+              renderOption={(props, opt) => {
+                const { key, ...rest } = props;
+                return (
+                  <Box component="li" key={key} {...rest} sx={{ display: "flex", justifyContent: "space-between", gap: 1 }}>
+                    <Typography variant="body2" sx={{ fontFamily: "ui-monospace, monospace", fontWeight: 700 }} noWrap>
+                      {opt.entityId}
+                    </Typography>
+                    <Stack direction="row" spacing={0.5}>
+                      <Chip size="small" label={opt.currentStage} variant="outlined" />
+                      <Chip size="small" label={opt.status} />
+                    </Stack>
+                  </Box>
+                );
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  fullWidth
+                  label="Entity UUID (select existing or paste new)"
+                  placeholder="Select workflow entity or paste UUID"
+                />
+              )}
             />
             <TextField
               fullWidth
@@ -346,7 +399,16 @@ export default function ApprovalWorkflowsPage() {
 
         <Paper sx={sectionSx}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 1.5, alignItems: { sm: "center" } }}>
-            <Tabs value={tab} onChange={(_, val: InboxTab) => setTab(val)} variant="scrollable" scrollButtons="auto" sx={{ flexGrow: 1 }}>
+            <Tabs
+              value={tab}
+              onChange={(_, val: InboxTab) => {
+                setTab(val);
+                uq.applyFilters(syncApprovalTabFilters(uq.filters, val, currentUserId));
+              }}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ flexGrow: 1 }}
+            >
               <Tab value="approvals" label={`My Approvals (${counts.approvals})`} />
               <Tab value="submissions" label={`My Submissions (${counts.submissions})`} />
               <Tab value="returned" label={`Returned (${counts.returned})`} />
@@ -358,7 +420,11 @@ export default function ApprovalWorkflowsPage() {
               label="Module / Type"
               value={filterType}
               sx={{ minWidth: 180 }}
-              onChange={(e) => setFilterType(e.target.value)}
+              onChange={(e) => {
+                const nextType = e.target.value;
+                setFilterType(nextType);
+                uq.upsertQuickFilter("entityType", "EQUALS", nextType);
+              }}
             >
               <MenuItem value="">All</MenuItem>
               {ENTITY_TYPES.map((t) => (
@@ -380,7 +446,11 @@ export default function ApprovalWorkflowsPage() {
               onSearchSubmit={uq.submitSearchNow}
               filters={uq.filters}
               combinator={uq.combinator}
-              onApplyFilters={uq.applyFilters}
+              onApplyFilters={(nextFilters, nextCombinator) => {
+                const typeFilter = nextFilters.find((f) => f.field === "entityType" && f.operator === "EQUALS");
+                setFilterType(typeof typeFilter?.value === "string" ? typeFilter.value : "");
+                uq.applyFilters(nextFilters, nextCombinator);
+              }}
               dateRange={uq.dateRange}
               onApplyDateRange={uq.applyDateRange}
               sort={uq.sort}
@@ -393,7 +463,10 @@ export default function ApprovalWorkflowsPage() {
               notice={uq.notice}
               onDismissError={() => uq.setError("")}
               onDismissNotice={() => uq.setNotice("")}
-              onClearAll={uq.clearAll}
+              onClearAll={() => {
+                setFilterType("");
+                uq.clearAll();
+              }}
               onRefresh={() => {
                 void uq.refresh();
                 void load();

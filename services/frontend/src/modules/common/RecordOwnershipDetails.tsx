@@ -1,4 +1,5 @@
 import { Box, Chip, Paper, Stack, Typography } from "@mui/material";
+import { iimtuDisplayName } from "../../shared/brandConfig";
 import type { ResolvedActor } from "../../shared/useUserDirectory";
 
 export type OwnershipEntry = {
@@ -119,7 +120,7 @@ export default function RecordOwnershipDetails({
             {title}
           </Typography>
           <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap" }}>
-            {universityName && <Chip size="small" variant="outlined" label={universityName} />}
+            {universityName && <Chip size="small" variant="outlined" label={iimtuDisplayName(universityName)} />}
             {departmentName && <Chip size="small" variant="outlined" label={`Dept: ${departmentName}`} />}
             {currentStage && <Chip size="small" color="info" label={currentStage.replaceAll("_", " ")} />}
             {currentStatus && (

@@ -57,7 +57,8 @@ export default function HeaderUserMenu() {
     };
   }, []);
 
-  const displayName = me?.fullName?.trim() || me?.email?.split("@")[0] || role || "User";
+  const rawName = me?.fullName?.trim() || me?.email?.split("@")[0] || role || "User";
+  const displayName = rawName.replace(/^(ASU|HGU)\s+/i, "IIMT ");
   const email = me?.email || "";
   const open = Boolean(anchorEl);
 
@@ -77,20 +78,20 @@ export default function HeaderUserMenu() {
   return (
     <Box>
       <Button
-        color="inherit"
         aria-haspopup="menu"
         aria-expanded={open ? "true" : undefined}
         onClick={(e) => setAnchorEl(e.currentTarget)}
-        endIcon={<Box component="span" sx={{ fontSize: "0.7rem", lineHeight: 1, opacity: 0.85 }}>▾</Box>}
+        endIcon={<Box component="span" sx={{ fontSize: "0.7rem", lineHeight: 1, color: "#6E6E77" }}>▾</Box>}
         sx={{
           textTransform: "none",
           borderRadius: 999,
           pl: 0.75,
-          pr: 1.25,
+          pr: 1.35,
           py: 0.45,
-          bgcolor: "rgba(255,255,255,.1)",
-          border: "1px solid rgba(255,255,255,.22)",
-          "&:hover": { bgcolor: "rgba(255,255,255,.18)" },
+          bgcolor: "#F5F5F7",
+          border: "1px solid #EAEAEF",
+          color: "#0A0A0C",
+          "&:hover": { bgcolor: "#EBEBF0", borderColor: "#D4D4DE" },
         }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
@@ -99,8 +100,8 @@ export default function HeaderUserMenu() {
               width: 28,
               height: 28,
               fontSize: "0.72rem",
-              fontWeight: 800,
-              bgcolor: "secondary.main",
+              fontWeight: 700,
+              background: "linear-gradient(135deg, #C8102E 0%, #EF2E24 100%)",
               color: "#FFFFFF",
             }}
           >
@@ -110,14 +111,14 @@ export default function HeaderUserMenu() {
             <Typography
               variant="body2"
               noWrap
-              sx={{ fontWeight: 700, fontSize: "0.82rem", lineHeight: 1.15, color: "#FFFFFF" }}
+              sx={{ fontWeight: 600, fontSize: "0.82rem", lineHeight: 1.15, color: "#0A0A0C" }}
             >
               {displayName}
             </Typography>
             <Typography
               variant="caption"
               noWrap
-              sx={{ fontSize: "0.66rem", lineHeight: 1.1, color: "rgba(255,255,255,.78)", display: "block" }}
+              sx={{ fontSize: "0.66rem", lineHeight: 1.1, color: "#6E6E77", display: "block" }}
             >
               {role ?? "USER"}
             </Typography>
@@ -163,14 +164,21 @@ export default function HeaderUserMenu() {
         </Box>
         <Divider />
         <MenuItem onClick={handleProfile} sx={{ py: 1.1 }}>
-          <ListItemIcon sx={{ minWidth: 30, fontSize: "1rem" }}>
-            <Box component="span" aria-hidden>👤</Box>
+          <ListItemIcon sx={{ minWidth: 32, color: "text.secondary" }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M20 21a8 8 0 0 0-16 0" />
+            </svg>
           </ListItemIcon>
           <ListItemText primary="My Profile" />
         </MenuItem>
         <MenuItem onClick={() => void handleLogout()} sx={{ py: 1.1, color: "error.main" }}>
-          <ListItemIcon sx={{ minWidth: 30, fontSize: "1rem", color: "error.main" }}>
-            <Box component="span" aria-hidden>↪</Box>
+          <ListItemIcon sx={{ minWidth: 32, color: "error.main" }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" x2="9" y1="12" y2="12" />
+            </svg>
           </ListItemIcon>
           <ListItemText primary="Log out" />
         </MenuItem>

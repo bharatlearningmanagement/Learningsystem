@@ -122,7 +122,7 @@ export default function ExamResultsDialog({ exam, onClose, onPublished }: Props)
   }
 
   return (
-    <Paper variant="outlined" sx={{ p: 3, my: 2 }}>
+    <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, my: 2, borderRadius: 3 }}>
       <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Submitted tests and results — {exam.name}</Typography>
       <Stack spacing={2}>
           <Alert severity={published ? "success" : "info"}>

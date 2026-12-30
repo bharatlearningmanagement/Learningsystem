@@ -102,7 +102,7 @@ export default function ExamConsentDialog({
   if (!open) return null;
 
   return (
-    <Paper variant="outlined" sx={{ p: 3, my: 2 }}>
+    <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, my: 2, borderRadius: 3 }}>
       <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
         Pre-Examination Policy &amp; Consent — {examName}
       </Typography>

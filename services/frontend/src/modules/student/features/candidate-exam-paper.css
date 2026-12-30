@@ -17,7 +17,7 @@
   flex: 0 0 auto;
   padding: 20px 30px !important;
   color: #fff;
-  background: linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E);
+  background: linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%);
 }
 
 .candidate-exam-header-row {
@@ -126,7 +126,7 @@
   height: 40px;
   place-items: center;
   border-radius: 12px;
-  color: #4A235A;
+  color: #C8102E;
   background: #e9dff0;
 }
 
@@ -266,7 +266,7 @@
 }
 
 .candidate-question-title {
-  color: #4A235A;
+  color: #C8102E;
   font-size: 0.95rem !important;
   font-weight: 700 !important;
 }
@@ -313,7 +313,7 @@
 }
 
 .candidate-answer-option:focus-within {
-  outline: 2px solid #4A235A;
+  outline: 2px solid #C8102E;
   outline-offset: 2px;
 }
 
@@ -335,13 +335,13 @@
 
 .candidate-issue-summary {
   padding: 14px 16px;
-  color: #4A235A;
+  color: #C8102E;
   cursor: pointer;
   font-weight: 700;
 }
 
 .candidate-issue-summary:focus-visible {
-  outline: 2px solid #4A235A;
+  outline: 2px solid #C8102E;
   outline-offset: 2px;
 }
 

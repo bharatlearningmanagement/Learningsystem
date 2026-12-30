@@ -73,7 +73,7 @@ export default function TechnicalIncidentsDialog({ examId, examName, onClose }: 
     return actor.email ? `${actor.name} (${actor.email})` : actor.name;
   };
 
-  return <Paper variant="outlined" sx={{ p: 3, my: 2 }} aria-labelledby="incident-dialog-title">
+  return <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, my: 2, borderRadius: 3 }} aria-labelledby="incident-dialog-title">
     <Typography id="incident-dialog-title" variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Technical issue reports — {examName}</Typography>
     <Stack spacing={2}>
         <Alert severity="info">Candidate-reported technical issues are not evidence of misconduct. Authorised proctors and administrators can review these reports.</Alert>

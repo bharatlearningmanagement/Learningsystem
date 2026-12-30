@@ -21,7 +21,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpHeaders;
@@ -35,6 +38,7 @@ import java.util.UUID;
 @RequestMapping("/auth")
 @RequiredArgsConstructor
 public class AuthController {
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -42,6 +46,7 @@ public class AuthController {
     private final CryptoService crypto;
     private final SessionService sessions;
     private final CandidateGroupService candidateGroups;
+    private final JdbcTemplate jdbc;
 
     public record RegisterRequest(@NotBlank String fullName,
                                   @Email @NotBlank String email,
@@ -49,7 +54,8 @@ public class AuthController {
                                   @NotNull Role role) {}
 
     public record LoginRequest(@NotBlank String email,
-                               @NotBlank String password) {}
+                               @NotBlank String password,
+                               Boolean rememberMe) {}
 
     public record TokenResponse(String token, String role) {}
     public record StudentResponse(UUID id, String fullName, String email) {}
@@ -208,11 +214,50 @@ public class AuthController {
             throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
                     "Only authorised staff can list managed accounts");
         }
-        return users.findAll().stream()
-                .map(u -> new ManagedUserResponse(u.getId(), u.getFullName(), u.getEmail(), u.getRole().name(), u.isActive()))
-                .sorted(Comparator.comparing(ManagedUserResponse::role)
-                        .thenComparing(ManagedUserResponse::email, String.CASE_INSENSITIVE_ORDER))
+        return jdbc.query(
+                        "SELECT id, full_name, email, role, active FROM users",
+                        (rs, rowNum) -> {
+                            UUID id = rs.getObject("id", UUID.class);
+                            String rawName = rs.getString("full_name");
+                            String rawEmail = rs.getString("email");
+                            String role = rs.getString("role");
+                            boolean active = rs.getBoolean("active");
+                            String fullName = safeDecrypt(rawName, id, "full_name", "");
+                            String email = safeDecrypt(rawEmail, id, "email", "");
+                            return new ManagedUserResponse(
+                                    id,
+                                    fullName,
+                                    email,
+                                    role == null ? "STUDENT" : role,
+                                    active);
+                        })
+                .stream()
+                .sorted(Comparator.comparing(ManagedUserResponse::role, Comparator.nullsLast(String::compareTo))
+                        .thenComparing(ManagedUserResponse::email, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
                 .toList();
+    }
+
+    private String safeDecrypt(String stored, UUID userId, String column, String fallback) {
+        if (stored == null || stored.isBlank()) {
+            return fallback;
+        }
+        String candidate = stored;
+        if (!stored.startsWith("v1:")) {
+            // Handle legacy Base64 AES-GCM rows stored without the "v1:" prefix,
+            // and never expose raw ciphertext if decryption with the active key fails.
+            if (stored.length() >= 28 && !stored.contains(" ") && !stored.contains("@")
+                    && stored.matches("^[A-Za-z0-9+/]+=*$")) {
+                candidate = "v1:" + stored;
+            } else {
+                return stored;
+            }
+        }
+        try {
+            return crypto.decrypt(candidate);
+        } catch (RuntimeException exception) {
+            log.warn("Unable to decrypt {} for user {}: {}", column, userId, exception.getMessage());
+            return fallback;
+        }
     }
 
     @Operation(summary = "Create a user with a privileged role")
@@ -338,8 +383,9 @@ public class AuthController {
                 .filter(User::isActive)
                 .filter(x -> encoder.matches(r.password(), x.getPasswordHash()))
                 .orElseThrow(() -> ApiException.unauthorized("Invalid credentials"));
-        String sid = sessions.start(u.getId());
-        return new TokenResponse(jwt.generate(u, sid), u.getRole().name());
+        boolean remember = Boolean.TRUE.equals(r.rememberMe());
+        String sid = sessions.start(u.getId(), remember);
+        return new TokenResponse(jwt.generate(u, sid, remember), u.getRole().name());
     }
 
     @PostMapping("/logout")

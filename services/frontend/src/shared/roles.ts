@@ -36,7 +36,7 @@ export const ROLE_HOME: Record<Role, string> = {
   EXAMINER: "/admin/dashboard",
   PROCTOR: "/admin/dashboard",
   UNIVERSITY_ADMIN: "/admin/dashboard",
-  DEPARTMENT_ADMIN: "/department",
+  DEPARTMENT_ADMIN: "/department/dashboard",
   FACULTY: "/department",
   EXAM_CONTROLLER: "/admin/dashboard",
   EVALUATOR: "/admin/dashboard",

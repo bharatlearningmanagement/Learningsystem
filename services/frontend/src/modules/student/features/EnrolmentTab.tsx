@@ -221,10 +221,11 @@ export default function EnrolmentTab() {
     <Stack spacing={3}>
       <Paper
         sx={{
-          p: { xs: 2.5, sm: 3.5 },
+          py: { xs: 2.5, sm: 3.5 },
+          px: { xs: 2.5, sm: 4 },
           borderRadius: 3,
           color: "#fff",
-          background: "linear-gradient(120deg, #4A235A, #5E2E73 65%, #0F766E)",
+          background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)",
         }}
       >
         <Stack
@@ -233,13 +234,13 @@ export default function EnrolmentTab() {
           sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
         >
           <Box>
-            <Typography variant="overline" sx={{ color: "#c8e4ed", letterSpacing: 1.4, fontWeight: 700 }}>
+            <Typography variant="overline" sx={{ color: "#FDE68A", letterSpacing: 1.4, fontWeight: 700 }}>
               Student Enrolment
             </Typography>
             <Typography variant="h4" component="h1" sx={{ fontWeight: 800, mt: 0.5 }}>
               Programme Enrolment &amp; Applications
             </Typography>
-            <Typography sx={{ color: "#deebf2", mt: 0.5 }}>
+            <Typography sx={{ color: "rgba(255,255,255,0.88)", mt: 0.5 }}>
               View your active university enrolment and submit new programme enrolment applications.
             </Typography>
           </Box>
@@ -265,7 +266,7 @@ export default function EnrolmentTab() {
       {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
       {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 
-      <Paper variant="outlined" component="section" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+      <Paper variant="outlined" component="section" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
         <Stack spacing={2}>
           <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
             <Typography variant="h6" sx={{ fontWeight: 700 }}>Active Academic Enrolment</Typography>
@@ -317,7 +318,7 @@ export default function EnrolmentTab() {
         </Stack>
       </Paper>
 
-      <Paper variant="outlined" component="section" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }} aria-labelledby="enrolment-form-heading">
+      <Paper variant="outlined" component="section" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }} aria-labelledby="enrolment-form-heading">
         <Stack spacing={2.5}>
           <Box>
             <Typography id="enrolment-form-heading" variant="h6" sx={{ fontWeight: 700 }}>
@@ -390,7 +391,7 @@ export default function EnrolmentTab() {
         </Stack>
       </Paper>
 
-      <Paper variant="outlined" component="section" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }} aria-labelledby="enrolment-list-heading">
+      <Paper variant="outlined" component="section" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }} aria-labelledby="enrolment-list-heading">
         <Stack spacing={2}>
           <Typography id="enrolment-list-heading" variant="h6" sx={{ fontWeight: 700 }}>
             My Enrolment Applications ({applications.length})

@@ -15,24 +15,32 @@ import java.util.UUID;
 public class JwtService {
     private final SecretKey key;
     private final long expiryMinutes;
+    private final long rememberMeExpiryMinutes;
     private final UUID defaultOrganisationId;
     private final String issuer;
     private final String audience;
 
     public JwtService(@Value("${app.jwt.secret}") String secret,
                       @Value("${app.jwt.expiry-minutes}") long expiryMinutes,
+                      @Value("${app.jwt.remember-me-expiry-minutes}") long rememberMeExpiryMinutes,
                       @Value("${app.default-organisation-id}") UUID defaultOrganisationId,
                       @Value("${app.jwt.issuer}") String issuer,
                       @Value("${app.jwt.audience}") String audience) {
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expiryMinutes = expiryMinutes;
+        this.rememberMeExpiryMinutes = rememberMeExpiryMinutes;
         this.defaultOrganisationId = defaultOrganisationId;
         this.issuer = issuer;
         this.audience = audience;
     }
 
     public String generate(User user, String sid) {
+        return generate(user, sid, false);
+    }
+
+    public String generate(User user, String sid, boolean rememberMe) {
         Date now = new Date();
+        long ttlMinutes = rememberMe ? rememberMeExpiryMinutes : expiryMinutes;
         return Jwts.builder()
                 .issuer(issuer)
                 .subject(user.getId().toString())
@@ -41,7 +49,7 @@ public class JwtService {
                 .claim("sid", sid)
                 .claim("organisation_id", defaultOrganisationId.toString())
                 .issuedAt(now)
-                .expiration(new Date(now.getTime() + expiryMinutes * 60_000))
+                .expiration(new Date(now.getTime() + ttlMinutes * 60_000))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
     }

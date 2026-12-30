@@ -126,7 +126,8 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
       { label: "Dashboard", path: "/admin/dashboard" },
       { label: "Admissions", path: "/admin/admissions" },
       { label: "Department Management", path: "/admin/departments", group: "Administration" },
-      { label: "User Management", path: "/admin/users/create", group: "Administration" },
+      { label: "User Management", path: "/admin/users", group: "Administration" },
+      { label: "Roles & RBAC", path: "/admin/rbac", group: "Administration" },
       { label: "Assigned Approvals", path: "/admin/approvals", group: "Operations" },
       { label: "Student Enrolments", path: "/admin/student-enrolments", group: "Operations" },
       { label: "My Profile", path: "/admin/profile", group: "Account" },
@@ -151,9 +152,10 @@ export function managementNavigation(role: Role): PortalNavigationItem[] {
     items.push({ label: "Admissions", path: "/admin/admissions", group: "Students" });
     items.push({ label: "Student Enrolments", path: "/admin/student-enrolments", group: "Students" });
 
-    // Platform Super Admin & University Admin: Departments & Roles & RBAC (per university config)
+    // Platform Super Admin & University Admin: segregated Department Management, User Management, and Roles & RBAC
     if (isPlatform || isUniAdmin) {
-      items.push({ label: "Departments", path: "/admin/departments", group: "University Configuration" });
+      items.push({ label: "Department Management", path: "/admin/departments", group: "University Configuration" });
+      items.push({ label: "User Management", path: "/admin/users", group: "University Configuration" });
       items.push({ label: "Roles & RBAC", path: "/admin/rbac", group: "University Configuration" });
     }
     return items;

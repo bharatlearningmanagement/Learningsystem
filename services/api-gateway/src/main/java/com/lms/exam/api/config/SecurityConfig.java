@@ -59,7 +59,9 @@ public class SecurityConfig {
             .authorizeExchange(a -> a
                 .pathMatchers(HttpMethod.OPTIONS).permitAll()
                 // TODO: restrict register to ADMIN once an admin user is seeded
-                .pathMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
+                .pathMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register",
+                        "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                .pathMatchers(HttpMethod.GET, "/api/v1/public/branding").permitAll()
                 .pathMatchers("/actuator/health").permitAll()
                 .pathMatchers("/api/exam/inspector/**").hasRole("INSPECTOR")
                 .pathMatchers("/api/evaluation/**").hasAnyRole("EVALUATOR", "ADMIN")

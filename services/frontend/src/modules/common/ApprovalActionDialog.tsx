@@ -60,8 +60,10 @@ export default function ApprovalActionDialog({
     <Paper
       variant="outlined"
       sx={{
-        p: 3,
+        py: { xs: 2.5, sm: 3.5 },
+        px: { xs: 2.5, sm: 4 },
         my: 2,
+        borderRadius: 3,
         borderColor: `${config.confirmColor ?? "primary"}.main`,
         borderWidth: 2,
       }}

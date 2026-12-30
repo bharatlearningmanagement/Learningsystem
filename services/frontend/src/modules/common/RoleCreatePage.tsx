@@ -6,6 +6,7 @@ import {
   Button,
   Checkbox,
   Chip,
+  Container,
   FormControlLabel,
   FormGroup,
   MenuItem,
@@ -112,20 +113,21 @@ export default function RoleCreatePage() {
   }
 
   return (
-    <Box sx={{ maxWidth: 860, mx: "auto", p: 2 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Button onClick={() => navigate("/admin/rbac")} sx={{ mb: 2 }}>
         ← Back to Roles &amp; Permissions
       </Button>
       <Box
         sx={{
-          p: { xs: 2.5, sm: 3 },
+          py: { xs: 2.5, sm: 3.5 },
+          px: { xs: 2.5, sm: 4 },
           mb: 2.5,
           borderRadius: 4,
           border: "none",
-          background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", color: "#FFFFFF", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+          background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)", color: "#FFFFFF", boxShadow: "0 10px 28px rgba(24,24,27,.16)",
         }}
       >
-        <Typography variant="overline" sx={{ color: "#E9DFF0", fontWeight: 700, letterSpacing: ".08em" }}>
+        <Typography variant="overline" sx={{ color: "#FDE68A", fontWeight: 700, letterSpacing: ".08em" }}>
           University Configuration · Organisation Workspace
         </Typography>
         <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF" }}>
@@ -145,7 +147,7 @@ export default function RoleCreatePage() {
         />
       </Box>
 
-      <Paper sx={{ p: 3 }}>
+      <Paper sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
         <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 4 }}>
           {STEPS.map((label, idx) => (
             <Step key={label} completed={idx < activeStep}>
@@ -280,6 +282,6 @@ export default function RoleCreatePage() {
           </Box>
         </Stack>
       </Paper>
-    </Box>
+    </Container>
   );
 }

@@ -983,9 +983,9 @@ export default function ExamManagementDashboard() {
       <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
         <Stack spacing={3}>
           <Box sx={{
-            position: "relative", overflow: "hidden", p: { xs: 2.5, sm: 3.5 },
+            position: "relative", overflow: "hidden", py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 },
             borderRadius: 4, color: "#FFFFFF",
-            background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+            background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)", boxShadow: "0 10px 28px rgba(24,24,27,.16)",
             border: "none",
             "&::after": {
               content: '""', position: "absolute", width: 260, height: 260, borderRadius: "50%",
@@ -1029,7 +1029,8 @@ export default function ExamManagementDashboard() {
           id="exam-configuration-flow"
           component="section"
           sx={{
-            p: { xs: 2.5, sm: 3.5 },
+            py: { xs: 2.5, sm: 3.5 },
+            px: { xs: 2.5, sm: 4 },
             borderRadius: 4,
             border: 1,
             borderColor: "primary.light",
@@ -1281,7 +1282,7 @@ export default function ExamManagementDashboard() {
                 id="exam-details-flow"
                 component="section"
                 sx={{
-                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4, border: 1,
                   borderColor: "primary.light", bgcolor: "background.paper",
                   boxShadow: "0 12px 32px rgba(23,54,83,.09)",
                 }}
@@ -1373,7 +1374,7 @@ export default function ExamManagementDashboard() {
                 id="exam-categories-flow"
                 component="section"
                 sx={{
-                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4, border: 1,
                   borderColor: "primary.light", bgcolor: "background.paper",
                   boxShadow: "0 12px 32px rgba(23,54,83,.09)",
                 }}
@@ -1439,7 +1440,7 @@ export default function ExamManagementDashboard() {
                 id="exam-sections-flow"
                 component="section"
                 sx={{
-                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4, border: 1,
                   borderColor: "primary.light", bgcolor: "background.paper",
                   boxShadow: "0 12px 32px rgba(23,54,83,.09)",
                 }}
@@ -1520,7 +1521,7 @@ export default function ExamManagementDashboard() {
                 id="exam-paper-flow"
                 component="section"
                 sx={{
-                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4, border: 1,
                   borderColor: "primary.light", bgcolor: "background.paper",
                   boxShadow: "0 12px 32px rgba(23,54,83,.09)",
                 }}
@@ -1745,7 +1746,7 @@ export default function ExamManagementDashboard() {
                                       p: 1.25, border: 1,
                                       borderColor: isChecked ? "primary.main" : "divider",
                                       borderRadius: 2,
-                                      bgcolor: alreadyAdded ? "#F1F5F9" : isChecked ? "#EFF6FF" : "#F8FAFC",
+                                      bgcolor: alreadyAdded ? "#F4F4F5" : isChecked ? "#FEF2F2" : "#FAFAFA",
                                     }}>
                                     <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                                       <Checkbox
@@ -1946,7 +1947,7 @@ export default function ExamManagementDashboard() {
                 id="exam-schedules-flow"
                 component="section"
                 sx={{
-                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4, border: 1,
                   borderColor: "primary.light", bgcolor: "background.paper",
                   boxShadow: "0 12px 32px rgba(23,54,83,.09)",
                 }}
@@ -2021,7 +2022,7 @@ export default function ExamManagementDashboard() {
                 id="exam-audit-flow"
                 component="section"
                 sx={{
-                  p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: 1,
+                  py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4, border: 1,
                   borderColor: "primary.light", bgcolor: "background.paper",
                   boxShadow: "0 12px 32px rgba(23,54,83,.09)",
                 }}
@@ -2229,7 +2230,7 @@ export default function ExamManagementDashboard() {
           {success && <Alert severity="success">{success}</Alert>}
 
           <Box id="exam-setup-guide" sx={{
-            p: { xs: 2, sm: 2.5 }, border: 1, borderColor: "divider",
+            py: { xs: 2.5, sm: 3 }, px: { xs: 2.5, sm: 4 }, border: 1, borderColor: "divider",
             borderRadius: 3, bgcolor: "background.paper", boxShadow: "0 4px 16px rgba(30,41,59,.035)",
           }}>
             <Stack spacing={1.5}>
@@ -2288,11 +2289,11 @@ export default function ExamManagementDashboard() {
                 onClick={() => { setPage(0); setStatusFilter(item.status); }}
                 aria-label={`Show ${item.label.toLowerCase()}: ${item.value}`}
                 sx={{
-                  justifyContent: "space-between", flex: 1, px: 2, py: 1.5,
+                  justifyContent: "space-between", flex: 1, px: { xs: 2.5, sm: 3 }, py: 1.75,
                   borderColor: statusFilter === item.status ? "primary.light" : "divider",
-                  bgcolor: statusFilter === item.status ? "#EDF4FA" : "background.paper",
+                  bgcolor: statusFilter === item.status ? "#FEF2F2" : "background.paper",
                   boxShadow: "0 3px 12px rgba(30,41,59,.035)",
-                  "&:hover": { borderColor: "secondary.main", bgcolor: "#F0F8F6", transform: "translateY(-1px)" },
+                  "&:hover": { borderColor: "secondary.main", bgcolor: "#FFFBEB", transform: "translateY(-1px)" },
                   transition: "box-shadow .18s ease, border-color .18s ease",
                 }}>
                 <Typography variant="body2" color="text.secondary">{item.label}</Typography>
@@ -2365,7 +2366,7 @@ export default function ExamManagementDashboard() {
               {visibleExams.map((exam) => (
                 <Box key={exam.id} sx={{
                   position: "relative", overflow: "hidden", border: 1, borderColor: "divider",
-                  borderRadius: 3, p: 2.25, bgcolor: "background.paper",
+                  borderRadius: 3, py: { xs: 2.5, sm: 3 }, px: { xs: 2.5, sm: 4 }, bgcolor: "background.paper",
                   boxShadow: "0 3px 12px rgba(30,41,59,.035)",
                   transition: "all .18s ease",
                   "&::before": {

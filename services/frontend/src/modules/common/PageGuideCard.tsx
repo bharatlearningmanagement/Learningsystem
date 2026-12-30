@@ -21,9 +21,10 @@ export default function PageGuideCard({
             sx: {
               maxWidth: 380,
               p: 1.5,
-              bgcolor: "#0F172A",
+              bgcolor: "#18181B",
+              border: "1px solid rgba(200,16,46,0.35)",
               borderRadius: 2,
-              boxShadow: "0 10px 28px rgba(15,23,42,.28)",
+              boxShadow: "0 12px 30px rgba(24,24,27,.30)",
             },
           },
         }}
@@ -41,7 +42,7 @@ export default function PageGuideCard({
               </Typography>
             )}
             {approvers && (
-              <Typography variant="caption" sx={{ color: "#7DD3FC", lineHeight: 1.45 }}>
+              <Typography variant="caption" sx={{ color: "#FCD34D", lineHeight: 1.45 }}>
                 <strong>Authorised approvers:</strong> {approvers}
               </Typography>
             )}
@@ -59,7 +60,7 @@ export default function PageGuideCard({
             cursor: "help",
             bgcolor: "#FFFFFF",
             borderColor: "divider",
-            "&:hover": { bgcolor: "#F0F9FF", borderColor: "primary.main" },
+            "&:hover": { bgcolor: "#FEF2F2", borderColor: "primary.main" },
           }}
         />
       </Tooltip>

@@ -20,6 +20,7 @@ import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
 import { roleDisplayLabel } from "../../shared/roles";
+import { IIMTU_NAME, iimtuDisplayName } from "../../shared/brandConfig";
 import PageGuideCard from "./PageGuideCard";
 
 type DashboardSummary = {
@@ -123,9 +124,9 @@ function getWorkflowConfig(role: string | null) {
   if (role === "UNIVERSITY_ADMIN") {
     return {
       title: "Your Administration Workflow",
-      steps: ["Configure departments", "Create users & roles", "Review assigned approvals", "Track exam readiness"],
-      primaryCta: { label: "Departments", path: "/admin/departments" },
-      secondaryCta: { label: "Create User", path: "/admin/users/create" },
+      steps: ["Configure departments", "Manage users & roles", "Review assigned approvals", "Track exam readiness"],
+      primaryCta: { label: "Department Management", path: "/admin/departments" },
+      secondaryCta: { label: "User Management", path: "/admin/users" },
     };
   }
   if (role === "DEPARTMENT" || role === "DEPARTMENT_ADMIN" || role === "FACULTY") {
@@ -155,7 +156,8 @@ function getWorkflowConfig(role: string | null) {
 export default function RoleDashboardPage() {
   const navigate = useNavigate();
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
-  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const rawActiveUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const activeUniversityName = iimtuDisplayName(rawActiveUniversityName);
   const authRole = useAuthStore((s) => s.role);
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -163,6 +165,7 @@ export default function RoleDashboardPage() {
   const [readiness, setReadiness] = useState<ReadinessResult | null>(null);
   const [admissionSummary, setAdmissionSummary] = useState<AdmissionDashboardSummary | null>(null);
   const [pendingAdmissions, setPendingAdmissions] = useState<PendingAdmissionItem[]>([]);
+  const [circularTab, setCircularTab] = useState<"exam" | "admission" | "accreditation">("exam");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -267,13 +270,30 @@ export default function RoleDashboardPage() {
         {/* Hero banner matching Student Dashboard */}
         <Paper
           sx={{
-            p: { xs: 2.5, sm: 3.5 },
-            borderRadius: 3.5,
+            position: "relative",
+            overflow: "hidden",
+            py: { xs: 2.5, sm: 3.5 },
+            px: { xs: 2.5, sm: 4 },
+            borderRadius: 4,
             color: "#FFFFFF",
-            background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)",
-            boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+            background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)",
+            boxShadow: "0 12px 32px rgba(24,24,27,.18)",
           }}
         >
+          <Box
+            aria-hidden="true"
+            className="emums-ambient-glow"
+            sx={{
+              position: "absolute",
+              top: "-80px",
+              right: "-60px",
+              width: 280,
+              height: 280,
+              borderRadius: "50%",
+              background: "radial-gradient(circle, rgba(200,16,46,0.38) 0%, rgba(244,162,46,0.18) 48%, rgba(200,16,46,0) 72%)",
+              pointerEvents: "none",
+            }}
+          />
           <Stack
             direction={{ xs: "column", md: "row" }}
             spacing={2}
@@ -282,12 +302,12 @@ export default function RoleDashboardPage() {
             <Box>
               <Typography
                 variant="overline"
-                sx={{ color: "#E9DFF0", letterSpacing: 1.4, fontWeight: 700 }}
+                sx={{ color: "#FDE68A", letterSpacing: 1.4, fontWeight: 700 }}
               >
                 {effectiveRole ? `${roleDisplayLabel(effectiveRole)} Dashboard` : "Role Dashboard"}
               </Typography>
               <Typography variant="h4" component="h1" sx={{ fontWeight: 800, mt: 0.5, color: "#FFFFFF" }}>
-                {activeUniversityName || "Welcome to EMUMS"}
+                {activeUniversityName || IIMTU_NAME}
               </Typography>
               <Typography variant="body1" sx={{ color: "rgba(255,255,255,.88)", mt: 0.75 }}>
                 {isProctorRole
@@ -375,7 +395,7 @@ export default function RoleDashboardPage() {
             </Box>
 
             {/* Stepper Workflow Card matching Student Dashboard */}
-            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+            <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
                 {workflow.title}
               </Typography>
@@ -398,7 +418,7 @@ export default function RoleDashboardPage() {
                   borderColor: readiness.ready ? "success.light" : "warning.light",
                 }}
               >
-                <CardContent>
+                <CardContent sx={{ py: { xs: 2.5, sm: 3 }, px: { xs: 2.5, sm: 4 } }}>
                   <Stack spacing={1}>
                     <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
                       <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
@@ -428,7 +448,7 @@ export default function RoleDashboardPage() {
 
             {/* Student Admission Overview (Steps 1–7) for authorised roles */}
             {admissionRoute && admissionSummary && (
-              <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+              <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
                 <Stack
                   direction={{ xs: "column", sm: "row" }}
                   spacing={1.5}
@@ -568,7 +588,7 @@ export default function RoleDashboardPage() {
             )}
 
             {/* Recommended Next Actions inside crisp white panel */}
-            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+            <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
               <Stack
                 direction="row"
                 spacing={1}
@@ -588,7 +608,7 @@ export default function RoleDashboardPage() {
                 </Alert>
               ) : (
                 <Stack spacing={1.5}>
-                  {actions.map((action) => (
+                      {actions.map((action) => (
                     <Box
                       key={action.actionCode}
                       sx={{
@@ -642,6 +662,86 @@ export default function RoleDashboardPage() {
                   ))}
                 </Stack>
               )}
+            </Paper>
+
+            {/* Interactive IIMT University Circulars & Notices (inspired by iimtu.edu.in) */}
+            <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1.5}
+                sx={{ alignItems: { sm: "center" }, justifyContent: "space-between", mb: 2 }}
+              >
+                <Box>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                    University Circulars &amp; Announcements
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Switch categories to inspect active examination notices, admissions rules, and accreditations.
+                  </Typography>
+                </Box>
+                <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  {[
+                    { id: "exam" as const, label: "Examination Circulars" },
+                    { id: "admission" as const, label: "Admissions 2026-27" },
+                    { id: "accreditation" as const, label: "Rankings & NAAC" },
+                  ].map((tab) => (
+                    <Button
+                      key={tab.id}
+                      size="small"
+                      variant={circularTab === tab.id ? "contained" : "outlined"}
+                      onClick={() => setCircularTab(tab.id)}
+                      sx={{ borderRadius: 999, minHeight: 32, px: 1.75 }}
+                    >
+                      {tab.label}
+                    </Button>
+                  ))}
+                </Stack>
+              </Stack>
+
+              <Box key={circularTab} className="emums-fade-in" sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" } }}>
+                {(circularTab === "exam"
+                  ? [
+                      { date: "ACTIVE 2026-27", title: "Live Proctoring & Admit Verification", desc: "Pre-exam room 360° checks, admit card verification, and monitoring policies are active." },
+                      { date: "DEPARTMENT POLICY", title: "Question Paper Blueprint Governance", desc: "All draft examinations require approved blueprints and controller sign-off prior to publication." },
+                      { date: "EVIDENCE INTEGRITY", title: "Immutable Audit & Incident Reviews", desc: "All monitoring observations require authorised human review and institutional policy citations." },
+                    ]
+                  : circularTab === "admission"
+                    ? [
+                        { date: "STEPS 1–4", title: "Vendor Draft & Document Upload", desc: "Vendors create applicant leads and upload verified PDF/JPG/PNG supporting records." },
+                        { date: "STEPS 5–6", title: "Team Leader & Consultant Review", desc: "Multi-stage review with correction requests and verified document additions." },
+                        { date: "STEP 7 LOCK", title: "Department Final Verification", desc: "Assigns official Enrollment Number and locks record cleanly for fee payment." },
+                      ]
+                    : [
+                        { date: "NAAC 'A' GRADE", title: "UGC Section 2(f) & 12B Approved", desc: "Recognised university standard across engineering, management, law, pharmacy, and sciences." },
+                        { date: "WURI 2026 #1", title: "#1 Innovation University in India", desc: "Ranked #1 in India and #4 globally in WURI 2026 World University Rankings." },
+                        { date: "IIRF 2025 #1", title: "#1 Rising University in UP", desc: "Supported by 2,500+ recruiting partners and 4,000+ student placement offers." },
+                      ]
+                ).map((notice) => (
+                  <Box
+                    key={notice.title}
+                    sx={{
+                      p: 2,
+                      borderRadius: 2.5,
+                      border: "1px solid #E5E5E5",
+                      bgcolor: "#FAF8F7",
+                      transition: "border-color 180ms ease, background-color 180ms ease",
+                      "&:hover": { borderColor: "#C8102E", bgcolor: "#FEF2F2" },
+                    }}
+                  >
+                    <Chip
+                      size="small"
+                      label={notice.date}
+                      sx={{ mb: 1, height: 22, fontSize: "0.68rem", fontWeight: 700, bgcolor: "#C8102E", color: "#FFFFFF" }}
+                    />
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "#18181B" }}>
+                      {notice.title}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontSize: "0.82rem" }}>
+                      {notice.desc}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
             </Paper>
           </>
         )}

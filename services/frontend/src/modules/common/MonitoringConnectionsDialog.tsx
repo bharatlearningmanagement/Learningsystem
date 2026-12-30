@@ -101,7 +101,7 @@ export default function MonitoringConnectionsDialog({ examId, examName, onClose 
   };
 
   return (
-    <Paper variant="outlined" sx={{ p: 3, my: 2 }} aria-labelledby="connections-title">
+    <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, my: 2, borderRadius: 3 }} aria-labelledby="connections-title">
       <Typography id="connections-title" variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Live Monitoring & Proctor Controls — {examName}</Typography>
       <Stack spacing={2}>
           <Alert severity="info">

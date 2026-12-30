@@ -2,6 +2,51 @@ import axios, { type AxiosError } from "axios";
 import { useAuthStore } from "./authStore";
 import { useTenantStore } from "./tenantStore";
 import { allowNextUnload } from "./refreshGuard";
+import { IIMTU_NAME, IIMTU_PORTAL_TITLE, IIMTU_TAGLINE, iimtuDisplayName } from "./brandConfig";
+
+const DISPLAY_BRAND_KEYS = new Set([
+  "universityName",
+  "displayTitle",
+  "pageTitle",
+  "tagline",
+  "footerText",
+  "documentHeaderText",
+  "documentFooterText",
+  "loginTitle",
+  "loginSubheading",
+]);
+
+function sanitizeUniversityDisplay(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeUniversityDisplay);
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(record)) {
+      if (typeof v === "string" && DISPLAY_BRAND_KEYS.has(k)) {
+        if (k === "pageTitle") out[k] = IIMTU_PORTAL_TITLE;
+        else if (k === "tagline") out[k] = IIMTU_TAGLINE;
+        else if (k === "universityName" || k === "displayTitle") out[k] = iimtuDisplayName(v);
+        else {
+          const lower = v.toLowerCase();
+          out[k] = lower.includes("apex") || lower.includes("horizon") || lower.includes("emums")
+            ? IIMTU_NAME
+            : v;
+        }
+      } else if (k === "name" && typeof v === "string") {
+        const lower = v.toLowerCase();
+        out[k] = lower.includes("apex state university") || lower.includes("horizon global university")
+          ? IIMTU_NAME
+          : v;
+      } else {
+        out[k] = sanitizeUniversityDisplay(v);
+      }
+    }
+    return out;
+  }
+  return value;
+}
 
 export type ApiError = {
   status: number | null;
@@ -45,7 +90,12 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.data && typeof response.data === "object") {
+      response.data = sanitizeUniversityDisplay(response.data);
+    }
+    return response;
+  },
   (error: AxiosError<ProblemBody>) => {
     const status = error.response?.status ?? null;
     const body = error.response?.data;

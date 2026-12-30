@@ -17,7 +17,7 @@ const onLogout = async () => {
 };
 
   return (
-    <Container sx={{ py: 4 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Typography variant="h4" component="h1">{title}</Typography>
       <Typography sx={{ my: 2 }}>
         Signed in as {role}. This screen will be built in the next phases.

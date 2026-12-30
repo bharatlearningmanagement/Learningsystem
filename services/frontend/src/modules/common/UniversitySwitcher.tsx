@@ -77,14 +77,14 @@ export default function UniversitySwitcher() {
           displayEmpty
           inputProps={{ "aria-label": "Active university switcher" }}
           sx={{
-            color: "common.white",
-            bgcolor: "rgba(255,255,255,0.12)",
-            borderRadius: 2,
-            fontSize: "0.85rem",
+            color: "#0A0A0C",
+            bgcolor: "#F5F5F7",
+            borderRadius: 2.5,
+            fontSize: "0.84rem",
             fontWeight: 600,
-            ".MuiOutlinedInput-notchedOutline": { borderColor: "rgba(255,255,255,0.3)" },
-            "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "rgba(255,255,255,0.6)" },
-            ".MuiSvgIcon-root": { color: "common.white" },
+            ".MuiOutlinedInput-notchedOutline": { borderColor: "#EAEAEF" },
+            "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "#D4D4DE" },
+            ".MuiSvgIcon-root": { color: "#6E6E77" },
           }}
         >
           <MenuItem value="" disabled>Select university</MenuItem>

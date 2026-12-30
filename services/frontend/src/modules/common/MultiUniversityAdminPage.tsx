@@ -54,7 +54,7 @@ export default function MultiUniversityAdminPage() {
   };
 
   return (
-    <Container maxWidth="lg" sx={{ py: 3 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Box sx={{ mb: 3 }}>
         <Typography variant="h4" sx={{ fontWeight: 700 }}>Assigned Universities</Typography>
         <Typography variant="body2" color="text.secondary">
@@ -77,8 +77,8 @@ export default function MultiUniversityAdminPage() {
           const isActive = u.universityId === activeUniversityId;
           return (
             <Grid size={{ xs: 12, sm: 6, md: 4 }} key={u.id}>
-              <Card variant="outlined" sx={{ borderColor: isActive ? "primary.main" : undefined, borderWidth: isActive ? 2 : 1 }}>
-                <CardContent>
+              <Card variant="outlined" sx={{ borderColor: isActive ? "primary.main" : undefined, borderWidth: isActive ? 2 : 1, borderRadius: 3 }}>
+                <CardContent sx={{ py: { xs: 2.5, sm: 3 }, px: { xs: 2.5, sm: 3.5 } }}>
                   <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "flex-start", mb: 1 }}>
                     <Typography variant="h6" sx={{ fontWeight: 700 }}>{u.universityName}</Typography>
                     {isActive && <Chip size="small" color="primary" label="Active" />}

@@ -111,7 +111,7 @@ export default function StudentSubjectsTab() {
       {enrolments.map((enr) => {
         const subjects = subjectsByEnrolment[enr.id] ?? [];
         return (
-          <Paper key={enr.id} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+          <Paper key={enr.id} sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
             <Stack spacing={2}>
               <Box>
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5 }}>

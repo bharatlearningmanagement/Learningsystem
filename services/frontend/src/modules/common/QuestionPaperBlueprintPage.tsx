@@ -156,13 +156,13 @@ export default function QuestionPaperBlueprintPage() {
   };
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
         <Box sx={{
-          p: { xs: 2.5, sm: 3.5 }, borderRadius: 4, border: "none",
-          background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", color: "#FFFFFF", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+          py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4, border: "none",
+          background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)", color: "#FFFFFF", boxShadow: "0 10px 28px rgba(24,24,27,.16)",
         }}>
-          <Typography variant="overline" sx={{ color: "#E9DFF0", fontWeight: 700, letterSpacing: ".08em" }}>
+          <Typography variant="overline" sx={{ color: "#FDE68A", fontWeight: 700, letterSpacing: ".08em" }}>
             Examination Structure Authority
           </Typography>
           <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF" }}>Question Paper Blueprints</Typography>
@@ -172,7 +172,7 @@ export default function QuestionPaperBlueprintPage() {
         </Box>
 
         <Box sx={{
-          p: { xs: 2, sm: 2.5 }, borderRadius: 3.5, border: "1px solid #DCE5EE",
+          py: { xs: 2.5, sm: 3 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3.5, border: "1px solid #DCE5EE",
           bgcolor: "background.paper", boxShadow: "0 4px 18px rgba(30,41,59,.045)",
         }}>
           <Stack spacing={1.5}>
@@ -217,7 +217,7 @@ export default function QuestionPaperBlueprintPage() {
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
 
-        <Card sx={{ p: 3 }}>
+        <Card sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
           <Stack spacing={2}>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
               <Typography variant="h6">Create Blueprint</Typography>

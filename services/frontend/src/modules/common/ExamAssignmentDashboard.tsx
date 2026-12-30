@@ -302,11 +302,11 @@ export default function ExamAssignmentDashboard() {
 
   return (
     <Box sx={{ flexGrow: 1, display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
-      <Container component="main" maxWidth="md" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
+      <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
         <Stack spacing={3}>
           <Box sx={{
-            p: { xs: 2.5, sm: 3.5 }, borderRadius: 4,
-            background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", color: "#FFFFFF", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+            py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 4,
+            background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)", color: "#FFFFFF", boxShadow: "0 10px 28px rgba(24,24,27,.16)",
             border: "none",
           }}>
             <Chip size="small" label="CANDIDATE ASSIGNMENTS" sx={{
@@ -356,7 +356,7 @@ export default function ExamAssignmentDashboard() {
           ) : (
             <Stack spacing={2}>
             <Box sx={{
-              p: { xs: 2, sm: 3 }, border: 1, borderColor: "divider",
+              py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, border: 1, borderColor: "divider",
               borderRadius: 3, bgcolor: "background.paper", boxShadow: "0 4px 16px rgba(30,41,59,.04)",
             }}>
             <Stack spacing={2}>
@@ -447,7 +447,7 @@ export default function ExamAssignmentDashboard() {
             </Stack>
             </Box>
             <Box sx={{
-                p: { xs: 2, sm: 3 }, border: 1, borderColor: "divider",
+                py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, border: 1, borderColor: "divider",
                 borderRadius: 3, bgcolor: "background.paper", boxShadow: "0 4px 16px rgba(30,41,59,.04)",
               }}>
                 <Stack spacing={2}>
@@ -490,7 +490,7 @@ export default function ExamAssignmentDashboard() {
               </Box>
 
               {/* Assigned Students for selected examination */}
-              <Box sx={{ border: 1, borderColor: "divider", borderRadius: 3, p: { xs: 2, sm: 3 }, bgcolor: "background.paper" }}>
+              <Box sx={{ border: 1, borderColor: "divider", borderRadius: 3, py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, bgcolor: "background.paper" }}>
                 <Stack spacing={2}>
                   <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
                     <Box>
@@ -609,7 +609,7 @@ export default function ExamAssignmentDashboard() {
 
       {groupDialogOpen && (
         <Container maxWidth="lg" sx={{ mb: 3 }}>
-          <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, p: 3, bgcolor: "background.paper" }}>
+          <Box sx={{ border: 1, borderColor: "divider", borderRadius: 3, py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, bgcolor: "background.paper" }}>
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Manage candidate groups</Typography>
             <Stack spacing={2}>
             {groupError && <Alert severity="warning">{groupError}</Alert>}
@@ -679,21 +679,6 @@ export default function ExamAssignmentDashboard() {
           </Box>
         </Container>
       )}
-      <Box component="footer" sx={{
-        mt: "auto", borderTop: 1, borderColor: "rgba(255,255,255,.14)",
-        bgcolor: "primary.dark", color: "white",
-      }}>
-        <Container maxWidth="lg" sx={{
-          py: 2, display: "flex", alignItems: "center", justifyContent: "space-between",
-          gap: 1, flexWrap: "wrap",
-        }}>
-          <Typography variant="body2" sx={{ color: "rgba(255,255,255,.72)" }}>
-            Examination Management · Candidate Assignments
-          </Typography>
-          <Button size="small" color="inherit"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>Back to top</Button>
-        </Container>
-      </Box>
     </Box>
   );
 }

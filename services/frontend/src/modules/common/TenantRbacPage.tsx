@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Box,
+  Button,
   Card,
   Chip,
   Container,
@@ -70,6 +72,7 @@ type UniAssignment = {
 };
 
 export default function TenantRbacPage() {
+  const navigate = useNavigate();
   const role = useAuthStore((s) => s.role);
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
   const [tab, setTab] = useState(0);
@@ -130,18 +133,22 @@ export default function TenantRbacPage() {
           })
           .map((a) => {
             const user = byId.get(a.userId);
+            const looksEncrypted = (val?: string | null) =>
+              Boolean(val && (val.startsWith("v1:") || (val.length >= 28 && !val.includes(" ") && !val.includes("@") && /^[A-Za-z0-9+/]+=*$/.test(val))));
+            const rawEmail = user?.email?.trim() || "";
+            const rawName = user?.fullName?.trim() || "";
             return {
               assignmentId: a.id,
               userId: a.userId,
-              email: user?.email ?? a.userId,
-              fullName: user?.fullName ?? "—",
-            authRole: user?.role ?? "—",
-            universityCode: a.universityCode,
-            universityName: a.universityName,
-            tenantRoles: (a.roles ?? []).map((r) => r.roleCode),
-            status: a.status,
-          };
-        });
+              email: !looksEncrypted(rawEmail) && rawEmail ? rawEmail : `Unavailable (${a.userId.slice(0, 8)}…)`,
+              fullName: !looksEncrypted(rawName) && rawName ? rawName : "Legacy Encrypted Account",
+              authRole: user?.role ?? "—",
+              universityCode: a.universityCode,
+              universityName: a.universityName,
+              tenantRoles: (a.roles ?? []).map((r) => r.roleCode),
+              status: a.status,
+            };
+          });
         setMappings(rows);
       })
       .catch(() => {
@@ -150,22 +157,48 @@ export default function TenantRbacPage() {
   }, [activeUniversityId, role]);
 
   return (
-    <Container maxWidth="lg" sx={{ py: 3 }}>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="overline" sx={{ color: "secondary.dark", fontWeight: 700, letterSpacing: ".08em" }}>
-          University Configuration
-        </Typography>
-        <Typography variant="h4" sx={{ fontWeight: 700 }}>Roles & Permissions (RBAC)</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Hierarchical scoped roles, reusable role master data, and university-scoped user mappings enforced by backend authorization.
-        </Typography>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
+      <Box
+        sx={{
+          py: { xs: 2.5, sm: 3.5 },
+          px: { xs: 2.5, sm: 4 },
+          mb: 3,
+          borderRadius: 4,
+          border: "none",
+          background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)",
+          color: "#FFFFFF",
+          boxShadow: "0 10px 28px rgba(24,24,27,.16)",
+        }}
+      >
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={2}
+          sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
+        >
+          <Box>
+            <Typography variant="overline" sx={{ color: "#FDE68A", fontWeight: 700, letterSpacing: ".08em" }}>
+              Administration · Access Governance
+            </Typography>
+            <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF" }}>
+              Roles &amp; Permissions (RBAC)
+            </Typography>
+            <Typography sx={{ color: "rgba(255,255,255,.88)", mt: 0.75 }}>
+              Manage hierarchical university roles, granular permission mappings, and access controls.
+            </Typography>
+          </Box>
+          <Stack direction="row" spacing={1.25} sx={{ flexShrink: 0, flexWrap: "wrap" }}>
+            <Button variant="contained" onClick={() => navigate("/admin/roles/create")}>
+              + Create Custom Role
+            </Button>
+          </Stack>
+        </Stack>
       </Box>
 
       <Box sx={{ mb: 2 }}>
         <PageGuideCard
           title="How Roles & Permissions (RBAC) Work"
-          purpose="Review hierarchical roles, granular backend-enforced permissions, and active staff user mappings for your university."
-          rules="Platform and higher-tier roles cannot be assigned through university-level management. Only active staff users in your university and within your downward hierarchy are listed."
+          purpose="Review hierarchical roles, granular backend-enforced permissions, and role mappings for your university."
+          rules="Platform and higher-tier roles cannot be assigned through university-level management. Manage user onboarding and accounts separately under User Management."
           approvers="University Admin."
         />
       </Box>
@@ -174,7 +207,7 @@ export default function TenantRbacPage() {
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab label={`Roles (${roles.length})`} />
         <Tab label={`Permissions (${permissions.length})`} />
-        <Tab label={`Users & Mappings (${mappings.length})`} />
+        <Tab label={`Role Mappings (${mappings.length})`} />
       </Tabs>
 
       {tab === 0 && (

@@ -42,7 +42,8 @@ type AcademicEnrolment = {
 };
 
 const sectionSx = {
-  p: { xs: 2, sm: 3 },
+  py: { xs: 2.5, sm: 3.5 },
+  px: { xs: 2.5, sm: 4 },
   bgcolor: "background.paper",
   border: 1,
   borderColor: "divider",
@@ -109,7 +110,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <Container component="main" maxWidth="md" sx={{ py: { xs: 2.5, sm: 4 } }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
         <Box>
           <Typography variant="h4" component="h1">My Profile</Typography>

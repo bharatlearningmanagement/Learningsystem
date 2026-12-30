@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useTenantStore } from "./tenantStore";
+import { IIMTU_NAME, IIMTU_PORTAL_TITLE, IIMTU_TAGLINE } from "./brandConfig";
 
 export type ActiveUniversityBranding = {
   universityId: string;
@@ -42,11 +43,20 @@ export function useActiveUniversityBranding(): ActiveUniversityBranding | null {
   useEffect(() => {
     let active = true;
 
-    const applyTitle = (data: ActiveUniversityBranding) => {
-      if (data.branding?.displayTitle || data.name) {
-        document.title = data.branding.displayTitle || data.name;
-      }
-    };
+    const normalize = (data: ActiveUniversityBranding): ActiveUniversityBranding => ({
+      ...data,
+      name: IIMTU_NAME,
+      shortName: "IIMTU",
+      accreditationBody: data.accreditationBody || "NAAC",
+      accreditationGrade: data.accreditationGrade || "A",
+      branding: {
+        ...data.branding,
+        displayTitle: IIMTU_NAME,
+        tagline: IIMTU_TAGLINE,
+      },
+    });
+
+    document.title = IIMTU_PORTAL_TITLE;
 
     if (activeUniversityId) {
       Promise.all([
@@ -55,7 +65,7 @@ export function useActiveUniversityBranding(): ActiveUniversityBranding | null {
       ])
         .then(([uniRes, brandRes]) => {
           if (!active) return;
-          const combined: ActiveUniversityBranding = {
+          const combined = normalize({
             universityId: uniRes.data.id,
             code: uniRes.data.code,
             name: uniRes.data.name,
@@ -64,12 +74,12 @@ export function useActiveUniversityBranding(): ActiveUniversityBranding | null {
             accreditationBody: uniRes.data.accreditationBody,
             accreditationGrade: uniRes.data.accreditationGrade,
             branding: brandRes.data,
-          };
+          });
           setBranding(combined);
-          applyTitle(combined);
+          document.title = IIMTU_PORTAL_TITLE;
         })
         .catch(() => {
-          // Fall back gracefully if university branding cannot be loaded
+          // Keep IIMT University defaults
         });
     } else {
       api
@@ -79,12 +89,12 @@ export function useActiveUniversityBranding(): ActiveUniversityBranding | null {
         .then((res) => {
           if (!active) return;
           if (res.status === 200 && res.data && res.data.branding) {
-            setBranding(res.data);
-            applyTitle(res.data);
+            setBranding(normalize(res.data));
+            document.title = IIMTU_PORTAL_TITLE;
           }
         })
         .catch(() => {
-          // Gracefully fall back to default portal branding if unavailable
+          // Keep IIMT University defaults
         });
     }
 

@@ -6,6 +6,7 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Container,
   Divider,
   Paper,
   Stack,
@@ -109,11 +110,11 @@ export default function ApprovalDetailPage() {
   }
 
   return (
-    <Box sx={{ maxWidth: 860, mx: "auto", p: 2 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Button onClick={() => navigate("/admin/approvals")} sx={{ mb: 2 }}>
         ← Back to Approvals
       </Button>
-      <Paper sx={{ p: 3 }}>
+      <Paper sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
         <Typography variant="h5" sx={{ fontWeight: 700 }} gutterBottom>
           Approval Request Detail
         </Typography>
@@ -207,6 +208,6 @@ export default function ApprovalDetailPage() {
           </Stack>
         )}
       </Paper>
-    </Box>
+    </Container>
   );
 }

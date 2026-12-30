@@ -222,7 +222,7 @@ export default function PlatformAdminPage() {
   };
 
   return (
-    <Container maxWidth="lg" sx={{ py: 3 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ justifyContent: "space-between", alignItems: { sm: "center" }, mb: 3 }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700 }}>Platform Administration</Typography>
@@ -277,7 +277,7 @@ export default function PlatformAdminPage() {
       </Tabs>
 
       {tab === 0 && (
-        <Card variant="outlined">
+        <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 1.5, sm: 2.5 }, pt: 1 }}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -364,7 +364,7 @@ export default function PlatformAdminPage() {
       )}
 
       {tab === 2 && (
-        <Card variant="outlined">
+        <Card variant="outlined" sx={{ borderRadius: 3, px: { xs: 1.5, sm: 2.5 }, pt: 1 }}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -403,8 +403,8 @@ export default function PlatformAdminPage() {
       )}
 
       {openCreate && (
-        <Card variant="outlined" sx={{ mt: 3 }}>
-          <CardContent>
+        <Card variant="outlined" sx={{ mt: 3, borderRadius: 3 }}>
+          <CardContent sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 } }}>
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Register New University Tenant</Typography>
             <Stack spacing={2}>
               <TextField label="University Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />

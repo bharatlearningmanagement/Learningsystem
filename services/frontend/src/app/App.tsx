@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import LoginPage from "../modules/auth/LoginPage";
 import ProtectedRoute from "./ProtectedRoute";
@@ -19,6 +20,7 @@ import DescriptiveQuestionsPage from "../modules/common/DescriptiveQuestionsPage
 import ApprovalWorkflowsPage from "../modules/common/ApprovalWorkflowsPage";
 import ApprovalDetailPage from "../modules/common/ApprovalDetailPage";
 import DepartmentFormPage from "../modules/common/DepartmentFormPage";
+import UserManagementPage from "../modules/common/UserManagementPage";
 import UserCreatePage from "../modules/common/UserCreatePage";
 import RoleCreatePage from "../modules/common/RoleCreatePage";
 import ProfilePage from "../modules/common/ProfilePage";
@@ -30,11 +32,21 @@ import AdmissionsPage from "../modules/common/AdmissionsPage";
 import QuestionPaperBlueprintPage from "../modules/common/QuestionPaperBlueprintPage";
 import ManagementShell from "../modules/common/ManagementShell";
 
+const ShowcasePage = lazy(() => import("../modules/showcase/ShowcasePage"));
+
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/showcase"
+        element={(
+          <Suspense fallback={null}>
+            <ShowcasePage />
+          </Suspense>
+        )}
+      />
 
   
       <Route element={<ProtectedRoute allow={["STUDENT"]} />}>
@@ -124,6 +136,7 @@ export default function App() {
           <Route path="/admin/departments" element={<DepartmentsPage />} />
           <Route path="/admin/departments/create" element={<DepartmentFormPage />} />
           <Route path="/admin/departments/:id/edit" element={<DepartmentFormPage />} />
+          <Route path="/admin/users" element={<UserManagementPage />} />
           <Route path="/admin/users/create" element={<UserCreatePage />} />
           <Route path="/admin/roles/create" element={<RoleCreatePage />} />
           <Route path="/admin/rbac" element={<TenantRbacPage />} />

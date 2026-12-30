@@ -130,7 +130,7 @@ export default function EnrolmentManagementPage() {
       <Alert severity="warning">Document verification and enrolment approval are not available. Review or submission does not establish eligibility, and examination start rules have not changed.</Alert>
       {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
       {success && <Alert severity="success" onClose={() => setSuccess("")}>{success}</Alert>}
-      <Paper component="section" sx={{ p: { xs: 2, sm: 3 } }} aria-labelledby="catalog-heading">
+      <Paper component="section" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }} aria-labelledby="catalog-heading">
         <Stack spacing={2}>
           <Typography variant="h6" id="catalog-heading">Institution and course catalogue</Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
@@ -156,7 +156,7 @@ export default function EnrolmentManagementPage() {
           </Stack>
         </Stack>
       </Paper>
-      <Paper component="section" sx={{ p: { xs: 2, sm: 3 } }} aria-labelledby="pending-heading">
+      <Paper component="section" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }} aria-labelledby="pending-heading">
         <Stack spacing={2}>
           <Typography variant="h6" id="pending-heading">Pending applications</Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
@@ -187,7 +187,7 @@ export default function EnrolmentManagementPage() {
           </Stack>
         </Stack>
       </Paper>
-      {selected && <Paper component="section" sx={{ p: { xs: 2, sm: 3 } }} aria-labelledby="review-heading">
+      {selected && <Paper component="section" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }} aria-labelledby="review-heading">
         <Stack spacing={2}>
           <Typography variant="h6" id="review-heading">Review {selected.enrollmentNumber}</Typography>
           <TextField label="Remarks / rejection reason" multiline minRows={2} value={remarks}

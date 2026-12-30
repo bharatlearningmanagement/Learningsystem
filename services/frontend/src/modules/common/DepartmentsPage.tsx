@@ -22,7 +22,7 @@ import {
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
-import { isRoleVisibleInHierarchy, roleDisplayLabel } from "../../shared/roles";
+import { IIMTU_NAME, iimtuDisplayName } from "../../shared/brandConfig";
 import { useTenantStore } from "../../shared/tenantStore";
 import PaginationBar, { paginate } from "./PaginationBar";
 import PageGuideCard from "./PageGuideCard";
@@ -40,38 +40,22 @@ type Department = {
   version: number;
 };
 
-type UniAssignment = {
-  id: string;
-  userId: string;
-  universityCode: string;
-  universityName: string;
-  status: string;
-  roles: { roleCode: string }[];
-};
-
-type AuthUser = {
-  id: string;
-  fullName: string;
-  email: string;
-  role: string;
-  active: boolean;
-};
-
 type PageRes<T> = { content: T[] };
 
 const sectionSx = {
-  p: { xs: 2, sm: 3 },
+  py: { xs: 2.5, sm: 3.5 },
+  px: { xs: 2.5, sm: 4 },
   bgcolor: "background.paper",
   border: 1,
   borderColor: "divider",
   borderRadius: 3,
-  boxShadow: "0 4px 18px rgba(30,41,59,.045)",
+  boxShadow: "0 4px 18px rgba(24,24,27,.045)",
 };
 
 export default function DepartmentsPage() {
   const role = useAuthStore((s) => s.role);
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
-  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const activeUniversityName = iimtuDisplayName(useTenantStore((s) => s.activeUniversityName));
 
   const navigate = useNavigate();
   const canManageDepartments =
@@ -83,9 +67,6 @@ export default function DepartmentsPage() {
     role === "EXAM_CONTROLLER";
 
   const [departments, setDepartments] = useState<Department[]>([]);
-  const [assignments, setAssignments] = useState<UniAssignment[]>([]);
-  const [users, setUsers] = useState<AuthUser[]>([]);
-
   const [activeTab, setActiveTab] = useState<string>("all");
   const [deptFilterId, setDeptFilterId] = useState<string>("");
   const [page, setPage] = useState(0);
@@ -101,19 +82,10 @@ export default function DepartmentsPage() {
     setError("");
     try {
       const uniParam = activeUniversityId || undefined;
-      const [dRes, usersRes, assignRes] = await Promise.all([
-        api.get<PageRes<Department>>("/v1/academic/departments", {
-          params: { universityId: uniParam, page: 0, size: 100 },
-        }),
-        api.get<AuthUser[]>("/auth/admin/users")
-          .catch(() => ({ data: [] as AuthUser[] })),
-        uniParam
-          ? api.get<UniAssignment[]>(`/v1/tenant/assignments/university/${uniParam}`).catch(() => ({ data: [] as UniAssignment[] }))
-          : Promise.resolve({ data: [] as UniAssignment[] }),
-      ]);
-      setDepartments(dRes.data.content);
-      setUsers(usersRes.data);
-      setAssignments(assignRes.data);
+      const dRes = await api.get<PageRes<Department>>("/v1/academic/departments", {
+        params: { universityId: uniParam, page: 0, size: 100 },
+      });
+      setDepartments(dRes.data.content ?? []);
     } catch (reason) {
       setError((reason as ApiError).message || "Departments could not be loaded.");
     } finally {
@@ -125,7 +97,6 @@ export default function DepartmentsPage() {
     void loadAll();
   }, [loadAll]);
 
-  const userById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const selectedDept = useMemo(
     () => (activeTab === "all" ? null : departments.find((d) => d.id === activeTab) ?? null),
     [activeTab, departments],
@@ -134,29 +105,6 @@ export default function DepartmentsPage() {
     () => (deptFilterId ? departments.filter((d) => d.id === deptFilterId) : departments),
     [departments, deptFilterId],
   );
-  const staffAssignments = useMemo(
-    () =>
-      assignments.filter((a) => {
-        if (a.status !== "ACTIVE") return false;
-        const u = userById.get(a.userId);
-        const roleCodes = [
-          ...a.roles.map((r) => r.roleCode),
-          ...(u?.role ? [u.role] : []),
-        ];
-        const uniqueRoles = Array.from(new Set(roleCodes));
-        return isRoleVisibleInHierarchy(role, uniqueRoles);
-      }),
-    [assignments, userById, role],
-  );
-  const assignedRoleSummary = useMemo(() => {
-    const set = new Set<string>();
-    for (const a of staffAssignments) {
-      for (const r of a.roles) {
-        if (r.roleCode !== "STUDENT") set.add(r.roleCode);
-      }
-    }
-    return Array.from(set).sort();
-  }, [staffAssignments]);
 
   const openCreateDept = () => {
     navigate("/admin/departments/create");
@@ -185,20 +133,19 @@ export default function DepartmentsPage() {
     }
   };
 
-  const openCreateUser = (_deptId = "") => {
-    navigate("/admin/users/create");
-  };
-
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
         {/* Header Banner */}
         <Box
           sx={{
-            p: { xs: 2.5, sm: 3.5 },
+            py: { xs: 2.5, sm: 3.5 },
+            px: { xs: 2.5, sm: 4 },
             borderRadius: 4,
             border: "none",
-            background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)", color: "#FFFFFF", boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+            background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)",
+            color: "#FFFFFF",
+            boxShadow: "0 10px 28px rgba(24,24,27,.16)",
           }}
         >
           <Stack
@@ -207,23 +154,20 @@ export default function DepartmentsPage() {
             sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
           >
             <Box>
-              <Typography variant="overline" sx={{ color: "#E9DFF0", fontWeight: 700, letterSpacing: ".08em" }}>
-                University Configuration · Organisation Workspace
+              <Typography variant="overline" sx={{ color: "#FDE68A", fontWeight: 700, letterSpacing: ".08em" }}>
+                Administration · Organisation Structure
               </Typography>
               <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF" }}>
-                {canManageDepartments ? "Departments & Users" : "My Departments"}
+                {canManageDepartments ? "Department Management" : "My Departments"}
               </Typography>
               <Typography sx={{ color: "rgba(255,255,255,.88)", mt: 0.75 }}>
                 {canManageDepartments
-                  ? "Configure department master data, manage university users, and assign reusable RBAC roles."
-                  : "View the departments assigned to your account and active role permissions."}
+                  ? "Create, edit, activate, and organize university academic departments."
+                  : "View the departments assigned to your account."}
               </Typography>
             </Box>
             {canManageDepartments && (
               <Stack direction="row" spacing={1.25} sx={{ flexShrink: 0, flexWrap: "wrap" }}>
-                <Button variant="outlined" sx={{ color: "#FFFFFF", borderColor: "rgba(255,255,255,.45)", "&:hover": { borderColor: "#FFFFFF", bgcolor: "rgba(255,255,255,.12)" } }} onClick={() => openCreateUser(selectedDept?.id || "")}>
-                  + Create User
-                </Button>
                 <Button variant="contained" onClick={openCreateDept}>
                   + New Department
                 </Button>
@@ -233,9 +177,9 @@ export default function DepartmentsPage() {
         </Box>
 
         <PageGuideCard
-          title="How Departments & Users Work"
-          purpose="Manage university department master data, view departments using tabs, create staff users, and assign department/university RBAC roles."
-          rules="Only active staff users belonging to your university and below your role hierarchy are displayed (students and other universities are excluded). New departments immediately appear in all academic dropdowns."
+          title="How Department Management Works"
+          purpose="Manage university department master data, department codes, descriptions, and active/inactive lifecycle."
+          rules="Department codes must be unique within the university. Active departments appear in academic and user assignment workflows under User Management."
           approvers="University Admin."
         />
         {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
@@ -270,11 +214,8 @@ export default function DepartmentsPage() {
             </TextField>
 
             <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-              {activeUniversityName && (
-                <Chip size="small" color="primary" variant="outlined" label={`University: ${activeUniversityName}`} />
-              )}
+              <Chip size="small" color="primary" variant="outlined" label={activeUniversityName || IIMTU_NAME} />
               <Chip size="small" label={`${departments.length} departments`} />
-              <Chip size="small" label={`${staffAssignments.length} university users`} />
             </Stack>
           </Stack>
 
@@ -310,8 +251,7 @@ export default function DepartmentsPage() {
                         <TableCell><strong>Department Name</strong></TableCell>
                         <TableCell><strong>Code</strong></TableCell>
                         <TableCell><strong>University</strong></TableCell>
-                        <TableCell><strong>Total Users</strong></TableCell>
-                        <TableCell><strong>Assigned Roles</strong></TableCell>
+                        <TableCell><strong>Description</strong></TableCell>
                         <TableCell><strong>Status</strong></TableCell>
                         <TableCell align="right"><strong>Actions</strong></TableCell>
                       </TableRow>
@@ -321,20 +261,13 @@ export default function DepartmentsPage() {
                         <TableRow key={dept.id} hover>
                           <TableCell>
                             <Typography variant="body2" sx={{ fontWeight: 700 }}>{dept.name}</Typography>
-                            {dept.description && (
-                              <Typography variant="caption" color="text.secondary">{dept.description}</Typography>
-                            )}
                           </TableCell>
                           <TableCell><Chip size="small" variant="outlined" label={dept.code} /></TableCell>
-                          <TableCell>{dept.universityName || activeUniversityName || "—"}</TableCell>
-                          <TableCell>{staffAssignments.length}</TableCell>
+                          <TableCell>{iimtuDisplayName(dept.universityName || activeUniversityName)}</TableCell>
                           <TableCell>
-                            <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", gap: 0.5 }}>
-                              {assignedRoleSummary.slice(0, 3).map((r) => (
-                                <Chip key={r} size="small" label={roleDisplayLabel(r)} />
-                              ))}
-                              {assignedRoleSummary.length === 0 && "—"}
-                            </Stack>
+                            <Typography variant="body2" color="text.secondary">
+                              {dept.description || "—"}
+                            </Typography>
                           </TableCell>
                           <TableCell>
                             <Chip
@@ -394,7 +327,7 @@ export default function DepartmentsPage() {
                     />
                   </Stack>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {selectedDept.universityName}
+                    {iimtuDisplayName(selectedDept.universityName)}
                     {selectedDept.description ? ` · ${selectedDept.description}` : ""}
                   </Typography>
                 </Box>
@@ -402,9 +335,6 @@ export default function DepartmentsPage() {
                   <Stack direction="row" spacing={1}>
                     <Button size="small" variant="outlined" onClick={() => openEditDept(selectedDept)}>
                       Edit Department
-                    </Button>
-                    <Button size="small" variant="outlined" onClick={() => openCreateUser(selectedDept.id)}>
-                      + Add User
                     </Button>
                     <Button
                       size="small"
@@ -419,48 +349,15 @@ export default function DepartmentsPage() {
                 )}
               </Stack>
 
-              <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1.5 }}>
-                  University Users & Assigned Roles ({staffAssignments.length})
-                </Typography>
-                {staffAssignments.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary">
-                    No staff users assigned yet. Use <strong>+ Add User</strong> or manage assignments in Roles & RBAC.
-                  </Typography>
-                ) : (
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell><strong>User Name</strong></TableCell>
-                        <TableCell><strong>Email ID</strong></TableCell>
-                        <TableCell><strong>Roles</strong></TableCell>
-                        <TableCell><strong>Status</strong></TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {staffAssignments.map((a) => {
-                        const u = userById.get(a.userId);
-                        return (
-                          <TableRow key={a.id} hover>
-                            <TableCell>{u?.fullName || "—"}</TableCell>
-                            <TableCell>{u?.email || a.userId}</TableCell>
-                            <TableCell>
-                              <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", gap: 0.5 }}>
-                                {a.roles.map((r) => (
-                                  <Chip key={r.roleCode} size="small" color="primary" variant="outlined" label={roleDisplayLabel(r.roleCode)} />
-                                ))}
-                              </Stack>
-                            </TableCell>
-                            <TableCell>
-                              <Chip size="small" color={a.status === "ACTIVE" ? "success" : "default"} label={a.status} />
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                )}
-              </Box>
+              <Paper variant="outlined" sx={{ p: 2, bgcolor: "#FAF8F7", borderRadius: 2.5 }}>
+                <Stack spacing={0.75}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Department Metadata</Typography>
+                  <Typography variant="body2"><strong>University:</strong> {iimtuDisplayName(selectedDept.universityName)}</Typography>
+                  <Typography variant="body2"><strong>Department Code:</strong> {selectedDept.code}</Typography>
+                  <Typography variant="body2"><strong>Description:</strong> {selectedDept.description || "No description provided."}</Typography>
+                  <Typography variant="body2"><strong>Version:</strong> v{selectedDept.version}</Typography>
+                </Stack>
+              </Paper>
             </Stack>
           ) : (
             <Alert severity="info">Select a department tab above to view details.</Alert>

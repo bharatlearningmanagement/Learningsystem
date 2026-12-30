@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { iimtuDisplayName } from "./brandConfig";
 
 export type AssignedUniversity = {
   id: string;
@@ -40,11 +41,17 @@ export const useTenantStore = create<TenantState>()(
       effectiveRoles: [],
       effectivePermissions: [],
       assignedUniversities: [],
-      setAssignedUniversities: (assignedUniversities) => set({ assignedUniversities }),
+      setAssignedUniversities: (list) =>
+        set({
+          assignedUniversities: list.map((u) => ({
+            ...u,
+            universityName: iimtuDisplayName(u.universityName),
+          })),
+        }),
       setActiveContext: (ctx) =>
         set({
           activeUniversityId: ctx.universityId,
-          activeUniversityName: ctx.universityName,
+          activeUniversityName: iimtuDisplayName(ctx.universityName),
           activeTenantKey: ctx.tenantKey,
           effectiveRoles: ctx.roles,
           effectivePermissions: ctx.permissions,

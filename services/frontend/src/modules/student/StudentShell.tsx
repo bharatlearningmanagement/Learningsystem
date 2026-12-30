@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
   Box,
   CircularProgress,
@@ -12,100 +12,87 @@ import PortalNavigation from "../common/PortalNavigation";
 import UniversitySwitcher from "../common/UniversitySwitcher";
 import HeaderUserMenu from "../common/HeaderUserMenu";
 import PortalFooter from "../common/PortalFooter";
+import IimtuTopBar from "../common/IimtuTopBar";
 import { useActiveUniversityBranding } from "../../shared/useActiveUniversityBranding";
+import { IIMTU_NAME, IIMTU_TAGLINE } from "../../shared/brandConfig";
 
 const allTabs = STUDENT_TABS.filter((t) => t.enabled).sort((a, b) => a.order - b.order);
 const tabs = allTabs.filter((t) => t.path !== "profile");
 
 export default function StudentShell() {
-  const activeUniversity = useActiveUniversityBranding();
-  const headerBg = activeUniversity?.branding.primaryColor ?? "primary.dark";
-  const brandTitle = activeUniversity?.branding.displayTitle || activeUniversity?.name || "Student Portal";
-  const logoUrl = activeUniversity?.branding.logoUrl;
-  const bannerUrl = activeUniversity?.branding.bannerUrl;
+  const { pathname } = useLocation();
+  useActiveUniversityBranding();
+  const brandTitle = IIMTU_NAME;
+  const navItems = tabs.map((tab) => ({ label: tab.label, path: `/student/${tab.path}` }));
 
   return (
-    <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
+    <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "#F7F6F5" }}>
       <Box
         component="header"
+        className="emums-nav-enter"
         sx={{
           position: "sticky",
           top: 0,
           zIndex: 1100,
-          borderBottom: 1,
-          borderColor: "rgba(255,255,255,.12)",
-          bgcolor: headerBg,
-          color: "common.white",
-          boxShadow: "0 4px 18px rgba(74,35,90,.20)",
+          bgcolor: "rgba(255, 255, 255, 0.96)",
+          backdropFilter: "blur(14px)",
+          WebkitBackdropFilter: "blur(14px)",
+          borderBottom: "2px solid #C8102E",
+          boxShadow: "0 6px 24px rgba(24, 24, 27, 0.08)",
         }}
       >
-        <Container
-          maxWidth="lg"
-          sx={{
-            py: 1.25,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: { xs: 1, sm: 2 },
-            flexWrap: "wrap",
-          }}
-        >
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", minWidth: 0, flexGrow: 1 }}>
-            {logoUrl ? (
+        <IimtuTopBar navItems={navItems} />
+        <Container maxWidth="lg">
+          <Box
+            sx={{
+              py: 1.15,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: { xs: 1, sm: 2 },
+              flexWrap: "wrap",
+            }}
+          >
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", minWidth: 0, flexGrow: 1 }}>
               <Box
                 component="img"
-                src={logoUrl}
-                alt={`${brandTitle} logo`}
-                sx={{ height: 36, maxWidth: 110, objectFit: "contain", bgcolor: "#FFF", borderRadius: 1, p: 0.35 }}
+                src="/iimtu/logo-light-bg.webp"
+                alt="IIMT University Meerut"
+                sx={{ height: 42, maxWidth: 160, objectFit: "contain", flexShrink: 0 }}
               />
-            ) : (
-              <Box
-                sx={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 2,
-                  display: "grid",
-                  placeItems: "center",
-                  bgcolor: activeUniversity?.branding.secondaryColor ?? "secondary.main",
-                  color: "white",
-                  fontWeight: 800,
-                  fontSize: 16,
-                  flexShrink: 0,
-                }}
-              >
-                {brandTitle.charAt(0).toUpperCase()}
-              </Box>
-            )}
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="h6" sx={{ fontSize: { xs: "1rem", sm: "1.15rem" }, lineHeight: 1.2 }} noWrap>
-                {brandTitle}
-              </Typography>
-              {activeUniversity?.branding.tagline && (
+              <Box sx={{ minWidth: 0, borderLeft: "1px solid #E5E5E5", pl: 1.5 }}>
                 <Typography
-                  variant="caption"
-                  sx={{ color: "rgba(255,255,255,.8)", display: { xs: "none", sm: "block" } }}
+                  variant="h6"
+                  sx={{
+                    fontSize: { xs: "0.92rem", sm: "1.02rem" },
+                    fontWeight: 700,
+                    lineHeight: 1.2,
+                    color: "#18181B",
+                    letterSpacing: "-0.02em",
+                  }}
                   noWrap
                 >
-                  {activeUniversity.branding.tagline}
+                  {brandTitle}
                 </Typography>
-              )}
-            </Box>
-          </Stack>
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", flexShrink: 0 }}>
-            <UniversitySwitcher />
-            <HeaderUserMenu />
-          </Stack>
+                <Typography
+                  variant="caption"
+                  sx={{ color: "#C8102E", display: { xs: "none", sm: "block" }, fontWeight: 600 }}
+                  noWrap
+                >
+                  {IIMTU_TAGLINE}
+                </Typography>
+              </Box>
+            </Stack>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexShrink: 0 }}>
+              <UniversitySwitcher />
+              <HeaderUserMenu />
+            </Stack>
+          </Box>
+          <PortalNavigation items={navItems} label="Student portal navigation" />
         </Container>
-        <PortalNavigation
-          items={tabs.map((tab) => ({ label: tab.label, path: `/student/${tab.path}` }))}
-          label="Student portal navigation"
-        />
       </Box>
-      {bannerUrl && (
-        <Box component="img" src={bannerUrl} alt={`${brandTitle} banner`}
-          sx={{ width: "100%", maxHeight: 140, objectFit: "cover", display: "block", borderBottom: 1, borderColor: "divider" }} />
-      )}
-      <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
+
+      <Container key={pathname} className="emums-page-enter" component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 }, flexGrow: 1, width: "100%", minWidth: 0 }}>
         <Suspense fallback={<CircularProgress />}>
           <Routes>
             <Route index element={<Navigate to={tabs[0].path} replace />} />

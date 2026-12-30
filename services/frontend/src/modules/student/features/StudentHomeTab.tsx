@@ -148,10 +148,11 @@ export default function StudentHomeTab() {
     <Stack spacing={3}>
       <Paper
         sx={{
-          p: { xs: 2.5, sm: 3.5 },
+          py: { xs: 2.5, sm: 3.5 },
+          px: { xs: 2.5, sm: 4 },
           borderRadius: 3,
           color: "#fff",
-          background: "linear-gradient(120deg, #4A235A, #5E2E73 65%, #0F766E)",
+          background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)",
         }}
       >
         <Stack
@@ -162,14 +163,14 @@ export default function StudentHomeTab() {
           <Box>
             <Typography
               variant="overline"
-              sx={{ color: "#c8e4ed", letterSpacing: 1.4, fontWeight: 700 }}
+              sx={{ color: "#FDE68A", letterSpacing: 1.4, fontWeight: 700 }}
             >
               Student Dashboard
             </Typography>
             <Typography variant="h4" component="h1" sx={{ fontWeight: 800, mt: 0.5 }}>
               {primaryEnrolment ? primaryEnrolment.programmeName : "Welcome to your Student Portal"}
             </Typography>
-            <Typography variant="body1" sx={{ color: "#deebf2", mt: 0.75 }}>
+            <Typography variant="body1" sx={{ color: "rgba(255,255,255,0.88)", mt: 0.75 }}>
               {primaryEnrolment
                 ? `${primaryEnrolment.universityName} · ${primaryEnrolment.departmentName} · ${primaryEnrolment.currentSemesterName} (${primaryEnrolment.enrolmentCode})`
                 : "View your programme enrolment, semester subjects, and assigned examinations."}
@@ -253,7 +254,7 @@ export default function StudentHomeTab() {
             </Card>
           </Box>
 
-          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+          <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
               Your Student Workflow
             </Typography>
@@ -266,7 +267,7 @@ export default function StudentHomeTab() {
             </Stepper>
           </Paper>
 
-          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+          <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
             <Stack
               direction="row"
               spacing={1}
@@ -340,7 +341,7 @@ export default function StudentHomeTab() {
           </Paper>
 
           {attempts.length > 0 && (
-            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+            <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
               <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>
                 Recent Attempts &amp; Results
               </Typography>
@@ -376,7 +377,7 @@ export default function StudentHomeTab() {
           )}
 
           {primaryEnrolment && (
-            <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+            <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
               <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={2}

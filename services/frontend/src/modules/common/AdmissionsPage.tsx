@@ -20,6 +20,7 @@ import {
 import { api, type ApiError } from "../../shared/api";
 import { useAuthStore } from "../../shared/authStore";
 import { useTenantStore } from "../../shared/tenantStore";
+import { IIMTU_NAME, iimtuDisplayName } from "../../shared/brandConfig";
 
 type DashboardSummary = {
   totalApplications: number;
@@ -143,7 +144,7 @@ function statusColor(status: string): "default" | "primary" | "warning" | "succe
 export default function AdmissionsPage() {
   const role = useAuthStore((s) => s.role);
   const activeUniversityId = useTenantStore((s) => s.activeUniversityId);
-  const activeUniversityName = useTenantStore((s) => s.activeUniversityName);
+  const activeUniversityName = iimtuDisplayName(useTenantStore((s) => s.activeUniversityName));
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [apps, setApps] = useState<ApplicationSummary[]>([]);
@@ -448,18 +449,35 @@ export default function AdmissionsPage() {
       <Stack spacing={3}>
         <Paper
           sx={{
-            p: { xs: 2.5, sm: 3.5 },
-            borderRadius: 3.5,
+            position: "relative",
+            overflow: "hidden",
+            py: { xs: 2.5, sm: 3.5 },
+            px: { xs: 2.5, sm: 4 },
+            borderRadius: 4,
             color: "#FFFFFF",
-            background: "linear-gradient(120deg, #4A235A, #5E2E73 60%, #0F766E)",
-            boxShadow: "0 12px 30px rgba(74,35,90,.18)",
+            background: "linear-gradient(135deg, #18181B 0%, #450A0A 55%, #991B1B 100%)",
+            boxShadow: "0 12px 32px rgba(24,24,27,.18)",
           }}
         >
-          <Typography variant="overline" sx={{ color: "#E9DFF0", letterSpacing: 1.4, fontWeight: 700 }}>
+          <Box
+            aria-hidden="true"
+            className="emums-ambient-glow"
+            sx={{
+              position: "absolute",
+              top: "-80px",
+              right: "-60px",
+              width: 280,
+              height: 280,
+              borderRadius: "50%",
+              background: "radial-gradient(circle, rgba(200,16,46,0.38) 0%, rgba(244,162,46,0.18) 48%, rgba(200,16,46,0) 72%)",
+              pointerEvents: "none",
+            }}
+          />
+          <Typography variant="overline" sx={{ color: "#FDE68A", letterSpacing: 1.4, fontWeight: 700 }}>
             Admission Management · Student Enrollment (Steps 1–7)
           </Typography>
           <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: "#FFFFFF", mt: 0.5 }}>
-            {activeUniversityName || "Admission Workflow"}
+            {activeUniversityName || IIMTU_NAME}
           </Typography>
           <Typography sx={{ color: "rgba(255,255,255,.88)", mt: 0.5 }}>
             Lead creation through Department Verification (Step 7). Steps 8–12 (fee payment &amp; LMS) remain separate.
@@ -487,7 +505,7 @@ export default function AdmissionsPage() {
           </Box>
         )}
 
-        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+        <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>
             Admission Workflow (PDF Steps 1–7)
           </Typography>
@@ -499,7 +517,7 @@ export default function AdmissionsPage() {
         </Paper>
 
         {isVendor && (
-          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+          <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between", mb: 2 }}>
               <Typography variant="h6" sx={{ fontWeight: 700 }}>Step 1 — Create New Application</Typography>
             </Stack>
@@ -530,7 +548,7 @@ export default function AdmissionsPage() {
         )}
 
         {selected && (
-          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+          <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
             <Stack spacing={2.5}>
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
                 <Box>
@@ -719,7 +737,7 @@ export default function AdmissionsPage() {
           </Paper>
         )}
 
-        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
+        <Paper variant="outlined" sx={{ py: { xs: 2.5, sm: 3.5 }, px: { xs: 2.5, sm: 4 }, borderRadius: 3 }}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
             sx={{ mb: 2, alignItems: { sm: "center" }, justifyContent: "space-between" }}>
             <Typography variant="h6" sx={{ fontWeight: 700 }}>

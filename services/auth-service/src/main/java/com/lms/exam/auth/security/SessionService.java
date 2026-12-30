@@ -22,20 +22,28 @@ public class SessionService {
 
     private final StringRedisTemplate redis;
     private final Duration idleTimeout;
+    private final Duration rememberMeTimeout;
 
     public SessionService(StringRedisTemplate redis,
-                          @Value("${app.session.idle-timeout-seconds}") long idleSeconds) {
+                          @Value("${app.session.idle-timeout-seconds}") long idleSeconds,
+                          @Value("${app.session.remember-me-seconds}") long rememberMeSeconds) {
         this.redis = redis;
         this.idleTimeout = Duration.ofSeconds(idleSeconds);
+        this.rememberMeTimeout = Duration.ofSeconds(rememberMeSeconds);
     }
 
     /** Creates the user's one session, or refuses if one is already active. */
     public String start(UUID userId) {
+        return start(userId, false);
+    }
+
+    public String start(UUID userId, boolean rememberMe) {
         String key = "session:" + userId;
         String sid = UUID.randomUUID().toString();
+        Duration ttl = rememberMe ? rememberMeTimeout : idleTimeout;
 
         // Atomic "set if absent, with expiry": two simultaneous logins cannot both succeed
-        Boolean created = redis.opsForValue().setIfAbsent(key, sid, idleTimeout);
+        Boolean created = redis.opsForValue().setIfAbsent(key, sid, ttl);
         if (!Boolean.TRUE.equals(created)) {
             Long secondsLeft = redis.getExpire(key);
             long minutes = (secondsLeft == null || secondsLeft < 0) ? 1 : Math.max(1, (secondsLeft + 59) / 60);

@@ -162,7 +162,7 @@ export default function TenantRbacPage() {
             return {
               assignmentId: a.id,
               userId: a.userId,
-              email: !looksEncrypted(rawEmail) && rawEmail ? rawEmail : `Unavailable (${a.userId.slice(0, 8)}…)`,
+              email: !looksEncrypted(rawEmail) && rawEmail ? rawEmail : "",
               fullName: !looksEncrypted(rawName) && rawName ? rawName : "Legacy Encrypted Account",
               authRole: user?.role ?? "—",
               universityCode: a.universityCode,
@@ -442,7 +442,7 @@ export default function TenantRbacPage() {
             onDeletePreset={mapsUq.deletePreset}
             onSetDefaultPreset={mapsUq.setDefaultPreset}
             onExport={mapsUq.runExport}
-            placeholder="Search university, user ID, role code..."
+            placeholder="Search university, email, name, role code..."
           />
           <Card variant="outlined">
             <Table size="small">
@@ -472,7 +472,13 @@ export default function TenantRbacPage() {
                       <TableCell padding="checkbox">
                         <Checkbox size="small" checked={mapsUq.selectedIds.includes(String(m.id))} onChange={() => mapsUq.toggleSelectId(String(m.id))} />
                       </TableCell>
-                      <TableCell><code>{enriched?.email || m.officialEmail || `Unavailable (${String(m.userId ?? "").slice(0, 8)}…)`}</code></TableCell>
+                      <TableCell>
+                        {enriched?.email || m.officialEmail ? (
+                          <code>{enriched?.email || m.officialEmail}</code>
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">—</Typography>
+                        )}
+                      </TableCell>
                       <TableCell>{enriched?.fullName || m.displayName || "Legacy Encrypted Account"}</TableCell>
                       <TableCell>{enriched?.authRole || "—"}</TableCell>
                       <TableCell>{m.universityName || enriched?.universityName} ({m.universityCode || enriched?.universityCode})</TableCell>

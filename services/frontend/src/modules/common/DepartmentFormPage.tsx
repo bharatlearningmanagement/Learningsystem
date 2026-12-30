@@ -288,14 +288,6 @@ export default function DepartmentFormPage() {
                     Define the department&apos;s unique identity, type, status, and optional parent hierarchy.
                   </Typography>
                 </Box>
-                {isEdit && id && (
-                  <TextField
-                    label="Department ID"
-                    value={id}
-                    slotProps={{ input: { readOnly: true } }}
-                    helperText="System-generated unique ID"
-                  />
-                )}
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                   <SmartCodeAutocomplete
                     label="Department Code"

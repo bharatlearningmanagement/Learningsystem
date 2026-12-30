@@ -471,8 +471,8 @@ export default function UserManagementPage() {
                           {row.email ? (
                             <code>{row.email}</code>
                           ) : (
-                            <Typography variant="caption" color="text.secondary" title={row.userId}>
-                              Unavailable ({row.userId.slice(0, 8)}…)
+                            <Typography variant="caption" color="text.secondary">
+                              —
                             </Typography>
                           )}
                         </TableCell>

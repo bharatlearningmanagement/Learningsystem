@@ -19,6 +19,7 @@ import {
   TableRow,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { api, type ApiError } from "../../shared/api";
@@ -30,14 +31,17 @@ import PageGuideCard from "./PageGuideCard";
 import { UnifiedFilterToolbar } from "../../shared/query/UnifiedFilterToolbar";
 import { useUnifiedQuery } from "../../shared/query/useUnifiedQuery";
 
-type AcademicStatus = "ACTIVE" | "INACTIVE";
+type AcademicStatus = "ACTIVE" | "INACTIVE" | "SUSPENDED";
 
 type Department = {
   id: string;
   universityId: string;
-  universityName: string;
+  universityName?: string;
   code: string;
   name: string;
+  shortName?: string | null;
+  departmentType?: string | null;
+  parentDepartmentId?: string | null;
   description: string | null;
   status: AcademicStatus;
   version: number;
@@ -72,6 +76,7 @@ export default function DepartmentsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [activeTab, setActiveTab] = useState<string>("all");
   const [deptFilterId, setDeptFilterId] = useState<string>("");
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -91,10 +96,17 @@ export default function DepartmentsPage() {
     setError("");
     try {
       const uniParam = activeUniversityId || undefined;
-      const dRes = await api.get<PageRes<Department>>("/v1/academic/departments", {
-        params: { universityId: uniParam, page: 0, size: 100 },
-      });
-      setDepartments(dRes.data.content ?? []);
+      const dRes = await api
+        .get<PageRes<Department> | Department[]>("/v1/role-management/departments", {
+          params: { universityId: uniParam, page: 0, size: 100 },
+        })
+        .catch(() =>
+          api.get<PageRes<Department>>("/v1/academic/departments", {
+            params: { universityId: uniParam, page: 0, size: 100 },
+          })
+        );
+      const list = Array.isArray(dRes.data) ? dRes.data : dRes.data?.content ?? [];
+      setDepartments(list);
     } catch (reason) {
       setError((reason as ApiError).message || "Departments could not be loaded.");
     } finally {
@@ -129,10 +141,17 @@ export default function DepartmentsPage() {
     setError("");
     setSuccess("");
     try {
-      await api.post(`/v1/academic/departments/${dept.id}/status`, {
-        version: dept.version,
-        status: nextStatus,
-      });
+      await api
+        .post(`/v1/role-management/departments/${dept.id}/status`, {
+          version: dept.version,
+          status: nextStatus,
+        })
+        .catch(() =>
+          api.post(`/v1/academic/departments/${dept.id}/status`, {
+            version: dept.version,
+            status: nextStatus,
+          })
+        );
       setSuccess(`Department "${dept.name}" marked ${nextStatus}.`);
       await Promise.all([loadAll(), uq.refresh()]);
     } catch (reason) {
@@ -380,57 +399,191 @@ export default function DepartmentsPage() {
                 />
               </>
             )
-          ) : selectedDept ? (
-            <Stack spacing={2.5}>
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={1.5}
-                sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}
-              >
-                <Box>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>{selectedDept.name}</Typography>
-                    <Chip size="small" variant="outlined" label={selectedDept.code} />
-                    <Chip
-                      size="small"
-                      color={selectedDept.status === "ACTIVE" ? "success" : "default"}
-                      label={selectedDept.status}
-                    />
-                  </Stack>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {iimtuDisplayName(selectedDept.universityName)}
-                    {selectedDept.description ? ` · ${selectedDept.description}` : ""}
-                  </Typography>
-                </Box>
-                {canManageDepartments && (
-                  <Stack direction="row" spacing={1}>
-                    <Button size="small" variant="outlined" onClick={() => openEditDept(selectedDept)}>
-                      Edit Department
-                    </Button>
-                    <Button
-                      size="small"
-                      color={selectedDept.status === "ACTIVE" ? "warning" : "success"}
-                      variant="outlined"
-                      disabled={busy}
-                      onClick={() => void toggleDeptStatus(selectedDept)}
-                    >
-                      {selectedDept.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                    </Button>
-                  </Stack>
-                )}
-              </Stack>
+          ) : selectedDept ? (() => {
+            const normCode = selectedDept.code.trim().toUpperCase();
+            const monogram = (selectedDept.shortName?.trim() || normCode || "DP").slice(0, 4).toUpperCase();
+            const deptType = selectedDept.departmentType || "ACADEMIC";
+            const parentDept = selectedDept.parentDepartmentId
+              ? departments.find((d) => d.id === selectedDept.parentDepartmentId)
+              : undefined;
+            const uniLabel = iimtuDisplayName(selectedDept.universityName || activeUniversityName || IIMTU_NAME);
+            const statusTone = selectedDept.status === "ACTIVE" ? "success" : selectedDept.status === "SUSPENDED" ? "error" : "default";
+            const copyCode = async () => {
+              try {
+                await navigator.clipboard.writeText(normCode);
+                setCopiedCode(true);
+                window.setTimeout(() => setCopiedCode(false), 1800);
+              } catch {
+                setCopiedCode(false);
+              }
+            };
+            return (
+              <Stack spacing={2.5} className="emums-fade-in">
+                {/* Live Department Identity Preview Banner (matches Create/Edit Step 2 Preview) */}
+                <Box
+                  sx={{
+                    p: { xs: 2.25, sm: 3 },
+                    borderRadius: 3,
+                    background: "linear-gradient(135deg, #09090B 0%, #2B0D14 55%, #7F1D1D 100%)",
+                    color: "#FFFFFF",
+                    boxShadow: "0 14px 32px rgba(24,24,27,0.16)",
+                  }}
+                >
+                  <Stack
+                    direction={{ xs: "column", md: "row" }}
+                    spacing={2}
+                    sx={{ justifyContent: "space-between", alignItems: { md: "center" } }}
+                  >
+                    <Stack direction="row" spacing={2} sx={{ alignItems: "center", minWidth: 0 }}>
+                      <Box
+                        sx={{
+                          width: 58,
+                          height: 58,
+                          borderRadius: 3,
+                          display: "grid",
+                          placeItems: "center",
+                          fontWeight: 900,
+                          fontSize: "1.05rem",
+                          letterSpacing: "0.04em",
+                          bgcolor: "rgba(255,255,255,0.14)",
+                          border: "1px solid rgba(255,255,255,0.28)",
+                          color: "#FDE68A",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {monogram}
+                      </Box>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Stack direction="row" spacing={0.85} sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5 }}>
+                          <Tooltip title={copiedCode ? "Copied!" : "Click to copy code"}>
+                            <Chip
+                              size="small"
+                              label={copiedCode ? `${normCode} · Copied` : normCode}
+                              clickable
+                              onClick={() => void copyCode()}
+                              sx={{
+                                bgcolor: "rgba(255,255,255,0.16)",
+                                color: "#FFFFFF",
+                                fontWeight: 800,
+                                letterSpacing: "0.06em",
+                                border: "1px solid rgba(255,255,255,0.28)",
+                                "&:hover": { bgcolor: "rgba(255,255,255,0.26)" },
+                              }}
+                            />
+                          </Tooltip>
+                          <Chip
+                            size="small"
+                            label={deptType}
+                            sx={{ bgcolor: "rgba(244,162,46,0.22)", color: "#FDE68A", fontWeight: 700 }}
+                          />
+                          <Chip size="small" color={statusTone} label={selectedDept.status} sx={{ fontWeight: 700 }} />
+                        </Stack>
+                        <Typography variant="h5" sx={{ fontWeight: 800, color: "#FFFFFF", lineHeight: 1.2, overflowWrap: "anywhere" }}>
+                          {selectedDept.name}
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.78)", display: "block", mt: 0.35 }}>
+                          {parentDept ? `Reports under ${parentDept.code} — ${parentDept.name}` : `Top-level department · ${uniLabel}`}
+                        </Typography>
+                      </Box>
+                    </Stack>
 
-              <Paper variant="outlined" sx={{ p: 2, bgcolor: "#FAF8F7", borderRadius: 2.5 }}>
-                <Stack spacing={0.75}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Department Metadata</Typography>
-                  <Typography variant="body2"><strong>University:</strong> {iimtuDisplayName(selectedDept.universityName)}</Typography>
-                  <Typography variant="body2"><strong>Department Code:</strong> {selectedDept.code}</Typography>
-                  <Typography variant="body2"><strong>Description:</strong> {selectedDept.description || "No description provided."}</Typography>
-                  <Typography variant="body2"><strong>Version:</strong> v{selectedDept.version}</Typography>
-                </Stack>
-              </Paper>
-            </Stack>
-          ) : (
+                    {canManageDepartments && (
+                      <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: "wrap" }}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          onClick={() => openEditDept(selectedDept)}
+                          sx={{ bgcolor: "#F4A22E", color: "#09090B", fontWeight: 800, "&:hover": { bgcolor: "#D98A1C" } }}
+                        >
+                          Edit Department
+                        </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled={busy}
+                          onClick={() => void toggleDeptStatus(selectedDept)}
+                          sx={{ borderColor: "rgba(255,255,255,0.45)", color: "#FFFFFF", fontWeight: 700, "&:hover": { borderColor: "#FFFFFF", bgcolor: "rgba(255,255,255,0.1)" } }}
+                        >
+                          {selectedDept.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                        </Button>
+                      </Stack>
+                    )}
+                  </Stack>
+                </Box>
+
+                {/* Two Structured Preview Cards (no internal Department ID shown) */}
+                <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
+                  <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1.75 }}>
+                      <Chip size="small" label="IDENTITY" sx={{ bgcolor: "#FEF2F2", color: "#991B1B", fontWeight: 800, fontSize: "0.64rem" }} />
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Basic Identity</Typography>
+                    </Stack>
+                    <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
+                      <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Department Code</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 800, mt: 0.25, fontFamily: "ui-monospace, monospace" }}>{normCode}</Typography>
+                      </Box>
+                      <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Short Name</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25, color: selectedDept.shortName ? "text.primary" : "text.disabled" }}>
+                          {selectedDept.shortName || "Not provided"}
+                        </Typography>
+                      </Box>
+                      <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2, gridColumn: "1 / -1" }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Department Name</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25 }}>{selectedDept.name}</Typography>
+                      </Box>
+                      <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2, gridColumn: "1 / -1" }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Description</Typography>
+                        <Typography variant="body2" sx={{ mt: 0.25, color: selectedDept.description ? "text.primary" : "text.disabled", whiteSpace: "pre-line" }}>
+                          {selectedDept.description || "No description provided."}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </Paper>
+
+                  <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 1.75 }}>
+                      <Chip size="small" label="HIERARCHY" sx={{ bgcolor: "#FEF2F2", color: "#991B1B", fontWeight: 800, fontSize: "0.64rem" }} />
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Classification &amp; Hierarchy</Typography>
+                    </Stack>
+                    <Stack spacing={1.5}>
+                      <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
+                        <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: "block", mb: 0.5 }}>Status</Typography>
+                          <Chip size="small" color={statusTone} label={selectedDept.status} sx={{ fontWeight: 700 }} />
+                        </Box>
+                        <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: "block", mb: 0.5 }}>Department Type</Typography>
+                          <Chip size="small" color="primary" variant="outlined" label={deptType} sx={{ fontWeight: 700 }} />
+                        </Box>
+                      </Box>
+                      <Box sx={{ p: 1.25, bgcolor: "#FAF8F7", borderRadius: 2 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>University</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.25 }}>{uniLabel}</Typography>
+                      </Box>
+                      <Box sx={{ p: 1.5, border: "1px dashed #D4D4D8", borderRadius: 2, bgcolor: "#FFFFFF" }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: "block", mb: 0.75 }}>
+                          Organisation Tree Position
+                        </Typography>
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                          <Chip size="small" label={uniLabel} variant="outlined" />
+                          <Typography variant="caption" color="text.secondary">→</Typography>
+                          {parentDept && (
+                            <>
+                              <Chip size="small" label={`${parentDept.code} — ${parentDept.name}`} variant="outlined" />
+                              <Typography variant="caption" color="text.secondary">→</Typography>
+                            </>
+                          )}
+                          <Chip size="small" label={`${normCode} · ${selectedDept.name}`} color="primary" sx={{ fontWeight: 700 }} />
+                        </Stack>
+                      </Box>
+                    </Stack>
+                  </Paper>
+                </Box>
+              </Stack>
+            );
+          })() : (
             <Alert severity="info">Select a department tab above to view details.</Alert>
           )}
         </Paper>
